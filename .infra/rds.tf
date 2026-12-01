@@ -54,9 +54,10 @@ resource "aws_db_instance" "postgres" {
   depends_on = [aws_cloudwatch_log_group.postgres]
 }
 
-# Spec 006 2-5-4: statements past 500ms go to the log, without their parameter values (file names
-# are user data), and lock waits past 1s with the PID holding the lock. pg_stat_statements is
-# preloaded by RDS's defaults.
+# Spec 006 2-5-4: statements past 500ms go to the log with their plan (auto_explain, plan only — no
+# per-query timing cost), without their parameter values (file names are user data), and lock waits
+# past 1s with the PID holding the lock. A plan can still show values the planner folded in; the log
+# group is encrypted and kept 14 days.
 resource "aws_db_parameter_group" "postgres" {
   count = var.db_engine == "rds" ? 1 : 0
 
@@ -74,6 +75,20 @@ resource "aws_db_parameter_group" "postgres" {
   parameter {
     name  = "log_lock_waits"
     value = "1"
+  }
+  # RDS's default list plus auto_explain. Static: takes effect on the next reboot.
+  parameter {
+    name         = "shared_preload_libraries"
+    value        = "pg_stat_statements,pg_tle,auto_explain"
+    apply_method = "pending-reboot"
+  }
+  parameter {
+    name  = "auto_explain.log_min_duration"
+    value = "500"
+  }
+  parameter {
+    name  = "auto_explain.log_parameter_max_length"
+    value = "0"
   }
   # Sessions that don't set their own zone (psql, consoles) show times in KST, as the services do —
   # pgjdbc already opens app sessions in the JVM's Asia/Seoul.

@@ -494,7 +494,7 @@ JPA 서비스(member·auth·file·notification)의 쿼리가 느려져도 커넥
 |---|---|
 | 로컬 Postgres | `pg_stat_statements`가 문장별 횟수·시간을 모으고, 500ms 넘는 문장은 실행 계획과 함께 로그에 남는다(`auto_explain`). 잠금을 1초 넘게 기다리면 잠금을 쥔 프로세스(PID)와 함께 남는다(`log_lock_waits`). `docker-compose.infra.yml`, 확장은 `postgres_init.sh`가 DB마다 만든다 |
 | trace | 요청 trace의 DB span(커넥션 대기·쿼리). 1초 넘는 요청은 전부 보관된다([008](008-observability-spec.md)) |
-| demo RDS | 500ms 넘는 문장을 파라미터 값 없이 Postgres 로그(CloudWatch Logs `/aws/rds/instance/<인스턴스>/postgresql`, 14일)에 남긴다. 잠금 대기도 로컬과 같이 남긴다. `pg_stat_statements`는 RDS가 기본으로 로드하고, 확장은 로컬과 같이 `postgres_init.sh`가 만든다. `.infra/rds.tf` |
+| demo RDS | 500ms 넘는 문장을 파라미터 값 없이 실행 계획과 함께 Postgres 로그(CloudWatch Logs `/aws/rds/instance/<인스턴스>/postgresql`, 14일)에 남긴다(`auto_explain`, 파라미터 그룹의 `shared_preload_libraries`라 적용에 재부팅 필요). 잠금 대기도 로컬과 같이 남긴다. `pg_stat_statements`는 RDS가 기본으로 로드하고, 확장은 로컬과 같이 `postgres_init.sh`가 만든다. `.infra/rds.tf` |
 | 로그 | 끊긴 쿼리의 WARN ([2-5-2](#2-5-2-응답)) |
 | 지표 · 알림 | 끊긴 쿼리 수 `modudrive_db_query_cancelled_total` (`reason`: `statement` · `lock`) → DB 쿼리 끊김 알림([009 4-12](009-discord-alert-spec.md#4-12-db-쿼리-끊김)) |
 
