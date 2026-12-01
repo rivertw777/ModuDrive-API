@@ -1,9 +1,10 @@
 # JPA tests run on real Postgres with the schema Flyway builds from db/migration (ddl-auto=validate
 # from application-jpa.yml still applies). The jdbc:tc URL starts the container on first connection;
 # TC_DAEMON keeps it up when Flyway closes its own connection (application-jpa.yml), for the pool to find.
+# TC_INITSCRIPT gives the test login the statement and lock-wait limits postgres_init.sh gives each service login.
 spring:
   datasource:
-    url: jdbc:tc:postgresql:18-alpine:///test?TC_DAEMON=true
+    url: jdbc:tc:postgresql:18-alpine:///test?TC_DAEMON=true&TC_INITSCRIPT=db/role-limits.sql
   test:
     database:
       replace: none
