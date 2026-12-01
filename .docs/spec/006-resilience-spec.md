@@ -453,18 +453,18 @@ JPA 서비스(member·auth·file·notification)의 쿼리가 느려져도 커넥
 
 | 제한 | 값 | 위치 |
 |---|---|---|
-| 쿼리 하나 (`statement_timeout`) | 5초 | `application-jpa.yml` Hikari `data-source-properties.options` |
+| 쿼리 하나 (`statement_timeout`) | 5초 | 서비스 DB 계정 기본값 — `postgres_init.sh`의 `ALTER ROLE <service>_service SET` |
 | 잠금 대기 (`lock_timeout`) | 3초 | (같음) |
 | 트랜잭션을 연 채 쉬는 세션 (`idle_in_transaction_session_timeout`) | 60초 | (같음) |
 | 커넥션 대기 (Hikari `connection-timeout`) | 3초 | `application-jpa.yml` |
 | 소켓 읽기 (pgjdbc `socketTimeout`) | 75초 | `application-jpa.yml` Hikari `data-source-properties` |
 
-- 커넥션을 만들 때 pgjdbc가 세션 기본값으로 보낸다. 넘으면 Postgres가 쿼리를 취소하고 커넥션은 풀로 돌아간다.
+- 쿼리·잠금 대기·트랜잭션 유휴 제한은 서비스 계정의 모든 세션에 기본으로 걸린다. 관리자 계정(psql, 수동 VACUUM)에는 걸리지 않는다. 넘으면 Postgres가 쿼리를 취소하고 커넥션은 풀로 돌아간다.
 - 쿼리 5초는 부르는 쪽 시간 제한(Feign 10초 [2-3-1](#2-3-1-시간-제한), gateway 15초 [2-1-1](#2-1-1-시간-제한))보다 짧다. 부르는 쪽이 포기한 뒤에도 DB가 일을 계속하지 않게 한다.
 - 폴더 연쇄 작업(이동·이름 변경·휴지통·복원·영구 삭제, `DirectoryCascader`)은 그 트랜잭션에서만 쿼리 제한을 60초로 늘린다(`set local statement_timeout`). 문장 수는 고정이지만 문장 하나가 다루는 행이 하위 파일 수만큼 늘어, 하위 10만 개 폴더의 영구 삭제는 같은 드라이브에 commit이 함께 들어오면 블록 참조 해제 문장 하나가 5초를 넘는다.
 - 버전 정리 스케줄러의 후보 조회도 같은 이유로 60초로 늘린다. 후보가 적으면 `file_version` 전체를 집계한다.
 - 소켓 읽기 75초는 서버가 쿼리를 취소할 수 없을 때(DB 장애 전환, 네트워크 단절)를 위한 것이다. 연쇄 작업의 60초보다 길다.
-- Flyway는 풀이 아니라 자기 커넥션(`spring.flyway.url`)을 써서 이 제한을 받지 않는다. `create index concurrently` 같은 마이그레이션은 큰 테이블에서 오래 걸린다.
+- Flyway는 풀이 아니라 자기 커넥션(`spring.flyway.url`)을 쓰고, 그 세션에서만 쿼리·잠금 대기 제한을 푼다(`spring.flyway.init-sqls`). `create index concurrently` 같은 마이그레이션은 큰 테이블에서 오래 걸린다.
 
 #### 2-5-2. 응답
 
