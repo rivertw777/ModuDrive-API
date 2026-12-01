@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Spec 006 2-5-1: the pool's connections carry the statement and lock-wait limits, and Postgres
+/** Spec 006 2-5-1: the service login's sessions carry the statement and lock-wait limits, and Postgres
  * cancelling a statement reaches the caller as the Spring exception GlobalExceptionHandler answers 503. */
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
