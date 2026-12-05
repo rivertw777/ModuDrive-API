@@ -54,10 +54,7 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
         FileShare inheritedGrant = access.grant();
 
         List<File> children = findFilePort
-                .findByNamespaceIdAndPath(new NamespaceId(directory.getNamespaceId()), directory.fullPath())
-                .stream()
-                .filter(child -> !child.isRemoved())
-                .toList();
+                .findActiveByNamespaceIdAndPath(new NamespaceId(directory.getNamespaceId()), directory.fullPath());
 
         Map<UUID, FileShare> directGrants = findFileSharePort
                 .findBySharedWithUserIdAndFileIdIn(callerId, children.stream().map(child -> new FileId(child.getId())).toList())

@@ -88,24 +88,11 @@ class ListSharedDirectoryServiceTest {
     class WhenAccessible {
 
         @Test
-        void returnsNonDeletedChildren() {
-            File child = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
-            File trashed = entry("b.txt", "/shared", false, FileStatus.TRASHED);
-            given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
-                    .willReturn(List.of(child, trashed));
-
-            List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
-
-            assertThat(result).extracting(FileView::file).containsExactly(child);
-        }
-
-        @Test
         @DisplayName("소유자가 이 라우트로 자기 폴더를 볼 때도 즐겨찾기 별이 표시된다")
         void markFavoriteAppliesToAnOwnedChildToo() {
             File ownChild = ownEntry("mine.txt", "/shared", false, FileStatus.UPLOADED);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(ownChild));
             given(fileFavoritePort.favoriteFileIds(callerId)).willReturn(Set.of(ownChild.getId()));
 
@@ -125,7 +112,7 @@ class ListSharedDirectoryServiceTest {
                     new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
                     sharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(child));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, grant));
@@ -150,7 +137,7 @@ class ListSharedDirectoryServiceTest {
                     new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.EDITOR),
                     directSharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(plainChild, individuallySharedChild));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
@@ -180,7 +167,7 @@ class ListSharedDirectoryServiceTest {
                     new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
                     directSharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(individuallySharedChild));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.EDITOR, null));
@@ -204,7 +191,7 @@ class ListSharedDirectoryServiceTest {
         void hidesTheOwner() {
             File child = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(child));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
@@ -229,7 +216,7 @@ class ListSharedDirectoryServiceTest {
                     new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
                     LocalDateTime.of(2026, 9, 8, 9, 0));
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(plainChild, directChild));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));

@@ -108,24 +108,10 @@ class PublicFileResolverTest {
             givenNoAncestors(folder);
             given(fileAccessGuard.linkRoleFallback(folder, List.of())).willReturn(Role.VIEWER);
             File child = file("a.txt", "/shared", false, FileStatus.UPLOADED);
-            given(findFilePort.findByNamespaceIdAndPath(any(), eq("/shared"))).willReturn(List.of(child));
+            given(findFilePort.findActiveByNamespaceIdAndPath(any(), eq("/shared"))).willReturn(List.of(child));
 
             assertThat(publicFileResolver.resolveChildren(folder.getId().toString(), null))
                     .containsExactly(child);
-        }
-
-        @Test
-        @DisplayName("트래시/퍼지된 자식은 목록에서 제외된다")
-        void excludesRemovedChildrenFromTheListing() {
-            File folder = file("shared", "/", true, FileStatus.UPLOADED);
-            givenFound(folder);
-            givenNoAncestors(folder);
-            given(fileAccessGuard.linkRoleFallback(folder, List.of())).willReturn(Role.VIEWER);
-            File child = file("a.txt", "/shared", false, FileStatus.UPLOADED);
-            File trashed = file("b.txt", "/shared", false, FileStatus.TRASHED);
-            given(findFilePort.findByNamespaceIdAndPath(any(), eq("/shared"))).willReturn(List.of(child, trashed));
-
-            assertThat(publicFileResolver.resolveChildren(folder.getId().toString(), null)).containsExactly(child);
         }
 
         @Test
@@ -207,7 +193,7 @@ class PublicFileResolverTest {
             given(fileAccessGuard.linkRoleFallback(folder, List.of())).willReturn(null);
             given(findFileSharePort.findByToken(key)).willReturn(Optional.of(guestShareOn(folder)));
             File child = file("a.txt", "/shared", false, FileStatus.UPLOADED);
-            given(findFilePort.findByNamespaceIdAndPath(any(), eq("/shared"))).willReturn(List.of(child));
+            given(findFilePort.findActiveByNamespaceIdAndPath(any(), eq("/shared"))).willReturn(List.of(child));
 
             assertThat(publicFileResolver.resolveChildren(folder.getId().toString(), key.toString()))
                     .containsExactly(child);

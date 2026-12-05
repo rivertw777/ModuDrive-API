@@ -185,6 +185,19 @@ class FilePersistenceAdapterTest {
                     .containsExactlyInAnyOrder("a.pdf", "b.pdf");
         }
 
+        @Test
+        @DisplayName("폴더의 하위 항목을 찾으면, 그 경로 바로 아래 활성 항목만 돌려준다")
+        void findsTheActiveChildrenOfOneFolder() {
+            save("/1/docs", "a.pdf");
+            save("/1/docs", "b.pdf", FileStatus.TRASHED);
+            save("/1/docs", "c.pdf", FileStatus.DELETED);
+            save("/1/docs/sub", "d.pdf");
+            save("/1/other", "e.pdf");
+
+            assertThat(filePersistenceAdapter.findActiveByNamespaceIdAndPath(namespaceId, "/1/docs"))
+                    .extracting(File::getName).containsExactly("a.pdf");
+        }
+
         private File directory(String path, String name) {
             return File.createDirectory(new FileNamespaceId(namespaceIdValue), new FileName(name), new FilePath(path),
                     new FileOwnerId(UUID.randomUUID()));
