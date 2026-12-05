@@ -62,6 +62,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 class CommitFileUploadService implements CommitFileUploadUseCase {
 
+    /** 5GB / 4MB, per file and per group. */
+    static final int MAX_HASHES_PER_COMMIT = 1280;
+
     private final FindNamespacePort findNamespacePort;
     private final FindFilePort findFilePort;
     private final SaveFilePort saveFilePort;
@@ -74,9 +77,6 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     private final FindCommittedBlocksPort findCommittedBlocksPort;
     private final UpdateNamespaceUsagePort updateNamespaceUsagePort;
     private final TransactionTemplate transactionTemplate;
-
-    /** 5GB / 4MB, per file and per group. */
-    static final int MAX_HASHES_PER_COMMIT = 1280;
 
     @Override
     public List<CommitResult> commit(List<CommitFileUploadCommand> commands) {
@@ -109,8 +109,8 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 results[i] = CommitResult.failed(e.getExceptionCase());
             }
             if (results[i] == null) {
-                long growth = growthOf(command,
-                        activeBySpot.get(FilePath.child(command.getPath(), command.getName())));
+                long growth = command.getFileSize().value()
+                        - sizeOf(activeBySpot.get(FilePath.child(command.getPath(), command.getName())));
                 // The group's growing files must fit together; a shrinking one frees nothing.
                 if (growth > 0 && used + growth > namespace.getQuotaBytes()) {
                     results[i] = CommitResult.failed(FileExceptionCase.QUOTA_EXCEEDED);
@@ -281,13 +281,12 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             File file = bySpot.get(FilePath.child(command.getPath(), command.getName()));
             FileVersion current = file.getCurrentVersionId() == null ? null : currentById.get(file.getCurrentVersionId());
             files.add(file);
-            if (current != null && current.getFileSize().longValue() == command.getFileSize().value()
-                    && current.getHashes().equals(command.getBlocklist().value())) {
+            if (sameContent(current, command)) {
                 results[k] = CommitResult.committed(current);
                 continue;
             }
             command.getBlocklist().value().forEach(hash -> countByHash.merge(hash, 1, Integer::sum));
-            growth += command.getFileSize().value() - (file.getFileSize() == null ? 0 : file.getFileSize());
+            growth += command.getFileSize().value() - sizeOf(file);
             versions.add(FileVersion.create(new FileVersionFileId(file.getId()), new FileVersionOwnerId(ownerId),
                     command.getFileSize(), command.getUploadId(), command.getBlocklist()));
         }
@@ -356,14 +355,13 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         File file = fileAt(namespaceId, path, name, ownerId);
 
-        long replaced = file.getFileSize() == null ? 0 : file.getFileSize();
+        long replaced = sizeOf(file);
         // Unchanged content makes no new version.
-        Optional<FileVersion> current = file.getCurrentVersionId() == null ? Optional.empty()
-                : findFileVersionsPort.findAllByIds(List.of(file.getCurrentVersionId())).stream().findFirst();
-        if (current.isPresent()
-                && current.get().getFileSize() == fileSize && current.get().getHashes().equals(blocklist)) {
+        FileVersion current = file.getCurrentVersionId() == null ? null
+                : findFileVersionsPort.findAllByIds(List.of(file.getCurrentVersionId())).stream().findFirst().orElse(null);
+        if (sameContent(current, command)) {
             saveFileAccessPort.recordAccesses(ownerId, List.of(file.getId()), LocalDateTime.now());
-            return CommitResult.committed(current.get());
+            return CommitResult.committed(current);
         }
 
         Map<String, Integer> countByHash = new HashMap<>();
@@ -440,10 +438,15 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         return bySpot;
     }
 
-    private static long growthOf(CommitFileUploadCommand command, File existing) {
-        long replaced = existing == null || existing.isDirectory() || existing.getFileSize() == null
+    /** The bytes an upload to this spot replaces; a folder or an empty spot replaces nothing. */
+    private static long sizeOf(File existing) {
+        return existing == null || existing.isDirectory() || existing.getFileSize() == null
                 ? 0 : existing.getFileSize();
-        return command.getFileSize().value() - replaced;
+    }
+
+    private static boolean sameContent(FileVersion current, CommitFileUploadCommand command) {
+        return current != null && current.getFileSize().equals(command.getFileSize().value())
+                && current.getHashes().equals(command.getBlocklist().value());
     }
 
     private static void requireSpot(String path, String name) {

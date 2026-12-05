@@ -17,6 +17,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -92,8 +93,8 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
             String message = jsonMapper.readTree(e.getResponseBodyAsString())
                     .path("message").asString(AuthExceptionCase.UNAUTHORIZED.getMessage());
             return new SessionAuthenticationException(AuthExceptionCase.UNAUTHORIZED.getHttpStatus().name(), message);
-        } catch (Exception jsonProcessingException) {
-            log.error("Couldn't parse auth-service error body, HTTP {}", e.getStatusCode(), jsonProcessingException);
+        } catch (JacksonException parseFailure) {
+            log.error("Couldn't parse auth-service error body, HTTP {}", e.getStatusCode(), parseFailure);
             return new SessionAuthenticationException(AuthExceptionCase.UNAUTHORIZED);
         }
     }
