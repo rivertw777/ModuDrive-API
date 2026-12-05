@@ -3,6 +3,7 @@ package com.moduDrive.file.adapter.out.persistence;
 import com.moduDrive.file.domain.model.DirectorySort;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.ScrollPosition;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -37,7 +38,7 @@ final class DirectoryCursorCodec {
         Map<String, List<String>> raw;
         try {
             raw = JSON.readValue(Base64.getUrlDecoder().decode(cursor), SHAPE);
-        } catch (Exception e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             throw new IllegalArgumentException("invalid directory cursor", e);
         }
         List<String> taggedSort = raw.remove(SORT_KEY);
@@ -63,12 +64,7 @@ final class DirectoryCursorCodec {
         Map<String, List<String>> raw = new LinkedHashMap<>();
         keyset.getKeys().forEach((key, value) -> raw.put(key, tag(value)));
         raw.put(SORT_KEY, List.of("string", sort.name()));
-        try {
-            return Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(JSON.writeValueAsBytes(raw));
-        } catch (Exception e) {
-            throw new IllegalStateException("failed to encode directory cursor", e);
-        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(JSON.writeValueAsBytes(raw));
     }
 
     private static List<String> tag(Object value) {
