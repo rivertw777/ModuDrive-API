@@ -31,6 +31,7 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -213,7 +214,6 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
             log.warn("Failed to look up uploaded blocks of owner {}: {}", ownerId, e.getCause().toString());
             throw new BusinessException(StorageExceptionCase.STORAGE_ERROR);
         } finally {
-
             executor.shutdownNow();
         }
     }
@@ -246,14 +246,11 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
             head = callS3(delete, () -> s3Client.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build()));
         } catch (BusinessException e) {
             throw e;
-        } catch (S3Exception e) {
+        } catch (RuntimeException e) {
             // NoSuchKeyException, or a bare 404: HEAD has no body to carry an error code.
-            if (e.statusCode() == 404) {
+            if (e instanceof S3Exception s3 && s3.statusCode() == 404) {
                 return;
             }
-            log.error("Failed to look up block {} before deleting it", key, e);
-            throw new BusinessException(StorageExceptionCase.STORAGE_ERROR);
-        } catch (RuntimeException e) {
             log.error("Failed to look up block {} before deleting it", key, e);
             throw new BusinessException(StorageExceptionCase.STORAGE_ERROR);
         }
@@ -304,7 +301,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
                 out.write(awaitBlock(ahead.poll(), key));
             }
         } catch (IOException e) {
-            throw new RuntimeException("streaming download failed", e);
+            throw new UncheckedIOException("streaming download failed", e);
         } finally {
             // Not shutdownNow, because an interrupted GET would count against the s3Read circuit.
             executor.shutdown();
@@ -319,11 +316,10 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
             Thread.currentThread().interrupt();
             throw new BusinessException(StorageExceptionCase.STORAGE_ERROR);
         } catch (ExecutionException e) {
-            if (e.getCause() instanceof BusinessException business
-                    && business.getExceptionCase() == StorageExceptionCase.STORAGE_UNAVAILABLE) {
-                return fetchBlock(key);
-            }
             if (e.getCause() instanceof BusinessException business) {
+                if (business.getExceptionCase() == StorageExceptionCase.STORAGE_UNAVAILABLE) {
+                    return fetchBlock(key);
+                }
                 throw business;
             }
             log.warn("Failed to read block {}: {}", key, e.getCause().toString());
@@ -349,7 +345,6 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
             ).asByteArray());
         } catch (SdkException e) {
             log.warn("Failed to read block {}: {}", key, e.toString());
-
             boolean mayPass = !(e instanceof S3Exception s3) || s3.statusCode() >= 500;
             throw new BusinessException(mayPass ? StorageExceptionCase.STORAGE_UNAVAILABLE : StorageExceptionCase.STORAGE_ERROR);
         }
