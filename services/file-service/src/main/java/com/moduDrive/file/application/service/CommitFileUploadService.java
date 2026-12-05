@@ -104,7 +104,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         for (int i = 0; i < commands.size(); i++) {
             CommitFileUploadCommand command = commands.get(i);
             try {
-                results[i] = alreadyDone(command, ownerId, Optional.ofNullable(doneByUploadId.get(command.getUploadId().value())));
+                results[i] = alreadyDone(command, ownerId, doneByUploadId.get(command.getUploadId().value()));
             } catch (BusinessException e) {
                 results[i] = CommitResult.failed(e.getExceptionCase());
             }
@@ -194,7 +194,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             // A retry racing the original: answer with the winner's version.
             try {
                 CommitResult done = alreadyDone(command, ownerId,
-                        findFileVersionsPort.findByUploadId(command.getUploadId().value()));
+                        findFileVersionsPort.findByUploadId(command.getUploadId().value()).orElse(null));
                 if (done != null) {
                     return done;
                 }
@@ -312,17 +312,17 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         return List.of(results);
     }
 
-    /** Answers a resend of a commit that already went through. Null means: look at the blocks. */
-    private CommitResult alreadyDone(CommitFileUploadCommand command, UUID ownerId, Optional<FileVersion> done) {
+    /** Answers a resend of a commit that already went through, given its version or null. Null means: look at the blocks. */
+    private CommitResult alreadyDone(CommitFileUploadCommand command, UUID ownerId, FileVersion done) {
         requireSpot(command.getPath(), command.getName());
 
-        if (done.isPresent()) {
-            if (!done.get().getOwnerId().equals(ownerId)
-                    || !done.get().getHashes().equals(command.getBlocklist().value())
-                    || !done.get().getFileSize().equals(command.getFileSize().value())) {
+        if (done != null) {
+            if (!done.getOwnerId().equals(ownerId)
+                    || !done.getHashes().equals(command.getBlocklist().value())
+                    || !done.getFileSize().equals(command.getFileSize().value())) {
                 throw new BusinessException(FileExceptionCase.INVALID_BLOCKLIST);
             }
-            return CommitResult.committed(done.get());
+            return CommitResult.committed(done);
         }
 
         long fileSize = command.getFileSize().value();

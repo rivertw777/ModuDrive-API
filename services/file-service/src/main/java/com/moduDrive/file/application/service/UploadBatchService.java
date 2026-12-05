@@ -68,27 +68,21 @@ class UploadBatchService implements UploadBatchUseCase {
             }
             String name = node.name();
             File clash = existing.get(name);
+            ConflictResolution resolution = command.getResolutions().get(name);
             if (!taken.contains(name)) {
                 finalTopNames.put(name, name);
                 taken.add(name);
-            } else if (clash != null && clash.isDirectory() == node.directory()) {
-                ConflictResolution resolution = command.getResolutions().get(name);
+            } else if (clash != null && clash.isDirectory() == node.directory()
+                    && resolution != ConflictResolution.KEEP_BOTH) {
                 if (resolution == null) {
                     conflicts.add(name);
                 } else if (resolution == ConflictResolution.REPLACE) {
                     fileAccessGuard.requireOwner(clash, command.getUserId());
                     replacing.put(name, clash);
                     finalTopNames.put(name, name);
-                } else if (resolution == ConflictResolution.KEEP_BOTH) {
-                    if (!takenComplete) {
-                        taken.addAll(findFilePort.findActiveNamesByNamespaceIdAndPath(namespaceId, target));
-                        takenComplete = true;
-                    }
-                    finalTopNames.put(name, takeFreeName(name, node.directory(), taken, requested));
                 }
-
             } else {
-                // A file and a folder with the same name are always kept side by side without asking.
+                // KEEP_BOTH, or a file and a folder with the same name, which are kept side by side without asking.
                 if (!takenComplete) {
                     taken.addAll(findFilePort.findActiveNamesByNamespaceIdAndPath(namespaceId, target));
                     takenComplete = true;
