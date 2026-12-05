@@ -16,7 +16,7 @@ public interface FindFilePort {
 
     Optional<File> findById(FileId fileId);
 
-    List<File> findByNamespaceIdAndPath(NamespaceId namespaceId, String path);
+    List<File> findActiveByNamespaceIdAndPath(NamespaceId namespaceId, String path);
 
     DirectoryPage findDirectoryPage(NamespaceId namespaceId, String path, DirectorySort sort, String cursor, int limit);
 

@@ -45,11 +45,7 @@ class PublicFileResolver {
         if (fileAccessGuard.linkRoleFallback(dir, ancestors) == null && !matchesGuestInvite(dir, key, ancestors)) {
             throw notFound();
         }
-        return findFilePort
-                .findByNamespaceIdAndPath(new NamespaceId(dir.getNamespaceId()), dir.fullPath())
-                .stream()
-                .filter(f -> !f.isRemoved())
-                .toList();
+        return findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(dir.getNamespaceId()), dir.fullPath());
     }
 
     private File target(String fileId) {

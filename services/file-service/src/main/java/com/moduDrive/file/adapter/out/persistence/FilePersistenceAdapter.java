@@ -198,7 +198,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
-    public List<File> findByNamespaceIdAndPath(NamespaceId namespaceId, String path) {
+    public List<File> findActiveByNamespaceIdAndPath(NamespaceId namespaceId, String path) {
         return fileRepository
                 .findByNamespaceIdAndPathAndStatusNotIn(namespaceId.value(), path, FileStatus.REMOVED)
                 .stream()
