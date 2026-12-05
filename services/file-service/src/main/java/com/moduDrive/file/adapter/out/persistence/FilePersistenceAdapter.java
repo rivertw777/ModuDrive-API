@@ -2,6 +2,7 @@ package com.moduDrive.file.adapter.out.persistence;
 
 import com.moduDrive.common.core.annotation.PersistenceAdapter;
 import com.moduDrive.common.core.exception.BusinessException;
+import com.moduDrive.common.infrastructure.jpa.exception.ConstraintViolations;
 import com.moduDrive.file.application.port.in.usecase.DirectoryPage;
 import com.moduDrive.file.application.port.out.DeleteFileVersionsPort;
 import com.moduDrive.file.application.port.out.ExtendStatementTimeoutPort;
@@ -113,9 +114,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     private static boolean isActiveSlotConflict(DataIntegrityViolationException e) {
-        Throwable cause = e.getMostSpecificCause();
-        return cause.getMessage() != null
-                && cause.getMessage().toLowerCase().contains("uk_file_namespace_path_active_name");
+        return ConstraintViolations.violates(e, "uk_file_namespace_path_active_name");
     }
 
     @Override
