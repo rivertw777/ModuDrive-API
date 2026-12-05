@@ -48,7 +48,6 @@ class PurgeExpiredTrashService implements PurgeExpiredTrashUseCase {
 
     private void purgeRootSkippingFailures(File root) {
         try {
-
             filePurger.purgeRoot(root, null);
         } catch (RuntimeException e) {
             log.error("Failed to purge expired trash root fileId={} namespaceId={}", root.getId(), root.getNamespaceId(), e);

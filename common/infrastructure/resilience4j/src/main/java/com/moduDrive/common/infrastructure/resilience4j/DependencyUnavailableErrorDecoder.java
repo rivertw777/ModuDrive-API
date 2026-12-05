@@ -20,7 +20,7 @@ public class DependencyUnavailableErrorDecoder implements ErrorDecoder {
                     body = response.body().asInputStream().readAllBytes();
                 }
             } catch (IOException ignored) {
-
+                // The body is only the message passed on; the status is what matters.
             }
             return new DependencyUnavailableException("[503] " + methodKey, response.request(), body, response.headers());
         }

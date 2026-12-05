@@ -106,7 +106,6 @@ class RedisLoginChallengeStore implements LoginChallengePort {
             throw new BusinessException(AuthExceptionCase.INVALID_LOGIN_VERIFICATION_CODE);
         }
         if (result.size() == 2 && EXHAUSTED.equals(result.get(0))) {
-
             redisRepository.delete(cooldownKey(new MemberEmail((String) result.get(1))));
             throw new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_ATTEMPTS_EXCEEDED);
         }

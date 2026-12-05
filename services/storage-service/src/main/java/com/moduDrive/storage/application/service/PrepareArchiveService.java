@@ -22,7 +22,6 @@ class PrepareArchiveService implements PrepareArchiveUseCase {
 
     @Override
     public String prepare(PrepareArchiveCommand command) {
-
         ArchiveRequest request = new ArchiveRequest(command.getUserId(), command.getKey(), command.getFileIds());
         List<ArchiveEntry> files = getArchiveEntriesPort.getArchiveEntries(request).stream()
                 .filter(entry -> !entry.isDirectory())

@@ -37,7 +37,6 @@ class RedisDownloadQuotaStore implements DownloadQuotaPort {
         try {
             spent = redisRepository.get(key(scope, fileKey));
         } catch (RuntimeException redisUnavailable) {
-
             log.warn("download quota check skipped, Redis unavailable (scope={}, key={}): {}", scope, fileKey, redisUnavailable.toString());
             return;
         }

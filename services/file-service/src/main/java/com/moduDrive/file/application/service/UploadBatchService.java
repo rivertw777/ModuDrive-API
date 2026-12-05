@@ -131,7 +131,6 @@ class UploadBatchService implements UploadBatchUseCase {
                 name = node.name();
                 reused = null;
                 if (mergedFolderPaths.contains(parent)) {
-
                     Map<String, File> children = mergedChildren.computeIfAbsent(parent, path ->
                             findFilePort.findActiveByNamespaceIdAndPathAndNames(namespaceId, path,
                                             requestedSiblings.get(node.parentRelativePath())).stream()
@@ -212,7 +211,6 @@ class UploadBatchService implements UploadBatchUseCase {
                 }
             }
             if (nodes.containsKey(relativePath)) {
-
                 if (!item.directory()) {
                     throw invalidItem();
                 }

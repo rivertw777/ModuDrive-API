@@ -27,7 +27,6 @@ class SessionCheckCache {
             .buildAsync();
 
     Mono<Authentication> get(String sessionId, Mono<Authentication> check) {
-
         return Mono.deferContextual(context -> join(
                 checks.get(key(sessionId), (key, executor) -> check.contextWrite(context).toFuture())));
     }

@@ -39,13 +39,11 @@ class MemberClientAdapter implements FindMemberByEmailPort, FindMemberByIdPort {
             val response = memberClient.findMemberById(memberId.toString()).getData();
             return response != null ? new MemberSummary(response.name(), response.email()) : UNKNOWN_MEMBER;
         } catch (FeignException e) {
-
             if (e.status() != 400 && e.status() != 404) {
                 log.warn("Failed to resolve memberId={}, showing as unknown: HTTP {}", memberId, e.status());
             }
             return UNKNOWN_MEMBER;
         } catch (BusinessException e) {
-
             log.warn("Failed to resolve memberId={}, showing as unknown: {}", memberId, e.getExceptionCase());
             return UNKNOWN_MEMBER;
         } catch (RuntimeException e) {

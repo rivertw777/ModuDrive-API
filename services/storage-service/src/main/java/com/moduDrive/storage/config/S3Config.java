@@ -89,7 +89,7 @@ public class S3Config {
                     }
                 });
             } catch (BucketAlreadyOwnedByYouException ignored) {
-
+                // LocalStack's init script created it between our head and create.
             }
         }
     }

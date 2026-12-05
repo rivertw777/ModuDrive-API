@@ -22,14 +22,13 @@ class FileFavoritePersistenceAdapter implements FileFavoritePort {
     @Transactional
     @Override
     public void favorite(UUID userId, UUID fileId) {
-
         if (fileFavoriteRepository.existsByUserIdAndFileId(userId, fileId)) {
             return;
         }
         try {
             fileFavoriteRepository.save(new FileFavoriteJpaEntity(userId, fileId));
-        } catch (DataIntegrityViolationException e) {
-
+        } catch (DataIntegrityViolationException ignored) {
+            // Already starred by a concurrent request.
         }
     }
 

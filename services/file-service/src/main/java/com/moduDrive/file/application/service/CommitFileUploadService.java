@@ -133,7 +133,6 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             } catch (BusinessException e) {
                 storageDown = e.getExceptionCase();
             } catch (FeignException e) {
-
                 storageDown = CircuitBreakerExceptionCase.SERVICE_UNAVAILABLE;
             }
         }
@@ -182,7 +181,6 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             } catch (BusinessException e) {
                 return DirectoryResult.failed(e.getExceptionCase());
             } catch (PessimisticLockingFailureException e) {
-
                 return DirectoryResult.failed(CircuitBreakerExceptionCase.SERVICE_UNAVAILABLE);
             }
         }).toList();
@@ -217,7 +215,6 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     /** Null when anything goes off the plain path; the caller then commits file by file. */
     private List<CommitResult> commitTogether(List<CommitFileUploadCommand> group, Namespace namespace,
                                               Map<String, Integer> uploaded) {
-
         if (group.stream().map(c -> UploadBatchService.child(c.getPath(), c.getName())).distinct().count() < group.size()
                 || group.stream().map(c -> c.getUploadId().value()).distinct().count() < group.size()) {
             return null;
@@ -321,7 +318,6 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         requireSpot(command.getPath(), command.getName());
 
         if (done.isPresent()) {
-
             if (!done.get().getOwnerId().equals(ownerId)
                     || !done.get().getHashes().equals(command.getBlocklist().value())
                     || !done.get().getFileSize().equals(command.getFileSize().value())) {
