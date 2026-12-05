@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 @DataJpaTest
-// AuditingConfig is a third-party auto-configuration, so the @DataJpaTest slice drops it —
+// AuditingConfig is a third-party auto-configuration, so the @DataJpaTest slice drops it:
 // without it @CreatedDate never fires and the NOT NULL created_at rejects the insert.
 @Import({MemberPersistenceAdapter.class, MemberMapper.class, AuditingConfig.class})
 class MemberPersistenceAdapterTest {

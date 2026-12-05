@@ -14,9 +14,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** A committed block of one owner — see V8__content_addressed_blocks.sql. Written only through
- * the native statements in {@link SpringDataBlockRepository}; the entity exists so those rows can
- * be read and locked. */
+/** Written only through native statements in {@link SpringDataBlockRepository}. */
 @Getter
 @NoArgsConstructor
 @Table(name = "block")

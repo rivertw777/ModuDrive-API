@@ -39,8 +39,7 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
 
         Optional<FileShare> maybeShare = findFileSharePort.findByShareId(command.getShareId());
         if (maybeShare.isEmpty()) {
-            // Already gone (an ancestor cascade or a retry got there first): the desired end
-            // state already holds, so this succeeds.
+            // Already gone, which is the end state we want.
             return;
         }
 
@@ -53,12 +52,7 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
         revokeAncestorGrants(file, fileShare);
     }
 
-    /** Deleting only the direct grant would uncover the ancestors' grants, since
-     * {@code FileAccessGuard} consults them only when there is none, so every ancestor's grant to
-     * the same grantee goes too (spec: 공유 권한 삭제).
-     * <p>
-     * Ownership isn't re-checked per ancestor: a namespace has one owner, so every ancestor is
-     * already the caller's. */
+    /** Deleting only the direct grant would uncover the ancestors' grants, so those go too. */
     private void revokeAncestorGrants(File file, FileShare revoked) {
         UUID granteeId = revoked.getSharedWithUserId();
         List<FileId> missed = new ArrayList<>();
@@ -75,14 +69,12 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
         if (missed.isEmpty()) {
             return;
         }
-        // An ancestor may still hold this member's unclaimed guest invite by email. The email
-        // isn't on the claimed row (claim clears it), so look it up once, not per ancestor.
+        // An ancestor may still hold this member's unclaimed guest invite by email.
         resolveEmail(granteeId).ifPresent(email -> missed.forEach(ancestorId ->
                 findFileSharePort.findByFileIdAndGranteeEmail(ancestorId, email)
                         .ifPresent(grant -> deleteFileSharePort.deleteFileShare(new FileShare.FileShareId(grant.getId())))));
     }
 
-    /** The same grantee's share on an ancestor, by member id or, for a guest invite, by email. */
     private Optional<FileShare> findGranteeShareByOwnIdentity(FileId ancestorId, FileShare revoked) {
         if (revoked.getSharedWithUserId() != null) {
             return findFileSharePort.findByFileIdAndSharedWithUserId(ancestorId, revoked.getSharedWithUserId());
@@ -93,7 +85,7 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
         return Optional.empty();
     }
 
-    /** Best-effort: a member-service failure only skips the email-based part of the sweep. */
+    /** A member-service failure only skips the email-based part of the sweep. */
     private Optional<String> resolveEmail(UUID memberId) {
         return Optional.ofNullable(findMemberByIdPort.findMemberByIdOrUnknown(memberId).email());
     }

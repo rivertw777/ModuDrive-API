@@ -10,21 +10,15 @@ import org.springframework.http.HttpStatus;
 import java.util.List;
 import java.util.UUID;
 
-/** One result per requested file and per requested folder, each in request order. */
 public record CommitFileUploadResponse(List<Result> results, List<DirectoryResult> directories) {
 
-    /** Exactly one of: {@code fileId} or {@code error}. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DirectoryResult(UUID fileId, Error error) {}
 
-    /** Exactly one of: {@code needBlocks} non-empty, {@code fileId}/{@code versionId} set, or
-     * {@code error} — this file alone failed. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Result(List<String> needBlocks, UUID fileId, UUID versionId, Error error) {}
 
-    /** Same shape as a failed {@code ApiResponse}: the HTTP status this file would have got alone. On a
-     * 503, {@code retryAfter} is the seconds the response's own {@code Retry-After} would have said —
-     * this response is a 200 and carries none (spec 001 2-4-3). */
+    /** {@code retryAfter} stands in for the header, since the response itself is a 200. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Error(int status, String message, Integer retryAfter) {}
 

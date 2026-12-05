@@ -23,15 +23,13 @@ class PurgeExpiredTrashService implements PurgeExpiredTrashUseCase {
     private final FindFilePort findFilePort;
     private final FilePurger filePurger;
 
-    // Not @Transactional: FilePurger.purgeRoot runs each root in its own transaction, so one bad
-    // root doesn't roll back the rest of the sweep.
+    // Each root is purged in its own transaction, so this method is not @Transactional.
     @Override
     public void purgeExpiredTrash() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(TRASH_RETENTION_DAYS);
         List<File> expired = findFilePort.findExpiredTrash(cutoff);
 
-        // Per namespace, only the roots: purging a directory cascades onto its descendants
-        // whatever their own age.
+        // Only the roots, because purging a directory cascades.
         expired.stream()
                 .collect(Collectors.groupingBy(File::getNamespaceId))
                 .forEach(this::purgeRootsInNamespace);
@@ -50,7 +48,7 @@ class PurgeExpiredTrashService implements PurgeExpiredTrashUseCase {
 
     private void purgeRootSkippingFailures(File root) {
         try {
-            // A system sweep: deletedBy stays null.
+
             filePurger.purgeRoot(root, null);
         } catch (RuntimeException e) {
             log.error("Failed to purge expired trash root fileId={} namespaceId={}", root.getId(), root.getNamespaceId(), e);

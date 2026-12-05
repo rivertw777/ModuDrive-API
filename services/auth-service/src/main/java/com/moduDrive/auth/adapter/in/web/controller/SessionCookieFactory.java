@@ -15,12 +15,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Optional;
 
-/**
- * The auth cookies (spec 004 1-1-2, 2-1), all HttpOnly, Secure, SameSite=Strict, Path=/, no Domain.
- * The session cookie has no Max-Age — a browser-session cookie whose real lifetime is decided in
- * Redis. The device cookie lasts 90 days, as long as {@code known_device} remembers the device,
- * restarted on every sign-in; the login-challenge cookie lasts as long as its challenge.
- */
+/** All HttpOnly, Secure, SameSite=Strict. The session cookie has no Max-Age; Redis decides its lifetime. */
 @Component
 class SessionCookieFactory {
 

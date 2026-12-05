@@ -14,16 +14,14 @@ public class FileShare {
     private final UUID id;
     private final UUID fileId;
     private final UUID ownerId;
-    /** Null for a pending guest share (see {@link #createPending}) until {@link #claim}. */
+    /** Null for a pending guest share until {@link #claim}. */
     private UUID sharedWithUserId;
     private Role role;
-    /** Per-invite capability token of a guest share, revoked only by deleting the row. Kept after
-     * {@link #claim} so the emailed link still resolves. Null for a share made directly for a
-     * member. */
+    /** A guest share's capability token, kept after {@link #claim} so the emailed link still works. */
     private UUID token;
-    /** The invited address, only while a guest share is unclaimed; cleared by {@link #claim}. */
+
     private String granteeEmail;
-    /** "Shared on" date, set by JPA auditing; null until persisted. */
+
     private LocalDateTime createdAt;
 
     public static FileShare create(FileShareFileId fileId,
@@ -34,8 +32,6 @@ public class FileShare {
                 null, null, null);
     }
 
-    /** A share for an email nobody has registered yet, with its own {@code token}, so revoking
-     * it touches no other grant. */
     public static FileShare createPending(FileShareFileId fileId,
                                           FileShareOwnerId ownerId,
                                           FileShareGranteeEmail granteeEmail,
@@ -53,8 +49,6 @@ public class FileShare {
                 null, null, null);
     }
 
-    /** As {@link #withId(FileShareId, FileShareFileId, FileShareOwnerId, FileShareSharedWithUserId,
-     * FileShareRole)}, plus the "shared on" date — for lists that show when a grant was made. */
     public static FileShare withId(FileShareId id,
                                    FileShareFileId fileId,
                                    FileShareOwnerId ownerId,
@@ -65,7 +59,6 @@ public class FileShare {
                 null, null, createdAt);
     }
 
-    /** Every column, including a guest share's — what the persistence mapper reads back. */
     public static FileShare withId(FileShareId id,
                             FileShareFileId fileId,
                             FileShareOwnerId ownerId,
@@ -82,9 +75,6 @@ public class FileShare {
         this.role = role.value();
     }
 
-    /** Links a pending guest share to the member who signed up with its email. Keeps
-     * {@code token} so the emailed {@code /files/{fileId}?key=} link keeps working; "still
-     * unclaimed" is {@code sharedWithUserId == null}. */
     public void claim(UUID memberId) {
         this.sharedWithUserId = memberId;
         this.granteeEmail = null;

@@ -89,7 +89,7 @@ class DeleteFileServiceTest {
             then(saveFilePort).should().saveFile(rootSaved.capture());
             then(directoryCascader).should()
                     .softDelete(any(), eq("/1/docs/report.pdf"), cascadeTrashedAt.capture());
-            // The whole subtree must share one instant — DirectoryCascader.purge tells a cascade
+            // The whole subtree must share one instant: DirectoryCascader.purge tells a cascade
             // sibling from a later file at a reused path by that equality.
             assertThat(cascadeTrashedAt.getValue()).isEqualTo(rootSaved.getValue().getTrashedAt());
         }

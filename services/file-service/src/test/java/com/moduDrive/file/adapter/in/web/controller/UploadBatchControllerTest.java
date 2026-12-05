@@ -156,7 +156,7 @@ class UploadBatchControllerTest {
         @Test
         @DisplayName("상대 경로가 255자를 넘으면 서비스까지 가지 않고 거부한다")
         void rejectsAnOverlongRelativePath() throws Exception {
-            String deep = "a/".repeat(128) + "b"; // 257자, 129단계
+            String deep = "a/".repeat(128) + "b"; // 257 chars, 129 levels
             perform("{\"path\":\"/\",\"items\":[{\"relativePath\":\"" + deep + "\",\"directory\":true}]}",
                     status().isBadRequest());
             then(uploadBatchUseCase).shouldHaveNoInteractions();

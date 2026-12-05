@@ -25,7 +25,6 @@ public enum FileCategory {
         return extensions.contains(fileName.substring(dotIndex + 1).toLowerCase());
     }
 
-    /** OTHER when the extension belongs to no category. */
     public static FileCategory of(String fileName) {
         return Arrays.stream(values())
                 .filter(category -> category != OTHER && category.matches(fileName))

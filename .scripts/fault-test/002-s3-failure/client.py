@@ -1,23 +1,23 @@
-"""The requests the S3 scenarios send, straight to the services (X_USER_ID, no gateway) — runs in the s3-fault container.
-  client.py upload <user> <blocks>             — commit → upload URLs → PUTs (through the proxy) → commit, as the WEB does
-  client.py download <user> <fileId> <sha256>  — download the file and check its bytes
-  client.py flood <user> <fileId> <hashes> <previews> <seconds> — <previews> previews at once, and meanwhile every
+"""The requests the S3 scenarios send, straight to the services (X_USER_ID, no gateway). Runs in the s3-fault container.
+  client.py upload <user> <blocks>             : commit, upload URLs, PUTs (through the proxy), commit, as the WEB does
+  client.py download <user> <fileId> <sha256>  : download the file and check its bytes
+  client.py flood <user> <fileId> <hashes> <previews> <seconds> : <previews> previews at once, and meanwhile every
                                                second the commit's block lookup of <hashes> (comma-separated) and an
                                                upload-URL signing (no S3); prints a line per probe, then a summary
-  client.py api <user> <path> <json>           — one WEB API call, for put.mjs
-  client.py warm <user>                        — a few URL signings, so the first calls of a run aren't a cold start's
+  client.py api <user> <path> <json>           : one WEB API call, for put.mjs
+  client.py warm <user>                        : a few URL signings, so the first calls of a run aren't a cold start's
 env CLIENT_TIMEOUT: seconds a commit or download is waited for (default 60)
 env GATEWAY_SESSION, GATEWAY_ORIGIN: downloads, and flood's previews and URL signings, go through the gateway with
-                                     this session cookie and Origin (the lookup is internal — always straight)
+                                     this session cookie and Origin (the lookup is internal, so always straight)
 Prints one JSON line (flood: one per probe, then one)."""
 import base64, collections, hashlib, http.client, json, os, sys, threading, time, uuid, urllib.parse, urllib.request
 
 FILE_API, STORAGE_API = "http://file-service:10012", "http://storage-service:10013"
 GATEWAY_API = "http://gateway-service:10001"
 BLOCK = 4 * 1024 * 1024
-# WEB (upload-file.ts withRetry): no status or 5xx -> again after 1s, 2s, 4s (+ up to 50% jitter), then every
+# Same retries as the WEB (upload-file.ts withRetry). No status or 5xx is retried after 1s, 2s, 4s (+ up to 50% jitter), then every
 # 30s (+ jitter) until 10 minutes have passed since the first of those; a PUT that moves nothing for 30s is
-# given up like a network failure (urllib's timeout is that: per socket operation, not for the whole call).
+# given up like a network failure (urllib's timeout works that way, per socket operation, not for the whole call).
 RETRY_DELAYS = [1, 2, 4]
 PAUSED_RETRY, MAX_PAUSE = 30, 600
 PUT_IDLE_TIMEOUT = 30
@@ -38,7 +38,7 @@ def public_api():
 
 
 def call(method, url, user, body=None, timeout=TIMEOUT, headers=None):
-    """(status, data or error text, ms) — never raises on an HTTP or network failure."""
+    """(status, data or error text, ms). Never raises on an HTTP or network failure."""
     req = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None, method=method,
                                  headers={**(headers or {"X_USER_ID": user}), "Content-Type": "application/json"})
     t = time.perf_counter()
@@ -75,7 +75,7 @@ def put(url, data):
         except (OSError, http.client.HTTPException):
             status = None
         tries.append((at, status))
-        # Done (2xx, 412: S3 already has it) or never worth another try — but a 409 (another PUT of the same
+        # Done (2xx, 412: S3 already has it) or never worth another try; but a 409 (another PUT of the same
         # block in flight) is tried again, as the WEB does.
         if status is not None and status < 500 and status != 409:
             break
@@ -148,8 +148,8 @@ def download(user, file_id, expected):
 
 
 def previews(user, file_id, downloads, seconds, out):
-    """<downloads> previews at once — in a process of its own, so starting their threads doesn't hold up
-    the probes (one process: the probes' first requests went out seconds late)."""
+    """<downloads> previews at once, in a process of its own so starting their threads doesn't hold up
+    the probes' first requests."""
     results = collections.Counter()
 
     def one():
@@ -190,10 +190,10 @@ def flood(user, file_id, hashes, downloads, seconds):
             print(json.dumps({"t": round(elapsed), name: status, "ms": ms}), flush=True)
             time.sleep(max(0, 1 - ms / 1000))
 
-    # What file-service's commit asks (HEADs, not the hung GETs) — it only shares S3's connections with them.
+    # What file-service's commit asks (HEADs, not the hung GETs): it only shares S3's connections with them.
     lookup = lambda: call("POST", STORAGE_API + "/internal/storage/blocks/uploaded", user,
                           {"ownerId": user, "hashes": hashes}, timeout=30)
-    # Signing an upload URL never calls S3 — it should answer whatever S3 does.
+    # Signing an upload URL never calls S3: it should answer whatever S3 does.
     presign = lambda: call("POST", public_api() + "/api/v1/storage/blocks/upload-urls", user,
                            {"blocks": [{"hash": hashlib.sha256(os.urandom(8)).hexdigest(), "size": 1}]}, timeout=30,
                            headers=as_user(user))

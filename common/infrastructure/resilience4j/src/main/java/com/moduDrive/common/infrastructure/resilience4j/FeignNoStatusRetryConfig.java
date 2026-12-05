@@ -8,10 +8,8 @@ import org.springframework.cloud.openfeign.clientconfig.HttpClient5FeignConfigur
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Feign's Apache client would on its own resend a 503 or 429 after its {@code Retry-After} (10s),
- * holding the caller's request that long behind Resilience4j's back. Retries are Resilience4j's call
- * (spec 006 1-2): a 503 goes back to the caller as is. IO-error retries (a stale pooled connection)
- * stay as Apache does them. */
+/** Stops Feign's Apache client from resending a 503/429 after its {@code Retry-After} on its own.
+ * Retries belong to Resilience4j. IO-error retries (a stale pooled connection) stay as they are. */
 @Configuration
 @ConditionalOnClass(HttpClientBuilderCustomizer.class)
 public class FeignNoStatusRetryConfig {

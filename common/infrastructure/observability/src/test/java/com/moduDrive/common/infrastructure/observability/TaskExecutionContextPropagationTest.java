@@ -20,7 +20,7 @@ class TaskExecutionContextPropagationTest {
 
     @Test
     void applicationTaskExecutorRunsTasksInTheCallersObservation() {
-        // given — a request's observation open on the calling thread
+        // given: a request's observation open on the calling thread
         ObservationRegistry registry = ObservationRegistry.create();
         registry.observationConfig().observationHandler(context -> true);
         Observation request = Observation.start("http.server.requests", registry);
@@ -28,7 +28,7 @@ class TaskExecutionContextPropagationTest {
         runner.run(context -> {
             AsyncTaskExecutor executor = context.getBean("applicationTaskExecutor", AsyncTaskExecutor.class);
 
-            // when — work handed to the executor, as Spring MVC does with a StreamingResponseBody
+            // when: work handed to the executor, as Spring MVC does with a StreamingResponseBody
             Observation seenByTask;
             try (Observation.Scope ignored = request.openScope()) {
                 seenByTask = executor.submit(registry::getCurrentObservation).get();

@@ -14,12 +14,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A keyset {@link ScrollPosition} as an opaque URL-safe token. Each key is stored as
- * {@code [typeTag, stringValue]}: a bare JSON value would lose the type Hibernate needs to rebuild
- * the keyset predicate (a UUID, a {@code LocalDateTime}).
- *
- * <p>The token carries the {@link DirectorySort} it was minted under: replayed under another sort
- * it would fail mid-query with a 500, so {@link #decode} rejects it as bad input.
+ * A keyset {@link ScrollPosition} as an opaque token. Keys keep a type tag so Hibernate can rebuild them.
+ * The token carries its {@link DirectorySort}; replayed under another sort it is rejected.
  */
 final class DirectoryCursorCodec {
 

@@ -29,7 +29,6 @@ class ListFavoritesService implements ListFavoritesUseCase {
     private final FileFavoritePort fileFavoritePort;
     private final FileAccessGuard fileAccessGuard;
 
-    // One findById per starred file (N+1).
     @Transactional(readOnly = true)
     @Override
     public List<FileView> listFavorites(ListFavoritesCommand command) {
@@ -37,8 +36,7 @@ class ListFavoritesService implements ListFavoritesUseCase {
         findNamespacePort.findByUserId(command.getUserId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
-        // Most recently starred first. A star outlives a revoked share, so each file is checked
-        // again: not removed, and still reachable for a file the caller doesn't own.
+        // A star outlives a revoked share, so reachability is checked again.
         record Starred(File file, LocalDateTime favoritedAt) {}
 
         return fileFavoritePort.favoritesByRecency(userId).stream()

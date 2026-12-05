@@ -4,10 +4,8 @@ services:
 
   postgres:
     image: postgres:18-alpine
-    # Slow-query identification (spec 006 2-5-4): pg_stat_statements totals every statement, and any
-    # statement past 500ms is logged with its plan (auto_explain, plan only — no per-query timing cost).
-    # Parameter values stay out of the log: they carry file names and emails. A lock wait past 1s
-    # (deadlock_timeout) is logged with the PID holding the lock — the lock_timeout WARN names only the waiter.
+    # Statements past 500ms are logged with their plan, without parameter values (they carry PII).
+    # Lock waits past 1s are logged with the holder's PID.
     command: >
       postgres
       -c shared_preload_libraries=pg_stat_statements,auto_explain
@@ -59,8 +57,7 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Local inbox: every mail LocalStack's SES accepts, whatever the recipient — read them at
-  # http://localhost:8025. Nothing is delivered for real, and nothing survives a restart.
+  # Local inbox for every mail LocalStack's SES accepts: http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.31.4
     networks:
@@ -69,8 +66,7 @@ services:
       - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
-  # Feeds mailpit from LocalStack's SES store (mailpit/ses-to-mailpit.py) — LocalStack's own SMTP relay
-  # is Ultimate-plan only.
+  # LocalStack's own SMTP relay is Ultimate-plan only.
   ses-to-mailpit:
     image: python:3.13-alpine
     networks:
@@ -81,10 +77,7 @@ services:
       - ./mailpit:/app:ro
     restart: unless-stopped
 
-  # Local stand-in for Amazon SQS, S3, SES and SNS (SES events). Queues, the bucket and the sender identity
-  # come from localstack/init-aws.sh, run on every start. In memory only — the free plan has no persistence, so a restart drops queued
-  # messages and every uploaded block while Postgres keeps the file rows: `make reset` after one.
-  # localstack_data only caches the license. Needs a (free, non-commercial) auth token.
+  # SQS, S3, SES and SNS. In memory only: after a restart, `make reset` (Postgres keeps the file rows).
   localstack:
     image: localstack/localstack:2026.08.3
     networks:
@@ -94,15 +87,13 @@ services:
     environment:
       - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:?set LOCALSTACK_AUTH_TOKEN in .docker/.env}
       - SERVICES=s3,sqs,ses,sns
-      # What the init script creates: queues in the services' SQS_REGION, storage-service's bucket,
-      # mail-service's verified sender (SES rejects mail from an unverified one, LocalStack too).
+
       - AWS_DEFAULT_REGION=${SQS_REGION}
       - STORAGE_S3_BUCKET=${STORAGE_S3_BUCKET}
       - STORAGE_S3_REGION=${STORAGE_S3_REGION}
-      # The browser PUTs blocks to the bucket from here (bucket CORS, spec 001 2-4).
+      # The browser PUTs blocks to the bucket from here.
       - CLIENT_URL=${CLIENT_URL}
-      # Check signatures like AWS does, so a presigned upload URL fails here too when the request
-      # doesn't match what was signed (size, checksum header).
+      # Check presigned URL signatures like AWS does.
       - S3_SKIP_SIGNATURE_VALIDATION=0
       - MAIL_FROM=${MAIL_FROM}
     volumes:
@@ -116,8 +107,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-# Observability (otel-collector, tempo, loki, prometheus, alertmanager, grafana) lives
-# in docker-compose.observability.yml — `make observability`.
+
 
 networks:
   modudrive_network:

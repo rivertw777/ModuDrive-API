@@ -8,11 +8,8 @@ import java.util.UUID;
 
 public interface ReleaseBlocksPort {
 
-    /** Drops the references these versions hold. Call it before their rows are deleted, in the same
-     * transaction. A block left with none starts its grace period; the sweep deletes it later. */
+    /** Call it before the versions are deleted, in the same transaction. */
     void releaseBlocks(List<FileVersion> versions);
 
-    /** {@link #releaseBlocks} for every version of these files — a purge, which drops them all.
-     * One statement however many files and blocks; nothing is loaded. */
     void releaseBlocksOfFiles(Collection<UUID> fileIds);
 }

@@ -26,7 +26,7 @@ class AwsSdkTracingAutoConfigurationTest {
 
     @Test
     void addsTheTracingInterceptorWithoutDroppingAServicesOwnOverrides() {
-        // given — a service's own customizer already set a timeout and turned retries off (mail-service's SesConfig)
+        // given: a service's own customizer already set a timeout and turned retries off (mail-service's SesConfig)
         ApplicationContextRunner withOpenTelemetry = runner.withBean(OpenTelemetry.class, OpenTelemetry::noop);
 
         // when

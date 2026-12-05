@@ -16,7 +16,6 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import reactor.util.function.Tuple2;
 
-/** Answers with the same {@link ApiResponse} error body every other service returns. */
 @Component
 @RequiredArgsConstructor
 class CustomAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {

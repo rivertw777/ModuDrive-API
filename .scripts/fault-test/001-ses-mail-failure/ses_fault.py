@@ -1,4 +1,4 @@
-# SES fault proxy: mail-service -> :8080 -> localstack:4566, failure mode switched on :8081 (/?m=<mode>&s=<sec>)
+# SES fault proxy between mail-service (:8080) and localstack:4566, with the failure mode switched on :8081 (/?m=<mode>&s=<sec>)
 import http.server, socketserver, threading, time, urllib.request, urllib.error
 
 UPSTREAM = "http://localstack:4566"

@@ -7,9 +7,7 @@ import com.moduDrive.storage.domain.model.Blocks;
 import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/** Content-Length, x-amz-checksum-sha256 and If-None-Match are signed into the URL, so S3 refuses any
- * other size (403), bytes whose SHA-256 differs (400 BadDigest), and any PUT once the block is there
- * (412) — one URL can't be replayed for an hour to pile up versions (prod keeps 30 days of them). */
+/** Size, SHA-256 and If-None-Match are signed in, so S3 refuses other bytes and any replay. */
 @PersistenceAdapter
 @RequiredArgsConstructor
 class S3BlockUploadPresigner implements PresignBlockUploadPort {

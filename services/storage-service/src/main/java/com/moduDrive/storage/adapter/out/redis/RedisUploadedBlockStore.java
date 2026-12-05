@@ -19,14 +19,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The uncommitted-upload sweep's schedule (spec 001 2-4-1): {@code uploaded-blocks:{<c>}} is a sorted set
- * of {@code ownerId:hash} by the time its upload URL was signed. It is split 16 ways by the hash's first
- * hex digit — one key would put every upload's write on a single shard however many there are. The
- * score is also what a commit's freshness check reads; whether a block actually landed is S3's to say
- * ({@code S3StorageAdapter#findUploaded}), so nothing here records it.
- *
- * <p>Every command and script here touches a single key — so it runs unchanged on MemoryDB (prod,
- * cluster mode), where a multi-key command across slots fails with CROSSSLOT.
+ * Sorted sets of {@code ownerId:hash} by upload-URL signing time, split 16 ways by the hash's first
+ * hex digit so writes spread across shards. Every command touches a single key (cluster mode).
  */
 @Component
 @RequiredArgsConstructor
@@ -50,7 +44,7 @@ class RedisUploadedBlockStore implements RecordUploadedBlockPort, ClaimStaleUplo
     @Override
     public void scheduleSweep(UUID ownerId, Collection<String> hashes) {
         long now = Instant.now().toEpochMilli();
-        // One ZADD per index key: a command can only touch keys in one slot.
+
         hashes.stream().collect(Collectors.groupingBy(RedisUploadedBlockStore::indexKey)).forEach((indexKey, group) ->
                 redisRepository.addToSortedSet(indexKey, group.stream().map(hash -> ownerId + ":" + hash).toList(), now));
     }
@@ -65,7 +59,7 @@ class RedisUploadedBlockStore implements RecordUploadedBlockPort, ClaimStaleUplo
     @Override
     public Set<String> findScheduledSince(UUID ownerId, Collection<String> hashes, Instant since) {
         Set<String> scheduled = new HashSet<>();
-        // One ZMSCORE per index key: a command can only touch keys in one slot.
+
         hashes.stream().distinct().collect(Collectors.groupingBy(RedisUploadedBlockStore::indexKey)).forEach((indexKey, group) -> {
             List<Double> scores = redisRepository.scoresInSortedSet(indexKey,
                     group.stream().map(hash -> ownerId + ":" + hash).toList());
@@ -105,7 +99,7 @@ class RedisUploadedBlockStore implements RecordUploadedBlockPort, ClaimStaleUplo
         if (blocks.isEmpty()) {
             return;
         }
-        // One script per index key: a script can only touch keys in one slot.
+
         blocks.stream().collect(Collectors.groupingBy(block -> indexKey(block.hash()))).forEach((indexKey, group) -> {
             List<String> args = new ArrayList<>(group.size() + 1);
             args.add(String.valueOf(uploadedAt.toEpochMilli()));
@@ -114,7 +108,6 @@ class RedisUploadedBlockStore implements RecordUploadedBlockPort, ClaimStaleUplo
         });
     }
 
-    /** Hashes are hex SHA-256, so the first digit spreads them evenly over the 16 keys. */
     static String indexKey(String hash) {
         return INDEX_KEY_PREFIX + "{" + hash.charAt(0) + "}";
     }

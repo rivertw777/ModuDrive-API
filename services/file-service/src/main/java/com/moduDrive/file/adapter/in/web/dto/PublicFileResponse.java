@@ -5,8 +5,6 @@ import com.moduDrive.file.domain.model.File;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** Narrower than {@link FileResponse}: no namespaceId, ownerId, path or version id for an
- * anonymous visitor. */
 public record PublicFileResponse(
         UUID fileId,
         String name,

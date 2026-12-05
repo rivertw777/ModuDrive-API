@@ -1,7 +1,7 @@
 #!/bin/bash
 # Mail failure scenarios (.docs/fault-test/001-ses-mail-failure.md). Run from the repo root, with infra + services up.
-#   scenario.sh up      — start the fault proxy and route mail-service's SES calls through it
-#   scenario.sh down    — remove the proxy and route mail-service straight to LocalStack again
+#   scenario.sh up     : start the fault proxy and route mail-service's SES calls through it
+#   scenario.sh down   : remove the proxy and route mail-service straight to LocalStack again
 #   scenario.sh <mode> <wait-seconds> [slow-seconds] [restore-after-seconds]
 #     mode: pass | unavailable | throttle | rejected | paused | noconfigset | slow | hang
 set -u

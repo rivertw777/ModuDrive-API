@@ -13,7 +13,7 @@ public class UpdateFileScopeCommand {
     private final FileId fileId;
     private final UUID callerId;
     private final ShareScope scope;
-    /** Required when {@code scope == LINK}, ignored otherwise. */
+
     private final Role role;
 
     public UpdateFileScopeCommand(UUID fileId, UUID callerId, ShareScope scope, Role role) {

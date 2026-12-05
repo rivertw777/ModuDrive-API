@@ -6,13 +6,10 @@ spring:
       password: ${REDIS_PASSWORD}
       # Every call here is a short key or script; Lettuce's 60s default would hold a request thread that long.
       timeout: 2s
-      # ElastiCache with in-transit encryption only accepts TLS; its Amazon-issued certificate passes the
-      # JVM's default trust store, so no bundle is needed. Local Redis has no TLS.
+      # ElastiCache in-transit encryption; local Redis has no TLS.
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
-      # Cluster mode (MemoryDB, prod) is switched on by SPRING_DATA_REDIS_CLUSTER_NODES and
-      # SPRING_DATA_REDIS_USERNAME (ACL user); without them the standalone host above is used. In cluster
-      # mode the topology is refreshed on MOVED/ASK and reconnect errors, and every 30s.
+      # Cluster mode only when SPRING_DATA_REDIS_CLUSTER_NODES is set.
       lettuce:
         cluster:
           refresh:

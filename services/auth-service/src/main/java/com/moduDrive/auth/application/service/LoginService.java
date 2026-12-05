@@ -31,9 +31,7 @@ class LoginService implements LoginUseCase {
     @Override
     public LoginResult login(LoginCommand loginCommand) {
         // Counted before the password check and cleared only once a session is issued, so knowing the
-        // password still leaves few guesses at a new device's code. A device this email verified has
-        // its own count, so failures elsewhere can't lock it out; a forged cookie lands on the shared
-        // count (spec 004 2-2).
+        // password still leaves few guesses at a new device's code.
         DeviceId knownDevice = loginCommand.getDeviceId() != null
                 && knownDevicePort.isKnown(loginCommand.getMemberEmail(), loginCommand.getDeviceId())
                 ? loginCommand.getDeviceId() : null;
@@ -54,8 +52,7 @@ class LoginService implements LoginUseCase {
             return new LoginResult.SignedIn(createSessionPort.createSession(memberAuthData), loginCommand.getDeviceId());
         }
 
-        // A device this member hasn't verified: no session until the emailed code comes back, and no
-        // mail until the member asks for the code (spec 004 2-1).
+        // An unknown device gets no session until the emailed code is confirmed.
         LoginChallengeId challengeId =
                 loginChallengePort.createChallenge(memberAuthData, loginCommand.getMemberEmail());
         return new LoginResult.VerificationRequired(challengeId);

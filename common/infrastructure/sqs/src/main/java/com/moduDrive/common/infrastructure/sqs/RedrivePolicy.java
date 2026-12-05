@@ -10,10 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * A queue's redrive settings (DLQ and maxReceiveCount), read from the queue itself so they are defined
- * only in {@code .docker/localstack/init-aws.sh} and Terraform. Fields are null when the queue has none.
- */
+/** A queue's DLQ and maxReceiveCount, read from the queue itself. */
 @Slf4j
 record RedrivePolicy(Integer maxReceiveCount, String deadLetterQueue) {
 

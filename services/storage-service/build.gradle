@@ -43,7 +43,7 @@ dependencies {
     implementation 'software.amazon.awssdk:s3:2.54.13'
     // The S3 client's default HTTP client (s3 ships it as runtime only), sized in S3Config.
     implementation 'software.amazon.awssdk:apache5-client:2.54.13'
-    // S3 calls take a bulkhead seat (spec 006 2-4); version from the Resilience4j BOM.
+    // S3 calls take a bulkhead seat; version from the Resilience4j BOM.
     implementation 'io.github.resilience4j:resilience4j-bulkhead'
     // S3 calls as spans (S3Config); version from the OTel instrumentation BOM in common:infrastructure:observability.
     implementation 'io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2'

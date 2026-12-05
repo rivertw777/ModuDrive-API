@@ -1,15 +1,10 @@
-# Two jobs, in order (002-aws-migration.md 2-3):
-#   terraform — demo only: plan and apply .infra/ with envs/demo.tfvars, so a merge of dev into
-#               demo brings the infrastructure along with the code
-#   deploy    — ships the app: tests and builds the changed services' images tagged with the commit
-#               SHA, pushes them to ECR, registers a new revision of each one's task definition with the
-#               new image and rolls the service to it. Terraform never rolls a service back (.infra/ecs.tf ignores the
-#               running revision).
+# terraform (demo only): plan and apply .infra/ with envs/demo.tfvars.
+# deploy: test, build and push the changed services' images, then roll each service to a new task definition.
 #
 # Which environment: push to demo → demo, push to prod → prod (app only), or run it by hand for any.
 # Each environment is a GitHub environment holding AWS_DEPLOY_ROLE_ARN (terraform output
 # github_deploy_role_arn); put required reviewers on prod there. The terraform job runs in a separate
-# one, demo-terraform, holding AWS_TERRAFORM_ROLE_ARN and TF_STATE_BUCKET — limit it to the demo branch.
+# one, demo-terraform, holding AWS_TERRAFORM_ROLE_ARN and TF_STATE_BUCKET: limit it to the demo branch.
 name: deploy
 
 on:
@@ -77,7 +72,7 @@ jobs:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         # image_tag=template: Terraform's task-definition revision is only the template the deploy job
         # copies and fills with the commit's image, so its own tag stays fixed and a plan shows only
-        # real changes — a commit SHA here would replace all seven task definitions on every push.
+        # real changes; a commit SHA here would replace all seven task definitions on every push.
         run: |
           terraform init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="region=$AWS_REGION"
           terraform plan -input=false -var-file=envs/demo.tfvars -var image_tag=template -out=tfplan
@@ -90,7 +85,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # A merge must never take data with it: if the plan destroys or replaces anything that holds
-      # state, stop here — that change is made by hand, after a snapshot (002-aws-migration.md 2-4).
+      # state, stop here; that change is made by hand, after a snapshot.
       - name: Refuse to destroy data
         if: steps.ready.outputs.ok == 'true'
         run: |
@@ -118,7 +113,7 @@ jobs:
     environment: ${{ inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo') }}
     timeout-minutes: 60
     steps:
-      # Until the environment's stack exists there's no role to deploy with — skip instead of failing
+      # Until the environment's stack exists there's no role to deploy with: skip instead of failing
       # every push.
       - id: ready
         run: |
@@ -217,7 +212,7 @@ jobs:
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
 
       # Persistence tests run on Testcontainers Postgres (Docker is on the runner); the SQS queue
-      # test needs a LocalStack token — a repository secret, the same for every environment.
+      # test needs a LocalStack token: a repository secret, the same for every environment.
       - name: Test and build
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
         run: |
@@ -281,7 +276,7 @@ jobs:
       # since the last deploy rolls out with this one. Schema changes must suit the old and the new
       # code both: Flyway runs as the first new task starts, while old tasks still serve.
       # A service whose code didn't change rolls out, on its running image, only when the latest revision
-      # differs from the running one in more than the image — every apply re-registers the revisions, so
+      # differs from the running one in more than the image: every apply re-registers the revisions, so
       # their ARNs differ even when nothing in them did.
       - name: Roll out
         if: steps.ready.outputs.ok == 'true'

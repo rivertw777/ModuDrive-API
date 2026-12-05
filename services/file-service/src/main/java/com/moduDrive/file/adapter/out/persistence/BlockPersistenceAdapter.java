@@ -20,14 +20,11 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** The block aggregate — one row per committed block of an owner, with how many version entries
- * point at it (spec 001). */
 @Slf4j
 @PersistenceAdapter
 @RequiredArgsConstructor
 class BlockPersistenceAdapter implements LockCommittedBlocksPort, FindCommittedBlocksPort, ReferenceBlocksPort,
         ReleaseBlocksPort, ClaimUnreferencedBlocksPort {
-
 
     private final SpringDataBlockRepository blockRepository;
 
@@ -66,9 +63,7 @@ class BlockPersistenceAdapter implements LockCommittedBlocksPort, FindCommittedB
     @Override
     public void releaseBlocks(List<FileVersion> versions) {
         LocalDateTime now = LocalDateTime.now();
-        // All versions summed and in hash order, the same order a commit locks and references in —
-        // per version, two versions sharing blocks would release them out of order and could
-        // deadlock against a commit.
+        // Summed and in hash order, the order a commit locks in, to avoid deadlocks.
         Map<UUID, Map<String, Integer>> countsByOwner = new TreeMap<>();
         for (FileVersion version : versions) {
             Map<String, Integer> counts = countsByOwner.computeIfAbsent(version.getOwnerId(), owner -> new TreeMap<>());

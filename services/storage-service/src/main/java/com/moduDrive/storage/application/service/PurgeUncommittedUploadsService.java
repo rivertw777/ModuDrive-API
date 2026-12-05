@@ -20,10 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Deletes blocks that were uploaded and never committed. Only blocks whose upload URL was last signed
- * more than {@link Blocks#UPLOAD_TTL} + {@link #MARGIN} ago are claimed — a commit takes a block only
- * within UPLOAD_TTL of that signing, and the URL itself is long expired, so nothing can still use or
- * write them. A block that did get committed is file-service's to delete, so it is left alone. */
+/** Deletes blocks uploaded but never committed, once past {@link Blocks#UPLOAD_TTL} + {@link #MARGIN}. */
 @Slf4j
 @UseCase
 @RequiredArgsConstructor
@@ -53,18 +50,14 @@ class PurgeUncommittedUploadsService implements PurgeUncommittedUploadsUseCase {
                 }
             });
             if (!failed.isEmpty()) {
-                // Back on the schedule, and stop: S3 or file-service is struggling (spec 006 2-4-5),
-                // and claiming on would only release the same blocks again. Next run retries them.
+                // Back on the schedule; the next run retries.
                 claimStaleUploadsPort.release(failed, cutoff);
                 return;
             }
         } while (batch.size() == BATCH_SIZE);
     }
 
-    /** False if the owner's blocks couldn't all be dealt with — they are then released, and a
-     * retry is safe: a block already deleted is a no-op. A block whose URL was signed again since it
-     * was claimed is left too, checked last: re-uploading a block already in S3 doesn't rewrite it
-     * (If-None-Match), so the object's age can't tell — only the schedule can. */
+    /** False if some blocks couldn't be handled; they are released for a retry. */
     private boolean purge(UUID ownerId, List<String> hashes, Instant cutoff, Instant decidedAt) {
         try {
             Set<String> committed = findCommittedBlocksPort.findCommitted(ownerId, hashes);

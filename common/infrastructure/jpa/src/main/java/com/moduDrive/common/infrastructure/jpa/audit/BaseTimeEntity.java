@@ -37,8 +37,7 @@ public class BaseTimeEntity {
     @Column
     private LocalDateTime deletedAt;
 
-    /** Spring Data has no {@code @DeletedBy}: whoever soft-deletes sets {@code deletedAt}/{@code deletedBy}
-     * itself (file-service does it in {@code SpringDataFileRepository.markPurged}). */
+    /** Set by the caller that soft-deletes; Spring Data has no {@code @DeletedBy}. */
     @Column
     private UUID deletedBy;
 

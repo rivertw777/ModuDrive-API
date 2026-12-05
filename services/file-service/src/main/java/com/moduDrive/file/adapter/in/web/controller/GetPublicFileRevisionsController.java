@@ -13,8 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** {@link GetLatestFileVersionsController} for anonymous visitors: no {@code userId};
- * {@code fileId} or {@code key} authorizes (see {@code PublicFileResolver}). */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

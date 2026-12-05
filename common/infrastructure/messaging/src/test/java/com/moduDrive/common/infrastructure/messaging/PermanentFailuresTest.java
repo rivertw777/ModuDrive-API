@@ -44,7 +44,7 @@ class PermanentFailuresTest {
         }
 
         @Test
-        @DisplayName("컨슈머 쪽에서만 영구인 타입은 전송 경로에서 재시도 쪽으로 둔다 — SDK가 일시 장애에도 던지는 타입이라 멀쩡한 행이 격리되면 안 된다")
+        @DisplayName("컨슈머 쪽에서만 영구인 타입은 전송 경로에서 재시도 쪽으로 둔다: SDK가 일시 장애에도 던지는 타입이라 멀쩡한 행이 격리되면 안 된다")
         void keepsListenerOnlyTypesRetryableOnTheSendPath() {
             assertThat(PermanentFailures.isPermanentForPublisher(new IllegalArgumentException("bad role"))).isFalse();
             assertThat(PermanentFailures.isPermanentForPublisher(new NullPointerException())).isFalse();

@@ -1,7 +1,6 @@
 package com.moduDrive.mail.application.port.out;
 
-/** The send timed out, so the mail may still go out. Resending could deliver a second copy; the outcome
- * has to be confirmed by delivery id first. */
+/** The send timed out and may still go out. */
 public class MailOutcomeUnknownException extends RuntimeException {
 
     public MailOutcomeUnknownException(Throwable cause) {

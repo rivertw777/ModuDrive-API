@@ -1,9 +1,9 @@
 // Upload under an S3 fault, as the WEB does it: real Chromium runs the WEB's own uploadGroup (upload-file.ts,
-// bundled as is) — first commit, upload URLs, block PUTs straight to S3 through the proxy, second commit.
-// Run by scenario.sh put. node put.mjs <user> <files> [capSeconds] — <files> files of one 4MB block, one group.
+// bundled as is): first commit, upload URLs, block PUTs straight to S3 through the proxy, second commit.
+// Run by scenario.sh put. node put.mjs <user> <files> [capSeconds] uploads <files> files of one 4MB block as one group.
 // Prints one JSON line per PUT attempt, then a summary. Tools (Playwright, rolldown) come from the WEB checkout
 // next to this repo (env WEB_DIR, default ../ModuDrive-WEB; its Chromium once: npx playwright install chromium);
-// env UPLOAD_FILE: another upload-file.ts to run, e.g. an older version's from a worktree.
+// env UPLOAD_FILE picks another upload-file.ts to run, e.g. an older version's from a worktree.
 import { createRequire } from 'node:module'
 import { createHash, randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'

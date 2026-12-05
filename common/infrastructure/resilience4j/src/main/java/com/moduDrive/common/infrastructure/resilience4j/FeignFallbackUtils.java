@@ -15,14 +15,13 @@ public class FeignFallbackUtils {
     }
 
     public static <T> T handleFallback(Throwable cause) {
-        // DEBUG: an open circuit sends every call here; the circuit/retry WARNs already tell the story.
+        // DEBUG because an open circuit sends every call here, and the circuit and retry WARNs already say so.
         log.debug("Fallback triggered for {}", cause.getClass().getSimpleName());
 
         if (cause instanceof CallNotPermittedException) {
             throw new BusinessException(CircuitBreakerExceptionCase.SERVICE_IS_OPEN);
         }
-        // Connect or read timeout (hc5's ConnectTimeoutException is a SocketTimeoutException too), or a
-        // 504 from the service — same answer the gateway gives for a timeout.
+        // Connect/read timeout or a 504: same answer the gateway gives for a timeout.
         else if (cause instanceof RetryableException && cause.getCause() instanceof SocketTimeoutException
                 || cause instanceof FeignException.GatewayTimeout) {
             throw new BusinessException(CircuitBreakerExceptionCase.CONNECTION_TIMEOUT);

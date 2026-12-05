@@ -61,7 +61,7 @@ class PurgeUncommittedUploadsServiceTest {
         }
 
         @Test
-        @DisplayName("거둔 뒤 URL이 다시 발급된 블록은 남긴다 — 다시 올려도 S3 객체가 바뀌지 않아 객체로는 알 수 없다")
+        @DisplayName("거둔 뒤 URL이 다시 발급된 블록은 남긴다: 다시 올려도 S3 객체가 바뀌지 않아 객체로는 알 수 없다")
         void keepsABlockSignedAgainSinceTheClaim() {
             given(claimStaleUploadsPort.claimStale(any(), anyInt()))
                     .willReturn(List.of(new UploadedBlock(owner, "h1"), new UploadedBlock(owner, "h2")));

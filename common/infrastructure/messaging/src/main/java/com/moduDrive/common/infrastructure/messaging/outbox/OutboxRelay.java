@@ -2,7 +2,6 @@ package com.moduDrive.common.infrastructure.messaging.outbox;
 
 import com.moduDrive.common.infrastructure.messaging.MessagePublisher;
 import com.moduDrive.common.infrastructure.messaging.PermanentPublishException;
-import com.moduDrive.common.infrastructure.messaging.idempotency.ProcessedEvents;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.observation.transport.ReceiverContext;
@@ -27,21 +26,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Sends PENDING {@code outbox_event} rows, grouped by queue in id order, {@link #SEND_BATCH_SIZE} per broker
- * call, and marks each SENT once the broker accepts it. A transient failure stops the tick after that batch;
- * the failed rows and the rest wait for the next one. A {@link PermanentPublishException} parks the row as
- * FAILED and the tick carries on. A batch call that fails as a whole is retried one row at a time. Either way
- * each message is sent under its recording request's trace, through a relay span and a send span. Ids are assigned at insert, not commit, so concurrent transactions can
- * commit out of id order; no event relies on that order.
- * <p>
- * Runs on its own thread so a send blocked by a broker outage can't stall the services' {@code @Scheduled}
- * jobs on Boot's shared scheduler, and the other way round.
- * <p>
- * The row id is the deduplication id, so a resend after an uncommitted markSent carries the same id.
- * Delivery is at-least-once; consumers deduplicate with {@link ProcessedEvents}.
- * <p>
- * {@code FOR UPDATE SKIP LOCKED} lets several instances run at once without sending a row twice; order
- * holds within one instance's batch only.
+ * Sends PENDING {@code outbox_event} rows in batches per queue, at least once, with the row id as deduplication id.
+ * A transient failure leaves the rest for the next tick, and a {@link PermanentPublishException} marks the row FAILED.
+ * {@code FOR UPDATE SKIP LOCKED} lets several instances run at once.
  */
 @Slf4j
 class OutboxRelay {
@@ -202,11 +189,7 @@ class OutboxRelay {
         }
     }
 
-    /**
-     * Opens what {@link #send} gets from Spring Cloud AWS, which doesn't observe batch sends: the relay span under
-     * the recording request's trace, and a producer span under it whose context the message carries. Without
-     * tracing nothing is injected and the message carries the stored context as is.
-     */
+    /** Spring Cloud AWS doesn't trace batch sends, so the relay and producer spans are opened here. */
     private TracedSend startSend(String queue, Rebuilt rebuilt) {
         Map<String, String> stored = traceHeaders(rebuilt.row());
         ReceiverContext<Map<String, String>> recorded = new ReceiverContext<>(Map::get);
@@ -244,8 +227,7 @@ class OutboxRelay {
 
     private void send(OutboxEventJpaEntity row, Object event) {
         Map<String, String> traceHeaders = traceHeaders(row);
-        // Resumes the recording request's trace. Must be an Observation, not a span in scope: the publisher
-        // parents its send span on the current Observation, and the async client wouldn't see a thread-local span.
+        // An Observation, not a span in scope: the async publisher parents its send span on the current Observation.
         ReceiverContext<Map<String, String>> context = new ReceiverContext<>(Map::get);
         context.setCarrier(traceHeaders);
         Observation.createNotStarted("outbox.relay", () -> context, observationRegistry)

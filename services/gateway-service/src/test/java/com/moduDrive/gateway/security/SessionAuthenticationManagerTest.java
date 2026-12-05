@@ -218,7 +218,7 @@ class SessionAuthenticationManagerTest {
         }
 
         @Test
-        @DisplayName("백그라운드 요청의 확인은 저장하지 않는다 — 다음 사용자 요청이 세션을 연장하도록")
+        @DisplayName("백그라운드 요청의 확인은 저장하지 않는다: 다음 사용자 요청이 세션을 연장하도록")
         void doesNotKeepBackgroundCheck() {
             givenValidSession(false);
             givenValidSession(true);

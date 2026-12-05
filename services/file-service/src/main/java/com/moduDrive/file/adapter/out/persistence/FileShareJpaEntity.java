@@ -14,9 +14,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-// The unique constraints, not the existsBy checks, stop two concurrent invites for the same
-// grantee. NULLs never collide, so each constraint only polices its own kind of row (member or
-// guest).
+// The unique constraints stop concurrent duplicate invites; NULLs never collide, so each covers one kind.
 @Table(name = "file_share", uniqueConstraints = {
         @UniqueConstraint(name = "uk_file_share_file_user", columnNames = {"file_id", "shared_with_user_id"}),
         @UniqueConstraint(name = "uk_file_share_file_email", columnNames = {"file_id", "granteeEmail"}),
@@ -35,19 +33,14 @@ class FileShareJpaEntity extends CreatedAtEntity {
     @Column(nullable = false)
     private UUID ownerId;
 
-    /** Null for a pending guest share — see {@link com.moduDrive.file.domain.model.FileShare}. */
     private UUID sharedWithUserId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role grantedRole;
 
-    /** A guest share's invite token (see {@code PublicFileResolver}), kept after
-     * {@link #applyClaim}. Null for a share made directly for a member. */
     private UUID token;
 
-    /** Non-null only while a guest share is unclaimed — the invited email. Cleared by
-     * {@link #applyClaim}; null for a direct member grant. */
     private String granteeEmail;
 
     FileShareJpaEntity(UUID fileId, UUID ownerId, UUID sharedWithUserId, Role grantedRole) {
@@ -68,7 +61,6 @@ class FileShareJpaEntity extends CreatedAtEntity {
         this.grantedRole = grantedRole;
     }
 
-    /** Mirrors {@link com.moduDrive.file.domain.model.FileShare#claim}. */
     void applyClaim(UUID sharedWithUserId) {
         this.sharedWithUserId = sharedWithUserId;
         this.granteeEmail = null;

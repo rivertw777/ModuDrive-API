@@ -37,12 +37,12 @@ class RedisDownloadQuotaStore implements DownloadQuotaPort {
         try {
             spent = redisRepository.get(key(scope, fileKey));
         } catch (RuntimeException redisUnavailable) {
-            // Soft control: an unreachable counter must not take downloads down with it.
+
             log.warn("download quota check skipped, Redis unavailable (scope={}, key={}): {}", scope, fileKey, redisUnavailable.toString());
             return;
         }
         if (spent == null) {
-            return; // window not open yet — the first request always goes through
+            return; // window not open yet: the first request always goes through
         }
         long spentBytes;
         try {
@@ -66,8 +66,7 @@ class RedisDownloadQuotaStore implements DownloadQuotaPort {
             return; // quota disabled
         }
         long windowSeconds = Math.max(1, storageProperties.getDownloadQuotaWindow().toSeconds());
-        // On a thread of its own, not waited for: a client that hangs up gets the streaming thread interrupted,
-        // and Lettuce gives up on a command awaited from an interrupted thread — a cut download wouldn't count.
+        // Runs on its own thread because the streaming thread may be interrupted when the client hangs up.
         Thread.startVirtualThread(Context.current().wrap(() -> {
             try {
                 redisRepository.executeScript(

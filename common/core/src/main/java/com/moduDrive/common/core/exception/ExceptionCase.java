@@ -6,8 +6,7 @@ public interface ExceptionCase {
     HttpStatus getHttpStatus();
     String getMessage();
 
-    /** A 503 caused by something this service depends on (S3), not by the service itself. It is
-     * answered with {@code X-Dependency-Unavailable}, so callers' circuits don't count it (spec 006 2-3-3). */
+    /** A 503 caused by a dependency (S3), answered with {@code X-Dependency-Unavailable}. */
     default boolean isDependencyUnavailable() {
         return false;
     }

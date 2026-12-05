@@ -28,9 +28,8 @@ class RouteConfig {
                 .route("file-service", r -> r.path("/api/v1/files/**", "/api/v1/directories/**")
                         .filters(f -> addCircuitBreaker(f, "fileServiceCircuitBreaker"))
                         .uri(url("file-service")))
-                // Upload URLs need no S3 call: a route and circuit of their own, so the 503s of a read path
-                // (a preview flood filling the s3Read bulkhead, spec 006 2-4-4) can't open the circuit they go
-                // through. Before the catch-all: routes are matched in order.
+                // Upload URLs make no S3 call, so read-path 503s shouldn't open their circuit.
+                // Before the catch-all, because routes match in order.
                 .route("storage-service-upload-urls", r -> r.path("/api/v1/storage/blocks/**")
                         .filters(f -> addCircuitBreaker(f, "storageServiceUploadUrlsCircuitBreaker"))
                         .uri(url("storage-service")))
@@ -47,10 +46,7 @@ class RouteConfig {
         return env.getRequiredProperty("clients." + service + ".url");
     }
 
-    // 502/504 from the service count as failures too (the service is down or timed out behind it), and so
-    // does a 503 (e.g. its DB is unreachable) unless the service marked it as its dependency's (S3) —
-    // the same rule as the Feign calls between services (spec 006 2-1-2). Order 1, inside the circuit
-    // filter's 0, so the circuit sees the error.
+    // 502/504 and unmarked 503s count as circuit failures. Order 1, inside the circuit filter's 0.
     private GatewayFilterSpec addCircuitBreaker(GatewayFilterSpec filterSpec, String circuitBreakerName) {
         return filterSpec.circuitBreaker(c -> c.setName(circuitBreakerName)
                         .setStatusCodes(Set.of("502", "504"))

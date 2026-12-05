@@ -1,16 +1,10 @@
-# Monitoring (002-aws-migration.md 1-13). Storage and query are managed, and the one thing this stack
-# runs is the central collector below. Two backends:
-#   - Grafana Cloud (var.grafana_cloud, demo): metrics, logs and traces in one Grafana, as local. The
-#     alert rules run on its ruler and its alertmanager posts to Discord, as local.
-#   - AWS (prod): AMP for metrics, X-Ray for traces, CloudWatch Logs for logs (awslogs, ecs.tf). The
-#     alert rules run on AMP's ruler, out through the SNS topic below.
-# Either way the AWS-side alarms go to one SNS topic, which a small Lambda posts to Discord. The Watchdog
-# alert pings a heartbeat service (healthchecks.io), which alerts on its own when the pings stop.
+# Monitoring. Demo sends everything to Grafana Cloud, and prod uses AMP, X-Ray and CloudWatch Logs; either way
+# the alert rules match local. AWS-side alarms go to one SNS topic that a small Lambda posts to Discord.
 locals {
   grafana_cloud = var.grafana_cloud != null
 
-  # The rules in monitoring/alert-rules.yaml — same queries and thresholds as
-  # .docker/observability/alert-rules.yaml (spec 009), only hints for AWS.
+  # The rules in monitoring/alert-rules.yaml use the same queries and thresholds as
+  # .docker/observability/alert-rules.yaml, with only the hints changed for AWS.
   alert_rules = templatefile("${path.module}/monitoring/alert-rules.yaml", {
     project  = var.project
     services = keys(local.service_ports)
@@ -49,7 +43,7 @@ data "aws_ssm_parameter" "heartbeat_url" {
   name = aws_ssm_parameter.heartbeat_url.name
 }
 
-# Rules and alertmanager config go up through the Mimir APIs — the AWS provider has no say there. The
+# Rules and alertmanager config go up through the Mimir APIs, since the AWS provider has no say there. The
 # rule namespace is replaced whole, so a group dropped here is dropped there too.
 resource "terraform_data" "grafana_cloud_alerts" {
   count = local.grafana_cloud ? 1 : 0
@@ -128,7 +122,7 @@ resource "terraform_data" "grafana_cloud_dashboards" {
       for hit in call("GET", "/api/search?type=dash-db&folderUIDs=modudrive"):
           if hit["uid"] not in uids:
               call("DELETE", "/api/dashboards/uid/" + hit["uid"])
-      # PUT replaces every preference: home dashboard and the time zone Explore and traces show in go together.
+      # PUT replaces every preference, so the home dashboard and the time zone for Explore and traces are set together.
       call("PUT", "/api/org/preferences", {"homeDashboardUID": "modudrive-overview", "timezone": "Asia/Seoul"})
     EOT
     environment = merge(
@@ -143,7 +137,7 @@ resource "terraform_data" "grafana_cloud_dashboards" {
 
 locals {
   # .docker/observability/alertmanager.yml with the webhook URLs inline: a hosted alertmanager reads no files.
-  # A channel whose URL isn't in yet goes to service's, as local (spec 009 3).
+  # A channel whose URL isn't in yet goes to service's, as it does locally.
   discord_webhook = { for k, p in data.aws_ssm_parameter.discord_webhook : k => p.value }
   heartbeat_url   = one(data.aws_ssm_parameter.heartbeat_url[*].value)
   grafana_cloud_alertmanager = local.grafana_cloud ? templatefile("${path.module}/monitoring/alertmanager-grafana-cloud.yaml", {
@@ -161,8 +155,8 @@ locals {
 }
 
 # ---------------------------------------------------------------------------------------------------
-# AWS. Metrics: AMP. No customer key even when hardened — metric labels carry no user data (no userId
-# or fileId; 002-aws-migration.md 1-13), and AMP's own key keeps the query side free of KMS grants.
+# AWS metrics go to AMP. No customer key even when hardened, because metric labels carry no user data (no userId
+# or fileId), and AMP's own key keeps the query side free of KMS grants.
 resource "aws_prometheus_workspace" "main" {
   count = local.grafana_cloud ? 0 : 1
 
@@ -240,7 +234,7 @@ data "archive_file" "discord_forwarder" {
   output_path = "${path.module}/.terraform/discord_forwarder.zip"
 }
 
-# Outside the VPC: it only needs SSM and Discord, so it doesn't depend on the NAT it may be warning about.
+# Outside the VPC, because it only needs SSM and Discord and shouldn't depend on the NAT it may be warning about.
 resource "aws_lambda_function" "discord_forwarder" {
   function_name    = "${var.project}-discord-forwarder"
   role             = aws_iam_role.discord_forwarder.arn
@@ -318,10 +312,8 @@ resource "aws_sns_topic_subscription" "discord_forwarder" {
   endpoint  = aws_lambda_function.discord_forwarder.arn
 }
 
-# The mail that budget alerts also go to, and the forwarder's failures go to alone. Read from SSM rather than
-# passed as a variable: the repo and its Actions logs are public (a SecureString prints as sensitive in the
-# plan), and a plan run by hand can't leave it out. Put by hand before the first apply, like the Grafana
-# Cloud token; anything without an @ ("none") means no mail:
+# Where budget alerts and forwarder failures are mailed. Read from SSM, because the repo and its Actions logs are
+# public. Put it by hand before the first apply ("none" means no mail):
 #   aws ssm put-parameter --name /<project>/ALERT_EMAIL --type SecureString --value <address>
 data "aws_ssm_parameter" "alert_email" {
   name = "/${var.project}/ALERT_EMAIL"
@@ -334,7 +326,7 @@ locals {
 }
 
 # The forwarder failing (Discord refusing a revoked webhook, say) drops the alert after the async retries,
-# and the alarm saying so can't go through it — so it goes by mail alone.
+# and the alarm saying so can't go through it, so it goes by mail alone.
 resource "aws_sns_topic" "forwarder_failures" {
   count = local.alert_mail ? 1 : 0
 
@@ -368,7 +360,7 @@ resource "aws_cloudwatch_metric_alarm" "discord_forwarder_errors" {
 }
 
 # ---------------------------------------------------------------------------------------------------
-# AWS-side alarms — what the app's own metrics can't see. Names stay ASCII (SNS subjects are built
+# AWS-side alarms, for what the app's own metrics can't see. Names stay ASCII (SNS subjects are built
 # from them); the description's "title: details" is what reaches Discord.
 locals {
   alarm_actions = [aws_sns_topic.alerts.arn]
@@ -393,7 +385,7 @@ resource "aws_cloudwatch_metric_alarm" "queue_age" {
   ok_actions          = local.alarm_actions
 }
 
-# 502/503/504 the ALB answers itself — gateway down or unreachable, so the app's 5xx rule never sees them.
+# The ALB answers 502/503/504 itself when the gateway is down or unreachable, so the app's 5xx rule never sees them.
 resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   alarm_name          = "alb-5xx"
   alarm_description   = "ALB 5xx: ALB가 5분에 5xx를 10건 넘게 직접 응답 — gateway 태스크 상태 확인"
@@ -444,9 +436,9 @@ resource "aws_cloudwatch_metric_alarm" "nat_instance" {
   ok_actions          = local.alarm_actions
 }
 
-# A task running out of room — the container's own numbers, off-heap memory included, which the app's
-# metrics can't see. CPU waits out 15 minutes: every JVM start peaks above 100% for a minute or two.
-# Memory alarms on one 5-minute peak: past the container limit the task is OOM-killed, not slowed.
+# A task running out of room, measured by the container itself (off-heap memory included), which the app's
+# metrics can't see. CPU waits out 15 minutes because every JVM start briefly peaks above 100%.
+# Memory alarms on one 5-minute peak, because past the container limit the task is OOM-killed, not slowed.
 resource "aws_cloudwatch_metric_alarm" "service_cpu" {
   for_each = local.service_ports
 
@@ -520,7 +512,7 @@ resource "aws_cloudwatch_metric_alarm" "db_memory" {
   ok_actions          = local.alarm_actions
 }
 
-# Valkey runs noeviction: once full, writes fail — logins, uploads and download quotas with them.
+# Valkey runs noeviction, so once it's full, writes fail, and logins, uploads and download quotas fail with them.
 resource "aws_cloudwatch_metric_alarm" "redis_memory" {
   for_each = aws_elasticache_replication_group.redis
 
@@ -538,10 +530,8 @@ resource "aws_cloudwatch_metric_alarm" "redis_memory" {
   ok_actions          = local.alarm_actions
 }
 
-# From outside, the way a user comes in: DNS, certificate, WAF, ALB, gateway (/readyz, gateway's
-# application.yml). Every alarm above sees from inside, so a broken record or an expired certificate
-# fires none of them. Route 53 publishes the check's status in us-east-1 only, and an alarm acts only on a
-# topic in its own region — hence the second topic there, onto the same Lambda.
+# Checks from outside, the way a user comes in, since every alarm above sees from inside and misses a broken
+# record or an expired certificate. Route 53 publishes the status only in us-east-1, hence a second topic there.
 resource "aws_route53_health_check" "api" {
   count = local.domain_based ? 1 : 0
 
@@ -627,7 +617,7 @@ resource "aws_cloudwatch_event_target" "guardduty" {
 }
 
 # ---------------------------------------------------------------------------------------------------
-# Budget — the alert a trial account needs first.
+# Budget, the alert a trial account needs first.
 resource "aws_budgets_budget" "monthly" {
   name         = "${var.project}-monthly"
   budget_type  = "COST"
@@ -635,8 +625,8 @@ resource "aws_budgets_budget" "monthly" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
-  # What's used before credits: on the free plan credits net the bill to $0, and the account closes
-  # once they run out — so this watches the credits burning, not the (zero) bill.
+  # Usage before credits. On the free plan credits net the bill to $0, and the account closes
+  # once they run out, so this watches the credits burning, not the (zero) bill.
   cost_types {
     include_credit = false
   }
@@ -663,8 +653,8 @@ resource "aws_budgets_budget" "monthly" {
 }
 
 # ---------------------------------------------------------------------------------------------------
-# The central collector: one task. Every span of a trace has to reach the same process for tail
-# sampling (errors + over 1s + 5%) to work as it does locally — a sidecar per task would scatter them.
+# The central collector runs as one task. Every span of a trace has to reach the same process for tail
+# sampling to work as it does locally, and a sidecar per task would scatter them.
 # If it's down, telemetry pauses and the services carry on (they export async and drop on failure).
 resource "aws_cloudwatch_log_group" "otel_collector" {
   name              = "/ecs/${var.project}/otel-collector"
@@ -692,7 +682,7 @@ data "aws_iam_policy_document" "otel_collector" {
       resources = ["*"]
     }
   }
-  # ecs_observer: finds the tasks to scrape. List/Describe calls don't take resource ARNs here.
+  # ecs_observer finds the tasks to scrape. List/Describe calls don't take resource ARNs here.
   statement {
     actions = [
       "ecs:ListTasks", "ecs:ListServices", "ecs:DescribeTasks", "ecs:DescribeServices",
@@ -731,9 +721,9 @@ resource "aws_ecs_task_definition" "otel_collector" {
     name      = "otel-collector"
     essential = true
 
-    # The image's own user has nowhere to write — every directory is root's, and Fargate mounts
+    # The image's own user has nowhere to write, because every directory is root's and Fargate mounts
     # the scratch volume root-owned 0755. So uid 0, but without a single capability and on a read-only
-    # root filesystem: it can write that one volume and nothing else.
+    # root filesystem, so it can write that one volume and nothing else.
     user                   = "0"
     readonlyRootFilesystem = true
     mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
@@ -752,8 +742,8 @@ resource "aws_ecs_task_definition" "otel_collector" {
       }
     }
     }, {
-    # The upstream contrib build, as local — it has the Grafana Cloud exporters and auth that ADOT lacks.
-    # Distroless, so no container health check: the deployment circuit breaker still catches a crash.
+    # The upstream contrib build, as locally, because it has the Grafana Cloud exporters and auth that ADOT lacks.
+    # Distroless, so there's no container health check. The deployment circuit breaker still catches a crash.
     grafana_cloud = {
       image       = "otel/opentelemetry-collector-contrib:0.159.0"
       command     = ["--config=env:OTEL_CONFIG"]
@@ -812,7 +802,7 @@ resource "aws_ecs_service" "otel_collector" {
     ignore_changes = [desired_count]
   }
 
-  # otel-collector:4318, the services' default OTLP endpoint (application-observability.yml) — the
+  # otel-collector:4318, the services' default OTLP endpoint (application-observability.yml), the
   # same name as in compose.
   service_connect_configuration {
     enabled   = true
@@ -877,8 +867,8 @@ resource "aws_vpc_security_group_ingress_rule" "otel_collector_scrape" {
 }
 
 # ---------------------------------------------------------------------------------------------------
-# Amazon Managed Grafana: dashboards and Explore over AMP, X-Ray and CloudWatch. Logs in through IAM
-# Identity Center — enable it in the account and assign users to the workspace after apply.
+# Amazon Managed Grafana gives dashboards and Explore over AMP, X-Ray and CloudWatch. Logins go through IAM
+# Identity Center. Enable it in the account and assign users to the workspace after apply.
 resource "aws_iam_role" "grafana" {
   count = var.grafana ? 1 : 0
 

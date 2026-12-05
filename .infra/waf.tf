@@ -117,8 +117,8 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Credential stuffing, 6-digit code guessing and mail bombing across many accounts from one address —
-  # the app only limits attempts per account and device.
+  # Credential stuffing, 6-digit code guessing and mail bombing across many accounts from one address,
+  # since the app only limits attempts per account and device.
   rule {
     name     = "login-rate"
     priority = 4
@@ -215,7 +215,7 @@ resource "aws_wafv2_web_acl_logging_configuration" "main" {
   resource_arn            = aws_wafv2_web_acl.main[0].arn
   log_destination_configs = [aws_cloudwatch_log_group.waf[0].arn]
 
-  # The session cookie is a bearer credential — never into logs.
+  # The session cookie is a bearer credential, so it never goes into logs.
   redacted_fields {
     single_header {
       name = "cookie"

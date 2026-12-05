@@ -1,28 +1,20 @@
 spring:
   datasource:
     hikari:
-      # Must stay below the callers' Feign read timeout (10s), or with the DB down the caller times out
-      # before GlobalExceptionHandler sends its 503. Hikari's default is 30s.
+      # Below the callers' Feign read timeout (10s), so a DB outage answers 503 before they time out.
       connection-timeout: 3000
-      # Spec 006 2-5-1: the statement (5s) and lock-wait (3s) limits are set on each service's Postgres login
-      # (postgres_init.sh), not here.
+      # statement_timeout and lock_timeout are set on each Postgres login (postgres_init.sh).
       data-source-properties:
-        # Client side, for when the server can't cancel: a dead peer or a failover leaves the socket read
-        # hanging until TCP gives up (minutes). Seconds; above the 60s a folder cascade extends to.
+        # For a dead peer the server can't cancel. Above the 60s a folder cascade allows.
         socketTimeout: 75
   jpa:
-    # Off: otherwise each request holds a pooled connection from its first query until the response
-    # is written, across Feign/Redis calls, and its one EntityManager hands a later transaction the
-    # entity an earlier read cached (a FOR UPDATE re-read would see the old row). Adapters map rows
-    # to domain inside their transaction; nothing is lazy.
+    # Off, or a request would hold a connection across Feign/Redis calls.
     open-in-view: false
     hibernate:
-      # Flyway owns the schema (db/migration in each service); Hibernate only checks it matches.
+
       ddl-auto: validate
   flyway:
-    # Its own connection, not one from the pool above, with the login's statement and lock-wait limits
-    # lifted: a migration like create index concurrently can run long on a big table and waits for open
-    # transactions. On the pool, the lifted limits would outlive the migration.
+    # Its own connection with the timeouts lifted, so they don't leak into the pool.
     url: ${spring.datasource.url}
     user: ${spring.datasource.username:}
     password: ${spring.datasource.password:}
@@ -30,24 +22,21 @@ spring:
       - set statement_timeout = 0;
       - set lock_timeout = 0;
     postgresql:
-      # Session-level advisory lock. A non-transactional migration (create index concurrently,
-      # .docs/guide/001-db-migration.md section 5) waits for every open transaction, including the one holding
-      # Flyway's default transaction-level lock, so it would never finish.
+      # create index concurrently would wait forever on a transaction-level lock.
       transactional-lock: false
 
-# DB spans (datasource-micrometer): connection (time holding a pooled connection, pool waits included) and
-# query. No ResultSet spans (one per row is noise). Parameter values stay out (the default), they can be PII.
+# No ResultSet spans (one per row). Parameter values stay out: they can be PII.
 jdbc:
   includes: connection, query
 ---
-# Local test users (test / test2). db/seed only ships in services that seed — never applied outside dev.
+# Local test users (test / test2).
 spring:
   config:
     activate:
       on-profile: dev
   flyway:
     locations: classpath:db/migration,classpath:db/seed
-  # Printed to stdout, not through the logger — local only.
+
   jpa:
     properties:
       hibernate:

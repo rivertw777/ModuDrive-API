@@ -20,10 +20,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs on real Postgres — the upsert and the release's CASE are native SQL, so this is where they
+/** Runs on real Postgres because the upsert and the release's CASE are native SQL, so this is where they
  * get checked. */
 @DataJpaTest
-// AuditingConfig: the version rows WhenReleasingFiles saves need @CreatedDate.
+// The version rows WhenReleasingFiles saves need @CreatedDate from AuditingConfig.
 @Import({BlockPersistenceAdapter.class, AuditingConfig.class})
 class BlockPersistenceAdapterTest {
 

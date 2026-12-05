@@ -11,22 +11,21 @@ import java.util.UUID;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class Notification {
 
-    /** Null until the row is persisted. */
     private final UUID id;
-    /** The producing event's id; unique, so a redelivered share records one notification. */
+
     private final UUID eventId;
     private final UUID recipientId;
     private final UUID fileId;
     private final String fileName;
     private final String role;
-    /** Whether the shared item is a folder — lets the feed say "폴더" vs "파일" and pick the icon. */
+
     private final boolean directory;
-    /** Name/email of the member who shared the file. Null when file-service could not resolve them. */
+
     private final String sharerName;
     private final String sharerEmail;
-    /** Null while unread. */
+
     private final LocalDateTime readAt;
-    /** Null until the row is persisted (JPA auditing). */
+
     private final LocalDateTime createdAt;
 
     public static Notification create(NotificationEventId eventId,
@@ -57,7 +56,6 @@ public class Notification {
                 readAt, createdAt);
     }
 
-    /** An already-read notification keeps its original {@code readAt}. */
     public Notification markRead(LocalDateTime readAt) {
         if (isRead()) {
             return this;

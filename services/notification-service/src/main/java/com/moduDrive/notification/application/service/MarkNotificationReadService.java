@@ -20,8 +20,7 @@ class MarkNotificationReadService implements MarkNotificationReadUseCase {
     private final FindNotificationPort findNotificationPort;
     private final SaveNotificationPort saveNotificationPort;
 
-    /** Someone else's notification answers 404, not 403: a notification id is guessable enough
-     * that "exists but not yours" would let a stranger probe who got notified about what. */
+    /** 404, not 403, so ids can't be probed. */
     @Transactional
     @Override
     public Notification markNotificationRead(MarkNotificationReadCommand command) {

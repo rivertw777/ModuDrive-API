@@ -26,7 +26,7 @@ class SqsFailuresTest {
         }
 
         @Test
-        @DisplayName("SQS까지 가지도 못한 직렬화 실패도 영구로 본다 — 릴레이가 배치를 멈추므로 뒤 행을 영원히 막는다")
+        @DisplayName("SQS까지 가지도 못한 직렬화 실패도 영구로 본다: 릴레이가 배치를 멈추므로 뒤 행을 영원히 막는다")
         void treatsAnUnserializablePayloadAsPermanent() {
             assertThat(SqsFailures.isPermanentSendFailure(
                     new MessageConversionException("could not write JSON: no serializer"))).isTrue();
@@ -42,7 +42,7 @@ class SqsFailuresTest {
         }
 
         @Test
-        @DisplayName("SDK가 일시 장애에도 던지는 타입은 영구로 보지 않는다 — 컨슈머 기준을 그대로 쓰면 멀쩡한 행이 격리된다")
+        @DisplayName("SDK가 일시 장애에도 던지는 타입은 영구로 보지 않는다: 컨슈머 기준을 그대로 쓰면 멀쩡한 행이 격리된다")
         void doesNotReuseTheListenersPermanentTypes() {
             assertThat(SqsFailures.isPermanentSendFailure(new IllegalArgumentException("null group id"))).isFalse();
             assertThat(SqsFailures.isPermanentSendFailure(new NullPointerException())).isFalse();

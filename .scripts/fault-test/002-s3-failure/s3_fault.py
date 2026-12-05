@@ -1,13 +1,13 @@
 # S3 fault proxy: storage-service and the presigned PUTs -> :8080 -> localstack:4566.
-# Failure mode switched on :8081 — /?m=<mode>&s=<sec>&ops=<op,...|all>&after=<n>:
-#   ops    which S3 calls fail: get | head | list | put | delete | bucket (HeadBucket etc.) — others pass
+# Failure mode switched on :8081, /?m=<mode>&s=<sec>&ops=<op,...|all>&after=<n>:
+#   ops    which S3 calls fail: get | head | list | put | delete | bucket (HeadBucket etc.), others pass
 #   after  the first n matching calls pass, the rest fail (e.g. after=1: the 2nd block of a download)
 import http.client, http.server, select, socket, socketserver, sys, threading, time
 from urllib.parse import urlsplit, parse_qs
 
 UPSTREAM = ("localstack", 4566)
 state = {"mode": "pass", "sec": 0, "ops": "all", "after": 0, "seen": 0}
-inflight = 0  # S3 calls open at once — each holds one of the caller's connections
+inflight = 0  # S3 calls open at once: each holds one of the caller's connections
 lock = threading.Lock()
 # Host is passed on as sent: it's in the SigV4 signature, which LocalStack checks on presigned URLs.
 HOP = {"connection", "keep-alive", "transfer-encoding", "content-length"}
@@ -56,7 +56,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
                 mode = "pass"
             sec = state["sec"]
             open_now = inflight
-        # One write per line: print() from several threads interleaves its text and newline.
+        # One write per line, because print() from several threads interleaves its text and newline.
         sys.stdout.write(f"{time.strftime('%H:%M:%S')} S3 {name} {url.path[:80]} mode={mode} inflight={open_now}\n"); sys.stdout.flush()
 
         if mode == "hang":
@@ -87,7 +87,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
 
     def hold(self):
         """Answer nothing until the caller gives up and closes the connection, so inflight counts only
-        calls someone still waits on — and a hung call doesn't outlive its scenario."""
+        calls someone still waits on, and a hung call doesn't outlive its scenario."""
         self.close_connection = True
         for _ in range(3600):
             if select.select([self.connection], [], [], 1)[0]:

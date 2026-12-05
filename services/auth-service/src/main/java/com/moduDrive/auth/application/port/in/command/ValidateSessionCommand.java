@@ -13,7 +13,7 @@ public class ValidateSessionCommand extends SelfValidating<ValidateSessionComman
     @NotNull
     private final SessionId sessionId;
 
-    // false for background requests (polling), so they can't keep an idle session alive.
+    // false for polling, so it can't keep an idle session alive.
     private final boolean touch;
 
     public ValidateSessionCommand(SessionId sessionId, boolean touch) {

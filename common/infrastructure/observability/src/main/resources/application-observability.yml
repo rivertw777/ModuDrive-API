@@ -1,6 +1,5 @@
 management:
-  # Actuator on its own port, outside the gateway's Spring Security chain, so Prometheus can scrape it
-  # without auth. Never publish this port to the host.
+  # Separate port so Prometheus scrapes without auth. Never publish it to the host.
   server:
     port: 9464
   opentelemetry:
@@ -8,15 +7,14 @@ management:
       export:
         otlp:
           endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/traces
-    # Logs go the same way (LogExportAutoConfiguration); stdout keeps them too, for docker logs and CloudWatch.
+
     logging:
       export:
         otlp:
           endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/logs
   tracing:
     sampling:
-      # Export everything; the otel-collector's tail_sampling decides what is kept
-      # (.docker/observability/otel-collector-config.yaml).
+      # The collector's tail sampling decides what is kept.
       probability: 1.0
   endpoints:
     web:
@@ -24,15 +22,11 @@ management:
         include: health,prometheus
   observations:
     enable:
-      # Spring Security marks a denied request's spans ERROR, so every 401 kept its trace through the
-      # collector's errors policy. The filter-chain spans add nothing a request span doesn't show.
+      # Otherwise every 401 is an ERROR span the collector keeps.
       spring.security: false
   metrics:
     distribution:
-      # Request histograms for latency alerts (the slow-request rule reads the 1s bucket) and exemplars
-      # linking to Tempo. A few fixed buckets instead of percentiles-histogram's ~70 to keep series count
-      # down (AMP bills per sample). 1s must match the collector's latency policy so slow-bucket exemplars
-      # point at kept traces.
+      # The slow-request alert reads the 1s bucket; it must match the collector's latency policy.
       slo:
         http.server.requests: 100ms, 300ms, 1s, 3s, 10s
         spring.cloud.gateway.requests: 100ms, 300ms, 1s, 3s, 10s
@@ -40,13 +34,11 @@ management:
 spring:
   task:
     execution:
-      # Work handed to applicationTaskExecutor keeps the caller's trace. Spring MVC runs async handlers
-      # there — storage-service's StreamingResponseBody download, which calls file-service, Redis and S3:
-      # without this each of those calls started a trace of its own, detached from the request.
+      # Async handlers (StreamingResponseBody downloads) keep the request's trace.
       propagate-context: true
 
 logging:
   structured:
     format:
-      # One-line JSON console logs, so traceId/spanId are searchable fields in CloudWatch Logs Insights.
+
       console: ecs

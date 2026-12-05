@@ -37,22 +37,17 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
-
     /** Retry-After on every 503, the gateway's included. Matches the circuit breaker's
      * waitDurationInOpenState, so a client that waits this long retries as the circuit lets a probe through. */
     public static final String RETRY_AFTER_SECONDS = "10";
 
-    /** On a 503 the service gave because a dependency of its (S3) failed or refused — the service
-     * itself is fine and already failing fast, so a caller's circuit doesn't count it (spec 006 2-3-3).
-     * Like Envoy's {@code x-envoy-overloaded}: a 503 without it (the service's DB down, a proxy finding
-     * no healthy instance) still counts. */
+    /** Set on a 503 caused by a dependency (S3) rather than this service, so callers' circuits don't
+     * count it. A 503 without it (DB down, no healthy instance) still counts. */
     public static final String DEPENDENCY_UNAVAILABLE_HEADER = "X-Dependency-Unavailable";
 
     private final ObjectMapper objectMapper;
 
-    // Spec 009 4-12. Registered at 0 on startup: increase() can't count a counter's first sample, so one born
-    // already at 1 would hide the first cancellation. The global registry, which Boot adds its own to, keeps the
-    // handler constructible in tests.
+    // Registered at 0 on startup: increase() misses a counter's first sample.
     private final Counter statementCancelled = Metrics.counter("modudrive.db.query.cancelled", "reason", "statement");
     private final Counter lockCancelled = Metrics.counter("modudrive.db.query.cancelled", "reason", "lock");
 
@@ -135,9 +130,8 @@ public class GlobalExceptionHandler {
         return retryAfter(response).body(response);
     }
 
-    // Postgres cancelled a statement past statement_timeout or a lock wait past lock_timeout, or broke a
-    // deadlock (spec 006 2-5-2). A later try can pass, so 503 like the DB being down. WARN with the stack
-    // trace: its message carries the SQL (placeholders, no values) — the query to tune.
+    // statement_timeout, lock_timeout or a broken deadlock. A retry can pass, so 503.
+    // WARN with the stack trace: it carries the SQL to tune.
     @ExceptionHandler({QueryTimeoutException.class, PessimisticLockingFailureException.class})
     public ResponseEntity<ApiResponse<Object>> handleStatementCancelled(DataAccessException e) {
         log.warn("Query cancelled: statement or lock wait timed out", e);
@@ -151,20 +145,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGlobalException(Exception e) {
-        // The client hung up (a cancelled download, a closed tab): nothing went wrong here, and there's no one
-        // left to answer — writing a 500 to the dead connection would only fail again.
+        // The client hung up (cancelled download, closed tab): there's no one left to answer.
         if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
             return null;
         }
-        // Spring's own 4xx (no such path, unsupported media type ...) carry their status. Answering them 500
-        // would let any scanner probing random paths trip the gateway's error-rate alert.
+        // Keep Spring's own 4xx status, or scanners probing random paths would trip the error-rate alert.
         if (e instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
             HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
             String message = status == HttpStatus.NOT_FOUND ? "요청한 경로를 찾을 수 없습니다." : "잘못된 요청입니다.";
             ApiResponse<Object> response = ApiResponse.error(status, message);
             return ResponseEntity.status(status).body(response);
         }
-        // Never echo e.getMessage(): it can carry infra detail like DB constraint names (CWE-209).
+        // Never echo e.getMessage(), since it can carry infra detail like DB constraint names.
         log.error("Unhandled exception", e);
         ApiResponse<Object> response = ApiResponse.error(
                 HttpStatus.INTERNAL_SERVER_ERROR,

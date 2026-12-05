@@ -16,12 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** Service-to-service only (the gateway proxies {@code /api/v1/files/**}, not this): storage-service
- * resolves the version to stream. {@code userId} is the original caller, so the DOWNLOAD check
- * still runs. Same response shape as {@code GET /api/v1/files/{fileId}/revisions}.
- *
- * <p>{@code markAccessed} records "recent"; storage-service sets it only for an inline preview,
- * not a plain download. */
+/** Internal. {@code userId} is the original caller, so the DOWNLOAD check still runs. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor
@@ -41,7 +36,7 @@ class GetLatestFileVersionsController {
                 .stream()
                 .map(FileVersionResponse::from)
                 .toList();
-        // recordAccess never throws.
+
         if (markAccessed) {
             recordFileAccessUseCase.recordAccess(new RecordFileAccessCommand(userId, fileId));
         }

@@ -30,8 +30,7 @@ class MemberPersistenceAdapter implements
                 member.isValid()
         );
 
-        // The service's existsByEmail check isn't atomic with this insert, so a concurrent sign-up
-        // can still hit the unique constraint. saveAndFlush surfaces it here instead of as a 500 at commit.
+        // A concurrent sign-up can pass existsByEmail; saveAndFlush surfaces the unique violation here.
         MemberJpaEntity saved;
         try {
             saved = springDataMemberRepository.saveAndFlush(entity);
@@ -44,7 +43,6 @@ class MemberPersistenceAdapter implements
         return memberMapper.mapToDomainEntity(saved);
     }
 
-    // The insert also flushes member_role, so any other integrity violation is a bug and is rethrown as-is.
     private static boolean isEmailConflict(DataIntegrityViolationException e) {
         Throwable cause = e.getMostSpecificCause();
         return cause.getMessage() != null

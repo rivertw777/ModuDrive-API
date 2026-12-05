@@ -68,10 +68,8 @@ class ListSharedDirectoryServiceTest {
                 null, null, status, new FileIsDirectory(directory));
     }
 
-    /** A child the caller owns — every file in a namespace shares one owner (see
-     * CommitFileUploadService), so this is the "owner browsing their own folder through the
-     * shared-directory route" shape {@link WhenAccessible#markFavoriteAppliesToAnOwnedChildToo}
-     * needs. */
+    /** A child the caller owns, since every file in a namespace shares one owner. It is the owner browsing
+     * their own folder through the shared-directory route, as {@link WhenAccessible#markFavoriteAppliesToAnOwnedChildToo} needs. */
     private File ownEntry(String name, String path, boolean directory, FileStatus status) {
         return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
                 new FileName(name), new FilePath(path), new FileOwnerId(callerId),

@@ -2,10 +2,7 @@ package com.moduDrive.file.domain.model;
 
 import java.util.Set;
 
-/**
- * A share's role and the permissions it grants. There is no OWNER role: ownership is
- * {@code file.owner_id}, checked directly, and is never transferable.
- */
+/** There is no OWNER role. Ownership is {@code file.owner_id}, checked directly. */
 public enum Role {
 
     VIEWER(Set.of(Permission.READ, Permission.DOWNLOAD)),

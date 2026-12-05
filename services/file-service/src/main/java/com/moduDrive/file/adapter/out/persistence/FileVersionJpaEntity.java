@@ -17,7 +17,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Table(name = "file_version", indexes = {
-        // Per-file lookups and the version-retention sweep (V9).
+
         @Index(name = "ix_file_version_file_id_created_at", columnList = "file_id, created_at")
 })
 @Entity
@@ -38,8 +38,7 @@ class FileVersionJpaEntity extends CreatedAtEntity {
     @Column(nullable = false)
     private UUID uploadId;
 
-    // Eager: every reader (download, zip, purge) needs the blocklist, and versions are mapped to
-    // the domain outside a transaction. BatchSize keeps a zip of many files to a few queries.
+    // Eager, because every reader needs the blocklist and mapping happens outside a transaction.
     @ElementCollection(fetch = FetchType.EAGER)
     @BatchSize(size = 100)
     @CollectionTable(name = "file_version_block", joinColumns = @JoinColumn(name = "version_id"))

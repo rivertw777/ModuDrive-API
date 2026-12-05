@@ -9,10 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Fills the transient {@code favorite} flag for one caller from {@code file_favorite}, one query
- * per list.
- */
+/** Fills the {@code favorite} flag for one caller, one query per list. */
 @Component
 @RequiredArgsConstructor
 class FavoriteEnricher {
@@ -29,7 +26,6 @@ class FavoriteEnricher {
         return files;
     }
 
-    /** Single file, for the response of a rename/move/restore. */
     File withFavorite(UUID userId, File file) {
         file.markFavorite(fileFavoritePort.isFavorite(userId, file.getId()));
         return file;

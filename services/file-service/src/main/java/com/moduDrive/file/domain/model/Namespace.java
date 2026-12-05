@@ -14,9 +14,7 @@ public class Namespace {
     private final UUID userId;
     private final String rootPath;
     private final long quotaBytes;
-    /** What {@code quotaBytes} is checked against: the current size of every file, trash included,
-     * purged ones not. Read here only as a hint — the authoritative check is the conditional UPDATE
-     * behind {@code UpdateNamespaceUsagePort}. */
+    /** Trash included. Only a hint: the conditional UPDATE is the real check. */
     private final long usedBytes;
 
     public static Namespace create(NamespaceUserId userId, NamespaceQuotaBytes quotaBytes) {

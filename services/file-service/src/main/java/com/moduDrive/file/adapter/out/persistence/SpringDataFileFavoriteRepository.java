@@ -16,14 +16,12 @@ interface SpringDataFileFavoriteRepository extends JpaRepository<FileFavoriteJpa
 
     void deleteByUserIdAndFileId(UUID userId, UUID fileId);
 
-    // Everyone's stars on permanently-deleted files — no FK cascade backs this. Bulk: a derived
-    // deleteByFileId loads every row and deletes them one by one.
+    // A derived deleteByFileId would delete row by row.
     @Modifying
     @Query(value = "delete from file_favorite where file_id = any(:fileIds)", nativeQuery = true)
     void deleteByFileIds(@Param("fileIds") UUID[] fileIds);
 
-    // Most-recently-starred first. `id desc` breaks ties deterministically: the PK is a
-    // time-ordered UUIDv7.
+    // `id desc` breaks ties: the PK is a UUIDv7.
     @Query("select f from FileFavoriteJpaEntity f where f.userId = :userId "
             + "order by f.createdAt desc, f.id desc")
     List<FileFavoriteJpaEntity> findByUserIdOrderByRecency(@Param("userId") UUID userId);

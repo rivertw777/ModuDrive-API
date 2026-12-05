@@ -20,8 +20,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Drops one file's versions past retention, in a transaction of its own — a separate bean so
- * {@link PruneFileVersionsService}'s per-file calls go through the transactional proxy. */
+/** A separate bean so each file's prune goes through the transactional proxy. */
 @Component
 @RequiredArgsConstructor
 class FileVersionPruner {
@@ -32,25 +31,19 @@ class FileVersionPruner {
     private final ReleaseBlocksPort releaseBlocksPort;
     private final DeleteFileVersionsPort deleteFileVersionsPort;
 
-    /** Returns how many versions it dropped. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     int prune(FileId fileId, LocalDateTime cutoff, int keep) {
         List<FileVersion> candidates = findFileVersionsPort.findVersionsToPrune(fileId, cutoff, keep);
         if (candidates.isEmpty()) {
             return 0;
         }
-        // Blocks first (hash order), then the file row — a commit's order (lockCommittedBlocks, then
-        // fileAt). The other way round, re-uploading this file (old and new versions sharing most
-        // blocks) while this runs would leave each holding what the other waits for.
+        // Blocks first, then the file row: a commit's order, so the two can't deadlock.
         candidates.stream()
                 .collect(Collectors.groupingBy(FileVersion::getOwnerId, TreeMap::new,
                         Collectors.flatMapping(version -> version.getHashes().stream(),
                                 Collectors.toCollection(TreeSet::new))))
                 .forEach(lockCommittedBlocksPort::lockCommittedBlocks);
-        // The file row, as FilePurger locks it: a purge of this file runs wholly before or after this,
-        // so no version's blocks are released twice. Read again under it, and drop only versions both
-        // reads picked — gone or made current since means kept, picked only now means its blocks
-        // weren't locked above (the next run takes it).
+        // Drop only versions both reads picked: a version picked only now has unlocked blocks.
         if (findFilePort.lockById(fileId).isEmpty()) {
             return 0;
         }

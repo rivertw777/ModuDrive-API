@@ -48,7 +48,7 @@ class ClaimPendingFileSharesServiceTest {
                 new FileShareGranteeEmail(EMAIL), new FileShareRole(Role.VIEWER));
     }
 
-    /** As {@link #aPendingShare()}, but read back the way the persistence adapter returns it — with
+    /** As {@link #aPendingShare()}, but read back the way the persistence adapter returns it: with
      * the row id the service needs to delete it. */
     private FileShare aPendingShare(UUID id) {
         return FileShare.withId(
@@ -100,7 +100,7 @@ class ClaimPendingFileSharesServiceTest {
 
             claimPendingFileSharesService.claimPendingFileShares(command);
 
-            // The losing invite is removed outright — leaving it would keep a live token and
+            // The losing invite is removed outright: leaving it would keep a live token and
             // granteeEmail behind, surviving a later revoke of the real grant.
             then(deleteFileSharePort).should().deleteFileShare(new FileShareId(colliding.getId()));
             then(deleteFileSharePort).shouldHaveNoMoreInteractions();

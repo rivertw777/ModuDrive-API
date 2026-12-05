@@ -14,11 +14,7 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Strips the session, device and login-challenge cookies (spec 004 2-1) from every request not
- * bound for auth-service. Other services identify the caller by X_USER_ID, so the credentials
- * stay out of their logs.
- */
+/** Strips the auth cookies from requests not bound for auth-service. */
 @Component
 class SessionCookieStripFilter implements GlobalFilter, Ordered {
 

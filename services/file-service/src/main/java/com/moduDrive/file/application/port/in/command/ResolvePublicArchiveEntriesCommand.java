@@ -4,7 +4,6 @@ import lombok.Getter;
 
 import java.util.List;
 
-/** Raw Strings for the same reason as {@link GetPublicFileCommand}. */
 @Getter
 public class ResolvePublicArchiveEntriesCommand {
 

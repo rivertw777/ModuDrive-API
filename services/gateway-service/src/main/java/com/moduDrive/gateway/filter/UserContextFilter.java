@@ -22,8 +22,7 @@ class UserContextFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        // Strip user context headers from all incoming requests to prevent client forgery.
-        // Headers are repopulated only for authenticated requests via the security context.
+        // Clients can't set these themselves.
         ServerWebExchange sanitized = exchange.mutate()
                 .request(r -> r.headers(h -> {
                     h.remove(HEADER_USER_ID);

@@ -8,12 +8,7 @@ import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-/**
- * Runs inside a route's circuit (RouteConfig): a 503 from the service fails the call — so the circuit
- * counts it — unless the service marked it {@code X-Dependency-Unavailable} (spec 006 2-1-2). That one
- * the service gave because its dependency (S3) is down, and it already fails fast; it goes back to the
- * client as the service answered it.
- */
+/** Fails the call on a 503 so the route circuit counts it, unless marked {@code X-Dependency-Unavailable}. */
 class UnmarkedServiceUnavailableFilter implements GatewayFilter {
 
     @Override
@@ -28,7 +23,6 @@ class UnmarkedServiceUnavailableFilter implements GatewayFilter {
         }));
     }
 
-    /** The service answered an unmarked 503 — recorded by the route circuits (gateway application.yml). */
     public static class ServiceUnavailableResponseException extends RuntimeException {
 
         ServiceUnavailableResponseException() {

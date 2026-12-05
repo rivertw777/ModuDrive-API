@@ -43,7 +43,7 @@ class FileMapper {
         file.markTrashedAt(entity.getTrashedAt());
         file.markDeletedAt(entity.getDeletedAt());
         if (entity.getAccessScope() == ShareScope.LINK) {
-            // link_role isn't read back: a link is always VIEWER (File#enableLinkSharing).
+            // A link is always VIEWER.
             file.enableLinkSharing();
         }
         return file;

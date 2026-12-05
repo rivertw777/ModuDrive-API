@@ -1,6 +1,6 @@
-"""Slow-query isolation (.docs/perf-test/003). SEARCHERS clients search a drive of BIG files back to back for
-SECONDS, while a probe lists another user's small folder once a second — does the slow search take the
-connections the folder list needs? Run inside the bench container: python isolate.py <label>"""
+"""Slow-query isolation (.docs/perf-test/003-slow-query.md). SEARCHERS clients search a drive of BIG files back to back for
+SECONDS, while a probe lists another user's small folder once a second, to see whether the slow search takes the
+connections the folder list needs. Run inside the bench container: python isolate.py <label>"""
 import json, os, re, statistics, sys, threading, time, urllib.parse, urllib.request, uuid
 import psycopg
 from bench import DB, http
@@ -29,7 +29,7 @@ def drive(cur, user, files):
                 "values (%s,%s,%s,%s,%s,now(),now(),false)", (ns, user, f"/{user}", MARK, files * 1000))
     words = "array[" + ",".join(f"'{w}'" for w in WORDS) + "]"
     exts = "array[" + ",".join(f"'{e}'" for e in EXTS) + "]"
-    # %% — psycopg reads a lone % as a placeholder.
+    # %%: psycopg reads a lone % as a placeholder.
     name = f"({words})[1+g%%{len(WORDS)}]||'_'||g||'.'||({exts})[1+(g/{len(WORDS)})%%{len(EXTS)}]"
     path = "'/'" if files <= 1000 else "'/d'||(g%%1000)"
     cur.execute(f"insert into file({COLS}) select gen_random_uuid(),%s,%s,{name},{path},false,1000,null,'UPLOADED',"
@@ -67,7 +67,7 @@ def main():
     search = f"/api/v1/files/search?query={urllib.parse.quote(QUERY)}"
     folder = "/api/v1/directories?path=%2F"
 
-    # Alone first: one search's time and the folder list's normal time (after a warm-up each).
+    # Alone first, for one search's time and the folder list's normal time (after a warm-up each).
     http("GET", search, BIG_USER), http("GET", folder, SMALL_USER)
     s, alone_search, body = http("GET", search, BIG_USER)
     hits = len(json.loads(body)["data"]) if s == 200 else None

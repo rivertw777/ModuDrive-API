@@ -10,7 +10,7 @@ dependencies {
     api 'org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry'
     api 'io.micrometer:micrometer-tracing-bridge-otel'
     // One version for every OTel artifact, the instrumentation ones (no version below or in the services) and
-    // the SDK it is built on: this BOM imports opentelemetry-bom 1.67, which fixes GHSA-ccrj-gw8r-854m — the
+    // the SDK it is built on: this BOM imports opentelemetry-bom 1.67, which fixes GHSA-ccrj-gw8r-854m; the
     // Boot BOM still ships 1.62.
     api platform('io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom-alpha:2.33.1-alpha')
     api 'io.opentelemetry:opentelemetry-exporter-otlp'

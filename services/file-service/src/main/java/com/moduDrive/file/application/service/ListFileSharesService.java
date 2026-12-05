@@ -31,7 +31,7 @@ class ListFileSharesService implements ListFileSharesUseCase {
     private final FindMemberByIdPort findMemberByIdPort;
     private final FileAccessGuard fileAccessGuard;
 
-    // Not @Transactional: no DB connection is held across the member-service calls below.
+    // Not @Transactional, so no DB connection is held across member-service calls.
     @Override
     public FileSharesView listFileShares(ListFileSharesCommand command) {
         File file = findFilePort.findById(command.getFileId())
@@ -40,23 +40,18 @@ class ListFileSharesService implements ListFileSharesUseCase {
 
         List<FileShare> shares = findFileSharePort.findByFileId(command.getFileId());
 
-        // Every ancestor grant, one row per (ancestor, grantee), even for a grantee with a direct
-        // row: the web needs them all to warn about and cascade a revoke, and hides redundant
-        // rows itself.
         List<File> inheritedLinkSources = new ArrayList<>();
         List<InheritedShare> inheritedShares = new ArrayList<>();
         for (File ancestor : fileAccessGuard.ancestorDirectories(file)) {
             if (ancestor.getAccessScope() == ShareScope.LINK) {
                 inheritedLinkSources.add(ancestor);
             }
-            // Guest invites too: PublicFileResolver lets them reach the whole subtree.
+
             for (FileShare ancestorShare : findFileSharePort.findByFileId(new File.FileId(ancestor.getId()))) {
                 inheritedShares.add(new InheritedShare(ancestorShare, ancestor));
             }
         }
 
-        // A guest share has no member to look up; its granteeEmail is shown instead
-        // (FileAccessListResponse).
         var memberSummaries = Stream.concat(
                         shares.stream().map(FileShare::getSharedWithUserId),
                         inheritedShares.stream().map(i -> i.share().getSharedWithUserId()))

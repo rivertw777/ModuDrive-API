@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/** Internal route for file-service's commit; the gateway doesn't expose it. */
+/** Internal route; the gateway doesn't expose it. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

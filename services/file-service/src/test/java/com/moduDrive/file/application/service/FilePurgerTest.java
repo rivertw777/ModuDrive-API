@@ -56,7 +56,7 @@ class FilePurgerTest {
 
             filePurger.purgeRoot(file, callerId);
 
-            // purgeFile deletes the version rows — the release reads them, so it goes first.
+            // purgeFile deletes the version rows: the release reads them, so it goes first.
             InOrder order = inOrder(releaseBlocksPort, saveFilePort);
             order.verify(releaseBlocksPort).releaseBlocksOfFiles(List.of(file.getId()));
             order.verify(saveFilePort).purgeFile(fileId, callerId);

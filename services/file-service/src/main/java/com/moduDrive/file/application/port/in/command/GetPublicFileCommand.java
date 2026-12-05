@@ -5,8 +5,7 @@ import lombok.Getter;
 @Getter
 public class GetPublicFileCommand {
 
-    // Raw strings, not UUIDs: a malformed value from an anonymous caller must fail like a wrong
-    // one (FILE_NOT_FOUND from PublicFileResolver), not as a 500.
+    // Raw strings, so a malformed value fails like a wrong one, not as a 500.
     private final String fileId;
     private final String key;
 

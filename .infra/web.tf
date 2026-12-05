@@ -1,5 +1,5 @@
-# ModuDrive-WEB: the built SPA (dist/) in a private bucket, served by CloudFront at app.<domain>
-# (002-aws-migration.md 1-11). Domain-bound like the API's HTTPS: nothing here until domain_name is set.
+# ModuDrive-WEB, the built SPA (dist/) in a private bucket, served by CloudFront at app.<domain>.
+# Domain-bound like the API's HTTPS, so nothing here until domain_name is set.
 
 # CloudFront only takes certificates from us-east-1.
 provider "aws" {
@@ -19,7 +19,7 @@ provider "aws" {
 locals {
   web_domain = local.domain_based ? "app.${var.domain_name}" : null
 
-  # Mirrors contentSecurityPolicy() in ModuDrive-WEB vite.config.ts — change both together.
+  # Mirrors contentSecurityPolicy() in ModuDrive-WEB vite.config.ts, so change both together.
   web_csp = local.domain_based ? join("; ", [
     "default-src 'self'",
     "script-src 'self'",
@@ -27,7 +27,7 @@ locals {
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' blob: data:",
     "media-src 'self' blob: https://api.${var.domain_name}",
-    # Block uploads go straight to the bucket (spec 001 2-4).
+    # Block uploads go straight to the bucket.
     "connect-src 'self' https://api.${var.domain_name} https://${aws_s3_bucket.storage.bucket_regional_domain_name}",
     "object-src 'none'",
     "base-uri 'self'",
@@ -162,7 +162,7 @@ resource "aws_cloudfront_distribution" "web" {
   aliases             = [local.web_domain]
   default_root_object = "index.html"
   http_version        = "http2and3"
-  # North America, Europe and Asia (Korea included) — the cheapest class that serves Korea locally.
+  # North America, Europe and Asia (Korea included), the cheapest class that serves Korea locally.
   price_class = "PriceClass_200"
 
   origin {
@@ -221,9 +221,9 @@ resource "aws_route53_record" "web" {
   }
 }
 
-# ModuDrive-WEB's deploy workflow assumes this through GitHub's OIDC: upload dist/ and invalidate the
-# cache, nothing else. Trusts only that repository's prod GitHub environment — WEB has one deploy
-# branch (prod), whichever stack it points at; the role ARN set in that environment picks the stack.
+# ModuDrive-WEB's deploy workflow assumes this through GitHub's OIDC to upload dist/ and invalidate the
+# cache, nothing else. Trusts only that repository's prod GitHub environment. WEB has one deploy
+# branch (prod), whichever stack it points at, and the role ARN set in that environment picks the stack.
 data "aws_iam_policy_document" "github_web_deploy_assume" {
   count = local.domain_based ? 1 : 0
 

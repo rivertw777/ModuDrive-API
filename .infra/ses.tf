@@ -1,4 +1,4 @@
-# Mail (002-aws-migration.md 1-9). The configuration set and the Send-event pipeline exist regardless of the domain:
+# Mail. The configuration set and the Send-event pipeline exist regardless of the domain:
 # mail-service sends every message with ConfigurationSetName=mail-events, and without it SES rejects
 # the send (400 ConfigurationSetDoesNotExist) and every mail ends up in the DLQ.
 resource "aws_sesv2_configuration_set" "mail_events" {
@@ -32,7 +32,7 @@ resource "aws_sns_topic_subscription" "mail_ses_events" {
   raw_message_delivery = true
 }
 
-# Only this topic may write to the queue — a forged Send event would mark an unsent mail as sent (#518).
+# Only this topic may write to the queue, because a forged Send event would mark an unsent mail as sent.
 resource "aws_sqs_queue_policy" "mail_ses_events" {
   queue_url = aws_sqs_queue.queue["mail-ses-events"].id
 
@@ -48,9 +48,9 @@ resource "aws_sqs_queue_policy" "mail_ses_events" {
   })
 }
 
-# Sending identity — needs the domain. Easy DKIM's three CNAMEs verify it; a custom MAIL FROM
+# Sending identity, which needs the domain. Easy DKIM's three CNAMEs verify it; a custom MAIL FROM
 # (mail.<domain>) makes SPF align with the From domain. Still in the SES sandbox until AWS approves a
-# production-access request (by hand, not Terraform): until then only verified addresses receive mail.
+# production-access request (by hand, not Terraform). Until then only verified addresses receive mail.
 resource "aws_sesv2_email_identity" "domain" {
   count = var.domain_name == null ? 0 : 1
 

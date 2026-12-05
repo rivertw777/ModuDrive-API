@@ -12,8 +12,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnClass(DataSourceBaseContext.class)
 public class JdbcObservationConfig {
 
-    /** JDBC spans only inside an existing trace. The outbox relay polls every second outside any trace
-     * (as does Flyway at startup), and each poll would otherwise start its own one-span trace. */
+    /** JDBC spans only inside an existing trace, so the outbox relay's polls don't each start one. */
     @Bean
     public ObservationPredicate jdbcOnlyWithinTrace(ObjectProvider<ObservationRegistry> registry) {
         return (name, context) -> !(context instanceof DataSourceBaseContext)

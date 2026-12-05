@@ -249,7 +249,7 @@ class UploadBatchServiceTest {
         }
 
         @Test
-        @DisplayName("대체를 고르면 기존 폴더에 합친다 — 같은 이름 파일은 새 버전, 폴더는 다시 합치고, 없던 항목은 새로 만든다")
+        @DisplayName("대체를 고르면 기존 폴더에 합친다: 같은 이름 파일은 새 버전, 폴더는 다시 합치고, 없던 항목은 새로 만든다")
         void replaceMergesIntoTheExistingFolder() {
             File oldPhoto = existing("a.jpg", "/사진", false);
             File year = existing("2024", "/사진", true);
@@ -457,7 +457,7 @@ class UploadBatchServiceTest {
         void rejectsAParentPathLongerThanTheColumn() {
             givenNamespace();
             givenExistingInTarget("/");
-            String deep = "d".repeat(200) + "/" + "e".repeat(60) + "/a.txt"; // parent "/ddd…/eee…" = 262자
+            String deep = "d".repeat(200) + "/" + "e".repeat(60) + "/a.txt"; // parent "/ddd…/eee…" = 262 chars
 
             Throwable thrown = catchThrowable(() -> uploadBatchService.uploadBatch(command("/", List.of(file(deep)))));
 

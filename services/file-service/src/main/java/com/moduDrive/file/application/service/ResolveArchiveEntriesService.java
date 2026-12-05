@@ -15,8 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** Every picked item must be downloadable by the caller — one that isn't fails the whole zip
- * (403/404) instead of silently leaving a hole the user asked for. */
+/** One item the caller can't download fails the whole zip instead of leaving a silent hole. */
 @UseCase
 @RequiredArgsConstructor
 class ResolveArchiveEntriesService implements ResolveArchiveEntriesUseCase {

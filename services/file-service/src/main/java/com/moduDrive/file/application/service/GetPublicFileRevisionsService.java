@@ -12,8 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** No caller: {@link PublicFileResolver} accepting {@code fileId}/{@code key} is the
- * authorization. Every role includes DOWNLOAD. */
 @UseCase
 @RequiredArgsConstructor
 class GetPublicFileRevisionsService implements GetPublicFileRevisionsUseCase {

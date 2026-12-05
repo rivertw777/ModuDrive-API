@@ -11,9 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 
-/** A group of files committed together (spec 001 2-3); the service also caps the group's
- * blocklists at 1,280 hashes in total. {@code directories} are the folders of an uploaded folder
- * tree that no file creates (2-6) — either list may be left out, not both. */
+/** {@code directories} are folders no file creates (e.g. empty ones). Either list may be omitted, not both. */
 public record CommitFileUploadRequest(
         @Size(max = 100) List<@NotNull @Valid File> files,
         @Size(max = 1000) List<@NotNull @Valid Directory> directories
@@ -29,19 +27,19 @@ public record CommitFileUploadRequest(
     }
 
     public record Directory(
-            /** Full path of the folder it goes in, "/" for the drive root. */
+
             @NotBlank @Size(max = 255) String path,
             @NotBlank @Size(max = 255) String name
     ) {}
 
     public record File(
-            /** Full path of the folder the file goes in, "/" for the drive root. */
+
             @NotBlank @Size(max = 255) String path,
             @NotBlank @Size(max = 255) String name,
             @NotNull UUID uploadId,
-            // Zero is a real file (an empty .gitkeep in an uploaded folder), with an empty blocklist.
+
             @NotNull @PositiveOrZero Long size,
-            // 1,280 = 5GB / 4MB, the most blocks a file can have; the service checks the exact count.
+            // 5GB / 4MB
             @NotNull @Size(max = 1280) List<@NotNull @Pattern(regexp = "[0-9a-f]{64}") String> blocklist
     ) {}
 }

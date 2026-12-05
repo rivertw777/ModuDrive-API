@@ -47,16 +47,13 @@ class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/v1/storage/public/**").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/storage/public/archive").permitAll()
                         .pathMatchers("/webjars/swagger-ui/**", "/v3/api-docs/**", "/*/v3/api-docs/**").permitAll()
-                        // Actuator is served only on management.server.port (9464), which isn't published
-                        // to the host — the public app port returns 404 for /actuator/** regardless. Network
-                        // isolation is the guard here, so Prometheus can scrape without a token.
+                        // Actuator only listens on the unpublished management port (9464).
                         .pathMatchers("/actuator/**").permitAll()
-                        // The external health check (Route 53) — the readiness group's state only, no details.
+
                         .pathMatchers(HttpMethod.GET, "/readyz").permitAll()
                         .anyExchange().authenticated()
                 )
-                // Nothing to store between requests: the session lives in auth-service, checked by the
-                // filter below (SessionCheckCache keeps an answer a few seconds).
+                // The session lives in auth-service.
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .addFilterAt(sessionAuthenticationFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                 .exceptionHandling(exceptionHandling ->
@@ -78,8 +75,7 @@ class SecurityConfig {
         config.setAllowedOrigins(List.of(clientUrl));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        // The client is another origin — without this its JS can't read these headers: the trace id
-        // (TraceIdResponseFilter) and how long to wait after a 503 (GlobalExceptionHandler).
+        // Cross-origin JS can't read these without it.
         config.setExposedHeaders(List.of("X-Trace-Id", "Retry-After"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

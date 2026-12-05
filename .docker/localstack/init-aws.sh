@@ -1,9 +1,6 @@
 #!/bin/bash
-# Local SQS queues, S3 bucket and SES sender, run by LocalStack every time it's ready. Nothing survives a restart
-# (the free plan has no persistence), so this recreates everything — written to converge anyway, in
-# case it runs against a LocalStack that kept its state. Mirror of the AWS resources Terraform
-# creates — keep the two in step: every queue is standard, a failed message comes back after the
-# visibility timeout, and after maxReceiveCount receives (1 try + 3 retries) it moves to its "-dlq".
+# Local mirror of the SQS queues, S3 bucket and SES sender Terraform creates on AWS: keep them in step.
+# Runs on every LocalStack start and converges if state was kept.
 set -euo pipefail
 
 QUEUES=(
@@ -19,15 +16,14 @@ QUEUES=(
 for queue in "${QUEUES[@]}"; do
   awslocal sqs create-queue --queue-name "$queue-dlq" >/dev/null
   url=$(awslocal sqs create-queue --queue-name "$queue" --query QueueUrl --output text)
-  # Set separately: create-queue refuses an existing queue whose attributes differ from the ones asked for.
+  # Set separately, because create-queue refuses an existing queue whose attributes differ from the ones asked for.
   awslocal sqs set-queue-attributes --queue-url "$url" --attributes "{
     \"VisibilityTimeout\": \"10\",
     \"RedrivePolicy\": \"{\\\"deadLetterTargetArn\\\":\\\"arn:aws:sqs:${AWS_DEFAULT_REGION}:000000000000:$queue-dlq\\\",\\\"maxReceiveCount\\\":4}\"
   }"
 done
 
-# storage-service also creates it on startup, but only then — a LocalStack restarted on its own would
-# otherwise leave uploads failing with NoSuchBucket until storage-service restarts too.
+# storage-service creates it only on startup, so a LocalStack restart alone would lose it.
 # Unset in the SQS module's queue test, which runs LocalStack without S3.
 if [ -n "${STORAGE_S3_BUCKET:-}" ]; then
   # Every region but us-east-1 has to be named again as the bucket's LocationConstraint.
@@ -37,7 +33,7 @@ if [ -n "${STORAGE_S3_BUCKET:-}" ]; then
   fi
   awslocal s3api head-bucket --bucket "$STORAGE_S3_BUCKET" 2>/dev/null \
     || awslocal s3api create-bucket --bucket "$STORAGE_S3_BUCKET" --region "$STORAGE_S3_REGION" "${location[@]}" >/dev/null
-  # The WEB PUTs blocks straight here through presigned URLs (spec 001 2-4) — same rule as s3.tf.
+  # The WEB PUTs blocks straight here through presigned URLs: same rule as s3.tf.
   awslocal s3api put-bucket-cors --bucket "$STORAGE_S3_BUCKET" --cors-configuration "{
     \"CORSRules\": [{\"AllowedOrigins\": [\"$CLIENT_URL\"], \"AllowedMethods\": [\"PUT\"],
       \"AllowedHeaders\": [\"content-type\", \"if-none-match\", \"x-amz-checksum-sha256\"], \"MaxAgeSeconds\": 3600}]
@@ -48,8 +44,7 @@ fi
 if [ -n "${MAIL_FROM:-}" ]; then
   awslocal ses verify-email-identity --email-address "$MAIL_FROM"
 
-  # SES's Send event per mail, tagged with its delivery id, so mail-service can tell a send that timed
-  # out but went through from one that didn't. SES → SNS → the mail-ses-events queue, raw (no SNS envelope).
+  # Send events let mail-service confirm a send that timed out. SES → SNS → mail-ses-events, raw.
   topic=$(awslocal sns create-topic --name mail-ses-events --query TopicArn --output text)
   awslocal sns subscribe --topic-arn "$topic" --protocol sqs --attributes RawMessageDelivery=true \
     --notification-endpoint "arn:aws:sqs:${AWS_DEFAULT_REGION}:000000000000:mail-ses-events" >/dev/null
