@@ -1,6 +1,5 @@
 package com.moduDrive.gateway.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.api.dto.auth.ValidateSessionRequest;
 import com.moduDrive.common.api.dto.auth.ValidateSessionResponse;
 import com.moduDrive.common.core.web.ApiResponse;
@@ -21,6 +20,7 @@ import org.springframework.security.web.server.authentication.AuthenticationWebF
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +42,7 @@ class SessionAuthenticationFilterTest {
 
     @BeforeEach
     void setUp() {
-        filter = new AuthenticationWebFilter(new SessionAuthenticationManager(authClient, new ObjectMapper(), new SessionCheckCache()));
+        filter = new AuthenticationWebFilter(new SessionAuthenticationManager(authClient, new JsonMapper(), new SessionCheckCache()));
         filter.setServerAuthenticationConverter(new SessionAuthenticationConverter());
         filter.setAuthenticationFailureHandler(new SessionAuthenticationFailureHandler());
     }

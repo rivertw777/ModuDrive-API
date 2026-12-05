@@ -11,9 +11,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework:spring-web'
     implementation 'org.springframework:spring-tx'
-    // GlobalExceptionHandler and the gateway inject the Jackson 2 ObjectMapper; Boot 4 only auto-configures it
-    // with spring-boot-jackson2.
-    api 'org.springframework.boot:spring-boot-jackson2'
+    implementation 'org.springframework.boot:spring-boot-jackson'
     implementation 'jakarta.servlet:jakarta.servlet-api'
     implementation 'io.micrometer:micrometer-core'
 }
