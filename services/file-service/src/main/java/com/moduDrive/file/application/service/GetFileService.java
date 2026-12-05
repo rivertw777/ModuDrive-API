@@ -16,7 +16,6 @@ import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
-
 @UseCase
 @RequiredArgsConstructor
 class GetFileService implements GetFileUseCase {
