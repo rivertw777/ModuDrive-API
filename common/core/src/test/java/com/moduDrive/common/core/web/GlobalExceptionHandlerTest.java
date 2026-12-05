@@ -3,6 +3,9 @@ package com.moduDrive.common.core.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.core.exception.ExceptionCase;
+import feign.FeignException;
+import feign.Request;
+import feign.Response;
 import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +25,8 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -151,6 +156,71 @@ class GlobalExceptionHandlerTest {
                     handler.handleBusinessException(exception(HttpStatus.SERVICE_UNAVAILABLE));
 
             assertThat(response.getHeaders().containsHeader(GlobalExceptionHandler.DEPENDENCY_UNAVAILABLE_HEADER)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("다른 서비스 호출이 에러로 끝났을 때")
+    class WhenAFeignCallFails {
+
+        @Test
+        @DisplayName("상대의 상태와 메시지를 그대로 전한다")
+        void passesOnTheStatusAndMessage() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(404, "{\"status\":\"NOT_FOUND\",\"message\":\"회원이 없습니다.\"}"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(response.getBody().getMessage()).isEqualTo("회원이 없습니다.");
+        }
+
+        @Test
+        @DisplayName("본문이 JSON이 아니어도 ApiResponse로 답한다")
+        void answersWithAnApiResponseForANonJsonBody() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(502, "<html><body>Bad Gateway</body></html>"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+            assertThat(response.getBody().getMessage()).isEqualTo("외부 서비스 오류");
+        }
+
+        @Test
+        @DisplayName("message가 문자열이 아니면 기본 메시지로 답한다")
+        void usesTheDefaultMessageWhenItIsNotText() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(400, "{\"message\":{\"field\":\"email\"}}"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage()).isEqualTo("외부 서비스 오류");
+        }
+
+        @Test
+        @DisplayName("표준에 없는 상태 코드는 500으로 답한다")
+        void answers500ForAnUnknownStatus() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(599, "{\"message\":\"x\"}"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+
+        @Test
+        @DisplayName("본문이 비어 있으면 500으로 답한다")
+        void answers500ForAnEmptyBody() {
+            ResponseEntity<ApiResponse<Object>> response = handler.handleFeignException(feignError(503, ""));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(response.getBody().getMessage()).isEqualTo("외부 서비스 오류");
+        }
+
+        private FeignException feignError(int status, String body) {
+            Request request = Request.create(Request.HttpMethod.GET, "http://member-service/internal",
+                    Map.of(), null, StandardCharsets.UTF_8, null);
+            Response response = Response.builder()
+                    .status(status)
+                    .request(request)
+                    .headers(Map.of())
+                    .body(body, StandardCharsets.UTF_8)
+                    .build();
+            return FeignException.errorStatus("MemberClient#find", response);
         }
     }
 

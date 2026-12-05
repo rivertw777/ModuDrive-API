@@ -1,6 +1,7 @@
 package com.moduDrive.common.core.web;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.core.exception.BusinessException;
 import feign.FeignException;
@@ -29,7 +30,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.util.DisconnectedClientHelper;
 
-import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -44,6 +44,8 @@ public class GlobalExceptionHandler {
     /** Set on a 503 caused by a dependency (S3) rather than this service, so callers' circuits don't
      * count it. A 503 without it (DB down, no healthy instance) still counts. */
     public static final String DEPENDENCY_UNAVAILABLE_HEADER = "X-Dependency-Unavailable";
+
+    private static final String FEIGN_ERROR_MESSAGE = "외부 서비스 오류";
 
     private final ObjectMapper objectMapper;
 
@@ -73,20 +75,28 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(FeignException.class)
-    public ResponseEntity<ApiResponse<Object>> handleFeignException(FeignException feignException) throws JsonProcessingException {
+    public ResponseEntity<ApiResponse<Object>> handleFeignException(FeignException feignException) {
         String responseJson = feignException.contentUTF8();
-
         if (responseJson == null || responseJson.isBlank()) {
-            ApiResponse<Object> response = ApiResponse.error(HttpStatus.INTERNAL_SERVER_ERROR, "외부 서비스 오류");
+            ApiResponse<Object> response = ApiResponse.error(HttpStatus.INTERNAL_SERVER_ERROR, FEIGN_ERROR_MESSAGE);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
+        HttpStatus status = HttpStatus.resolve(feignException.status());
+        if (status == null) {
+            status = HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        ApiResponse<Object> response = ApiResponse.error(status, messageOf(responseJson));
+        return ResponseEntity.status(status).body(response);
+    }
 
-        Map<String, String> responseMap = objectMapper.readValue(responseJson, Map.class);
-        String errorMessage = responseMap.getOrDefault("message", "외부 서비스 오류");
-
-        int statusCode = feignException.status() > 0 ? feignException.status() : 500;
-        ApiResponse<Object> response = ApiResponse.error(HttpStatus.valueOf(statusCode), errorMessage);
-        return ResponseEntity.status(statusCode).body(response);
+    // A body that isn't our ApiResponse, like a proxy's HTML error page, still gets an ApiResponse back.
+    private String messageOf(String responseJson) {
+        try {
+            JsonNode message = objectMapper.readTree(responseJson).path("message");
+            return message.isTextual() ? message.asText() : FEIGN_ERROR_MESSAGE;
+        } catch (JsonProcessingException e) {
+            return FEIGN_ERROR_MESSAGE;
+        }
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
