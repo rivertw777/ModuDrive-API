@@ -146,9 +146,7 @@ class OutboxRelay {
             if (failure == null) {
                 rebuilt.row().markSent();
             } else if (failure instanceof PermanentPublishException) {
-                log.error("Outbox row rejected by the broker, parking it: id={}, queue={}",
-                        rebuilt.row().getId(), queue, failure);
-                rebuilt.row().markFailed(rootCause(failure));
+                park(rebuilt.row(), failure);
             } else {
                 // Its batch-mates already went out, so only this row waits for the next tick.
                 log.warn("Outbox send failed, will retry: id={}, queue={}", rebuilt.row().getId(), queue, failure);
@@ -164,9 +162,7 @@ class OutboxRelay {
             try {
                 send(row, rebuilt.event());
             } catch (PermanentPublishException e) {
-                log.error("Outbox row rejected by the broker, parking it: id={}, queue={}",
-                        row.getId(), row.getQueue(), e);
-                row.markFailed(rootCause(e));
+                park(row, e);
                 continue;
             } catch (Exception e) {
                 log.warn("Outbox send failed, will retry: id={}, queue={}", row.getId(), row.getQueue(), e);
@@ -192,11 +188,7 @@ class OutboxRelay {
     /** Spring Cloud AWS doesn't trace batch sends, so the relay and producer spans are opened here. */
     private TracedSend startSend(String queue, Rebuilt rebuilt) {
         Map<String, String> stored = traceHeaders(rebuilt.row());
-        ReceiverContext<Map<String, String>> recorded = new ReceiverContext<>(Map::get);
-        recorded.setCarrier(stored);
-        Observation relay = Observation.createNotStarted("outbox.relay", () -> recorded, observationRegistry)
-                .contextualName("outbox relay")
-                .start();
+        Observation relay = relayObservation(stored).start();
         Map<String, String> injected = new HashMap<>();
         SenderContext<Map<String, String>> sending = new SenderContext<>(Map::put);
         sending.setCarrier(injected);
@@ -226,13 +218,22 @@ class OutboxRelay {
     }
 
     private void send(OutboxEventJpaEntity row, Object event) {
-        Map<String, String> traceHeaders = traceHeaders(row);
         // An Observation, not a span in scope: the async publisher parents its send span on the current Observation.
+        relayObservation(traceHeaders(row))
+                .observe(() -> messagePublisher.publish(row.getQueue(), deduplicationId(row), event));
+    }
+
+    /** Continues the trace of the request that recorded the row. */
+    private Observation relayObservation(Map<String, String> traceHeaders) {
         ReceiverContext<Map<String, String>> context = new ReceiverContext<>(Map::get);
         context.setCarrier(traceHeaders);
-        Observation.createNotStarted("outbox.relay", () -> context, observationRegistry)
-                .contextualName("outbox relay")
-                .observe(() -> messagePublisher.publish(row.getQueue(), deduplicationId(row), event));
+        return Observation.createNotStarted("outbox.relay", () -> context, observationRegistry)
+                .contextualName("outbox relay");
+    }
+
+    private static void park(OutboxEventJpaEntity row, Throwable failure) {
+        log.error("Outbox row rejected by the broker, parking it: id={}, queue={}", row.getId(), row.getQueue(), failure);
+        row.markFailed(rootCause(failure));
     }
 
     private record Rebuilt(OutboxEventJpaEntity row, Object event) {
