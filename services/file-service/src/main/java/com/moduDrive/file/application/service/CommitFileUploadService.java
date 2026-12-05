@@ -39,7 +39,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -111,7 +110,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             }
             if (results[i] == null) {
                 long growth = growthOf(command,
-                        activeBySpot.get(UploadBatchService.child(command.getPath(), command.getName())));
+                        activeBySpot.get(FilePath.child(command.getPath(), command.getName())));
                 // The group's growing files must fit together; a shrinking one frees nothing.
                 if (growth > 0 && used + growth > namespace.getQuotaBytes()) {
                     results[i] = CommitResult.failed(FileExceptionCase.QUOTA_EXCEEDED);
@@ -174,7 +173,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         return commands.stream().map(command -> {
             try {
                 requireSpot(command.getPath(), command.getName());
-                String target = UploadBatchService.child(command.getPath(), command.getName());
+                String target = FilePath.child(command.getPath(), command.getName());
 
                 File folder = transactionTemplate.execute(status -> folderAt(namespaceId, target, ownerId, new HashMap<>()));
                 return DirectoryResult.created(folder.getId());
@@ -215,7 +214,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     /** Null when anything goes off the plain path; the caller then commits file by file. */
     private List<CommitResult> commitTogether(List<CommitFileUploadCommand> group, Namespace namespace,
                                               Map<String, Integer> uploaded) {
-        if (group.stream().map(c -> UploadBatchService.child(c.getPath(), c.getName())).distinct().count() < group.size()
+        if (group.stream().map(c -> FilePath.child(c.getPath(), c.getName())).distinct().count() < group.size()
                 || group.stream().map(c -> c.getUploadId().value()).distinct().count() < group.size()) {
             return null;
         }
@@ -254,7 +253,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         namesByPath.forEach((path, names) -> {
             folderAt(namespaceId, path, ownerId, folders);
             findFilePort.lockActiveByNamespaceIdAndPathAndNames(namespaceId, path, names)
-                    .forEach(f -> bySpot.put(UploadBatchService.child(f.getPath(), f.getName()), f));
+                    .forEach(f -> bySpot.put(FilePath.child(f.getPath(), f.getName()), f));
         });
         if (bySpot.values().stream().anyMatch(File::isDirectory)) {
             throw new NotTogether();
@@ -264,12 +263,12 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 .stream().collect(Collectors.toMap(FileVersion::getId, Function.identity()));
 
         List<File> created = group.stream()
-                .filter(c -> !bySpot.containsKey(UploadBatchService.child(c.getPath(), c.getName())))
+                .filter(c -> !bySpot.containsKey(FilePath.child(c.getPath(), c.getName())))
                 .map(c -> File.create(new FileNamespaceId(namespaceId.value()), new FileName(c.getName()),
                         new FilePath(c.getPath()), new FileOwnerId(ownerId), new FileIsDirectory(false)))
                 .toList();
         if (!created.isEmpty()) {
-            saveFilePort.saveFiles(created).forEach(f -> bySpot.put(UploadBatchService.child(f.getPath(), f.getName()), f));
+            saveFilePort.saveFiles(created).forEach(f -> bySpot.put(FilePath.child(f.getPath(), f.getName()), f));
         }
 
         CommitResult[] results = new CommitResult[group.size()];
@@ -279,7 +278,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         long growth = 0;
         for (int k = 0; k < group.size(); k++) {
             CommitFileUploadCommand command = group.get(k);
-            File file = bySpot.get(UploadBatchService.child(command.getPath(), command.getName()));
+            File file = bySpot.get(FilePath.child(command.getPath(), command.getName()));
             FileVersion current = file.getCurrentVersionId() == null ? null : currentById.get(file.getCurrentVersionId());
             files.add(file);
             if (current != null && current.getFileSize().longValue() == command.getFileSize().value()
@@ -327,7 +326,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         }
 
         long fileSize = command.getFileSize().value();
-        if (fileSize > UploadBatchService.MAX_FILE_SIZE_BYTES) {
+        if (fileSize > FileVersion.MAX_FILE_SIZE_BYTES) {
             throw new BusinessException(FileExceptionCase.FILE_TOO_LARGE);
         }
         if (command.getBlocklist().value().size() != FileVersion.blockCountFor(fileSize)) {
@@ -411,7 +410,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         for (String segment : "/".equals(path) ? new String[0] : path.substring(1).split("/")) {
             // Locked top-down, like a trash, so the folder can't be trashed meanwhile.
             String at = parent;
-            parent = UploadBatchService.child(parent, segment);
+            parent = FilePath.child(parent, segment);
             folder = known.get(parent);
             if (folder != null) {
                 continue;
@@ -437,7 +436,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         commands.stream().collect(Collectors.groupingBy(CommitFileUploadCommand::getPath,
                         Collectors.mapping(CommitFileUploadCommand::getName, Collectors.toSet())))
                 .forEach((path, names) -> findFilePort.findActiveByNamespaceIdAndPathAndNames(namespaceId, path, names)
-                        .forEach(file -> bySpot.put(UploadBatchService.child(file.getPath(), file.getName()), file)));
+                        .forEach(file -> bySpot.put(FilePath.child(file.getPath(), file.getName()), file)));
         return bySpot;
     }
 
@@ -448,17 +447,10 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     }
 
     private static void requireSpot(String path, String name) {
-        if (!isCanonicalPath(path) || !UploadBatchService.isValidName(name)
-                || path.length() > UploadBatchService.MAX_COLUMN_LENGTH
-                || name.length() > UploadBatchService.MAX_COLUMN_LENGTH) {
+        if (!FilePath.isCanonical(path) || !FileName.isValid(name)
+                || path.length() > FilePath.MAX_LENGTH || name.length() > FileName.MAX_LENGTH) {
             throw new BusinessException(FileExceptionCase.INVALID_BATCH_ITEM);
         }
-    }
-
-    /** Must be canonical, since "//a" or "a/" would create rows no listing shows. */
-    private static boolean isCanonicalPath(String path) {
-        return "/".equals(path) || (path.startsWith("/")
-                && Arrays.stream(path.substring(1).split("/", -1)).allMatch(UploadBatchService::isValidName));
     }
 
     /** Sizes come from what storage-service received, not what the client claims. */

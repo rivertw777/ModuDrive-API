@@ -1,6 +1,7 @@
 package com.moduDrive.file.domain.model;
 
 import com.moduDrive.file.domain.model.File.FileName;
+import com.moduDrive.file.domain.model.File.FilePath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,33 @@ class FileTest {
 
             assertThat(new FileName(nfd).value()).isEqualTo("보고서.pdf");
             assertThat(new File.FilePath("/" + nfd).value()).isEqualTo("/보고서.pdf");
+        }
+    }
+
+    @Nested
+    @DisplayName("경로를 다룰 때")
+    class WhenHandlingAPath {
+
+        @Test
+        @DisplayName("루트 아래와 폴더 아래 자식 경로를 만든다")
+        void joinsAChildPath() {
+            assertThat(FilePath.child("/", "a")).isEqualTo("/a");
+            assertThat(FilePath.child("/a/b", "c")).isEqualTo("/a/b/c");
+        }
+
+        @Test
+        void acceptsCanonicalPaths() {
+            for (String canonical : new String[]{"/", "/a", "/a/b.txt"}) {
+                assertThat(FilePath.isCanonical(canonical)).as(canonical).isTrue();
+            }
+        }
+
+        @Test
+        @DisplayName("빈 세그먼트, 끝 슬래시, 상대 경로, 특수 세그먼트는 정규 경로가 아니다")
+        void rejectsNonCanonicalPaths() {
+            for (String invalid : new String[]{"", "a", "//a", "/a/", "/a//b", "/a/..", "/./a", null}) {
+                assertThat(FilePath.isCanonical(invalid)).as("path '%s'", invalid).isFalse();
+            }
         }
     }
 

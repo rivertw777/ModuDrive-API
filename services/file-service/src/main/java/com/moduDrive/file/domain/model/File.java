@@ -6,6 +6,7 @@ import lombok.Getter;
 
 import java.text.Normalizer;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.UUID;
 
 @Getter
@@ -136,7 +137,7 @@ public class File {
     }
 
     public String fullPath() {
-        return "/".equals(path) ? "/" + name : path + "/" + name;
+        return FilePath.child(path, name);
     }
 
     public void markFavorite(boolean favorite) {
@@ -175,13 +176,20 @@ public class File {
     public record FileNamespaceId(UUID value) {}
     public record FileName(String value) {
 
+        // The name and path columns are varchar(255): a 400 instead of a 500 from the DB.
+        public static final int MAX_LENGTH = 255;
+
         public FileName {
-            if (value == null || value.isBlank()
-                    || value.contains("/") || value.contains("\\")
-                    || value.equals(".") || value.equals("..")) {
+            if (!isValid(value)) {
                 throw new IllegalArgumentException("파일/디렉토리 이름에 /, \\, ., .. 는 사용할 수 없습니다.");
             }
             value = nfc(value);
+        }
+
+        public static boolean isValid(String value) {
+            return value != null && !value.isBlank()
+                    && !value.contains("/") && !value.contains("\\")
+                    && !value.equals(".") && !value.equals("..");
         }
 
         /** "report.pdf" + 1 -> "report (1).pdf". Directories and dotfiles: "v1.2 (1)", ".env (1)". */
@@ -193,8 +201,21 @@ public class File {
         }
     }
     public record FilePath(String value) {
+
+        public static final int MAX_LENGTH = FileName.MAX_LENGTH;
+
         public FilePath {
             value = nfc(value);
+        }
+
+        public static String child(String parent, String name) {
+            return "/".equals(parent) ? "/" + name : parent + "/" + name;
+        }
+
+        /** "//a" or "a/" would create rows no listing shows. */
+        public static boolean isCanonical(String path) {
+            return "/".equals(path) || (path != null && path.startsWith("/")
+                    && Arrays.stream(path.substring(1).split("/", -1)).allMatch(FileName::isValid));
         }
     }
     public record FileOwnerId(UUID value) {}

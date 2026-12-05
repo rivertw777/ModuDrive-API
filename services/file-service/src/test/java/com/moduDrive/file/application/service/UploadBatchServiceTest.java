@@ -15,6 +15,7 @@ import com.moduDrive.file.domain.model.File.FileNamespaceId;
 import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Namespace.NamespaceQuotaBytes;
@@ -480,7 +481,7 @@ class UploadBatchServiceTest {
         @Test
         @DisplayName("파일 크기가 없거나 음수거나 5GB를 넘으면 거부한다")
         void rejectsAMissingOrOutOfRangeSize() {
-            for (Long size : new Long[]{null, -1L, UploadBatchService.MAX_FILE_SIZE_BYTES + 1}) {
+            for (Long size : new Long[]{null, -1L, FileVersion.MAX_FILE_SIZE_BYTES + 1}) {
                 assertRejected(List.of(new Item("a.txt", false, size)));
             }
         }

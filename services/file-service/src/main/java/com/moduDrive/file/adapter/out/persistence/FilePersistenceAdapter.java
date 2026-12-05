@@ -298,7 +298,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
         for (String name : path.substring(1).split("/")) {
             paths.add(walked);
             names.add(name);
-            walked = "/".equals(walked) ? "/" + name : walked + "/" + name;
+            walked = File.FilePath.child(walked, name);
         }
 
         Map<List<String>, FileJpaEntity> bySlot = fileRepository.findActiveDirectoriesAt(namespaceId.value(), paths, names)
