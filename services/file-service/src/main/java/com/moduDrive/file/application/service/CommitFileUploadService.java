@@ -388,10 +388,11 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     private File fileAt(NamespaceId namespaceId, String path, String name, UUID ownerId) {
         Optional<File> existing = findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, path, name);
         if (existing.isPresent()) {
-            if (existing.get().isDirectory()) {
+            File file = existing.get();
+            if (file.isDirectory()) {
                 throw new BusinessException(FileExceptionCase.FILE_ALREADY_EXISTS);
             }
-            return existing.get();
+            return file;
         }
         folderAt(namespaceId, path, ownerId, new HashMap<>());
         return saveFilePort.saveFile(File.create(new FileNamespaceId(namespaceId.value()), new FileName(name),
