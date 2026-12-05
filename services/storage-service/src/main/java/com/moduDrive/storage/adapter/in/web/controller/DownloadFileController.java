@@ -21,9 +21,7 @@ class DownloadFileController {
 
     private final DownloadFileUseCase downloadFileUseCase;
 
-    /** Inline preview (a download goes through {@link ArchiveController}), with a real Content-Type and
-     * {@code Range} support so a &lt;video&gt;/&lt;audio&gt; element can seek. {@code fileName} is caller-supplied display text: it
-     * only feeds response headers via {@link FileMimeTypes}, never a storage lookup. */
+    /** Inline preview with {@code Range} support so media elements can seek. */
     @GetMapping("/api/v1/storage/view/{fileId}")
     public ResponseEntity<byte[]> viewFile(
             @RequestHeader("X_USER_ID") UUID userId,

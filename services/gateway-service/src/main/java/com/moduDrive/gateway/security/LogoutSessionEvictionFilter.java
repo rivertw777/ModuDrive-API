@@ -11,10 +11,7 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
-/**
- * Drops a logged-out session from this instance's {@link SessionCheckCache} once auth-service has
- * answered — after, so a request racing the logout can't put it back. Other instances let it expire.
- */
+/** Evicts after auth-service answers, so a request racing the logout can't put it back. */
 @Component
 @RequiredArgsConstructor
 class LogoutSessionEvictionFilter implements WebFilter {

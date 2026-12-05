@@ -37,7 +37,7 @@ class DownloadFileService implements DownloadFileUseCase {
         downloadQuotaPort.checkWithinQuota(scope, version.versionKey());
         List<byte[]> blocks = retrieveBlocksPort.retrieveBlocks(version.blockKeys());
         byte[] assembled = BlockAssembler.assemble(blocks);
-        // A preview counts too — same bytes leave the building as a download.
+
         downloadQuotaPort.recordUsage(scope, version.versionKey(), assembled.length);
         return assembled;
     }

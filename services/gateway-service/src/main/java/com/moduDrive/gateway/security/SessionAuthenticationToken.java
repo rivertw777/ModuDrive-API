@@ -4,7 +4,6 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 
 import java.util.List;
 
-/** The session cookie before auth-service has confirmed it — never authenticated. */
 class SessionAuthenticationToken extends AbstractAuthenticationToken {
 
     private final String sessionId;

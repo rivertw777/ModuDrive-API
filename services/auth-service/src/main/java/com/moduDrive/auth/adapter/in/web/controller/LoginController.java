@@ -26,7 +26,6 @@ class LoginController {
     private final LoginUseCase loginUseCase;
     private final SessionCookieFactory sessionCookieFactory;
 
-    // The response body carries no credential — the session id only ever travels in the cookie.
     @PostMapping("/api/v1/auth/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request,
                                             HttpServletRequest httpServletRequest,

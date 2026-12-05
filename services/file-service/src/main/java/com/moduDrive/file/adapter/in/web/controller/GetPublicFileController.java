@@ -11,9 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Anonymous (the gateway's permitAll list), so no X_USER_ID. {@code fileId} alone authorizes a
- * LINK-scoped entry, {@code key} a guest invite. Bound as String so a malformed value 404s like a
- * wrong one instead of failing type conversion. */
+/** Anonymous. Bound as String so a malformed value 404s like a wrong one. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

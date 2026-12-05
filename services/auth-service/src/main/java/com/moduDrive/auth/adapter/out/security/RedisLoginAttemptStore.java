@@ -11,11 +11,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.List;
 
-/**
- * Login attempts per email, counted before the password is checked (spec 004 2-2), so parallel
- * guesses can't all pass before the first failure is recorded. A known device gets its own
- * {@code login-attempts:<email>:<sha256(device)>}; everything else shares {@code login-attempts:<email>}.
- */
+/** Counted before the password check, so parallel guesses can't all pass. A known device gets its own count. */
 @Component
 @RequiredArgsConstructor
 class RedisLoginAttemptStore implements LoginAttemptPort {

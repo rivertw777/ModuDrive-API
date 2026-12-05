@@ -20,11 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/**
- * Answers "may this caller act on this file?". The owner ({@code file.ownerId}) holds every
- * permission. A share on a directory is inherited by everything under it, resolved at check time
- * from the file's ancestor directories; nothing is copied onto child rows.
- */
+/** The owner holds every permission. A directory's share is inherited at check time, not copied to children. */
 @Component
 @RequiredArgsConstructor
 class FileAccessGuard {
@@ -32,7 +28,6 @@ class FileAccessGuard {
     private final FindFileSharePort findFileSharePort;
     private final FindFilePort findFilePort;
 
-    /** The caller's role from {@link #access}; null when they own the file or have no access. */
     Role effectiveRole(File file, UUID callerId) {
         if (isOwner(file, callerId)) {
             return null;
@@ -46,15 +41,12 @@ class FileAccessGuard {
         }
     }
 
-    /** Throws unless the caller may {@code required} on this file; returns what the check resolved
-     * ({@link Access#NONE} for the owner), so a caller that also shows the role or the grant's
-     * "공유한 사용자/날짜" doesn't walk the same path again. */
+    /** Returns what the check resolved, so callers showing the grant don't resolve it again. */
     Access requirePermission(File file, UUID callerId, Permission required) {
         if (isOwner(file, callerId)) {
             return Access.NONE;
         }
-        // A trashed or purged item is gone to a grantee, even one whose grant is inherited from a
-        // still-live ancestor.
+
         if (file.isRemoved()) {
             throw accessDenied(file);
         }
@@ -65,26 +57,16 @@ class FileAccessGuard {
         return access;
     }
 
-    /** Carries isDirectory so the client can word "이 파일에" vs "이 폴더에". */
     private static BusinessException accessDenied(File file) {
         return new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED, Map.of("isDirectory", file.isDirectory()));
     }
 
-    /** The caller's access to a file and the named share it comes from. {@code role} is null when
-     * they have none; {@code grant} is null when the role comes from a LINK scope rather than a
-     * share (or there's no role). */
+    /** {@code grant} is null when the role comes from a LINK scope. */
     record Access(Role role, FileShare grant) {
         static final Access NONE = new Access(null, null);
     }
 
-    /** Priority: a grant on this exact file wins outright, even over a more generous inherited
-     * one; otherwise the nearest ancestor's grant; only when no grant exists anywhere on the path,
-     * a LINK scope on the file or an ancestor (viewer, as for an anonymous link holder).
-     * {@link Access#NONE} when none applies, and for the owner, who holds no share.
-     * <p>
-     * {@code grant} is the share row behind the role, shown as "공유한 사용자"/"공유된 날짜".
-     * Two queries however deep the file sits: its ancestors, then the caller's grants on all of
-     * them. */
+    /** A direct grant wins outright, then the nearest ancestor's, then a LINK scope. Two queries at any depth. */
     Access access(File file, UUID callerId) {
         if (callerId == null) {
             return Access.NONE;
@@ -96,7 +78,7 @@ class FileAccessGuard {
         Map<UUID, FileShare> grants = findFileSharePort.findBySharedWithUserIdAndFileIdIn(callerId, onPath).stream()
                 .collect(Collectors.toMap(FileShare::getFileId, share -> share, (a, b) -> a));
 
-        // ancestorDirectories() is root-most first; walk it backwards so the first hit is nearest.
+        // Walk backwards so the first hit is the nearest ancestor.
         FileShare grant = grants.get(file.getId());
         for (int i = ancestors.size() - 1; grant == null && i >= 0; i--) {
             grant = grants.get(ancestors.get(i).getId());
@@ -107,12 +89,7 @@ class FileAccessGuard {
         return new Access(linkRoleFallback(file, ancestors), null);
     }
 
-    /** The link role when {@code file} or one of {@code ancestors} is LINK-scoped, else null.
-     * Always VIEWER (see {@link File#enableLinkSharing()}), so which one matched doesn't matter.
-     * Shared by {@link #access} and {@code PublicFileResolver}, so both routes agree on "anyone
-     * with the link". Takes the ancestors because PublicFileResolver reuses them for its
-     * guest-invite check — computing them twice would also widen the timing gap between rejection
-     * reasons (#320). */
+    /** Shared with {@code PublicFileResolver} so both routes agree on "anyone with the link". */
     Role linkRoleFallback(File file, List<File> ancestors) {
         if (file.getAccessScope() == ShareScope.LINK) {
             return file.getLinkRole();
@@ -125,7 +102,6 @@ class FileAccessGuard {
         return null;
     }
 
-    /** The directories on {@code file}'s materialized path, root-most first — one query. */
     List<File> ancestorDirectories(File file) {
         return findFilePort.findActiveAncestorDirectories(new NamespaceId(file.getNamespaceId()), file.getPath());
     }

@@ -1,6 +1,6 @@
 package com.moduDrive.common.event.file;
 
-/** Queues file-service publishes to. The queue name as the broker knows it. */
+/** Queues file-service publishes to. */
 public final class FileQueues {
 
     public static final String SHARE_INVITE_MAIL_REQUESTED = "mail-share-invite-requested";

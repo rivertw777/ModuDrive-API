@@ -1,10 +1,5 @@
-# PostgreSQL — var.db_instances says how many and which services' databases each holds, var.db_engine
-# whether as RDS instances (demo, one for all four) or Aurora clusters (prod, one per service).
-#
-# Either way every service has its own database and login that can reach only that database (002-aws-migration.md 1-5).
-# Terraform makes the instances; the databases and logins are made inside Postgres by
-# .docker/postgres/postgres_init.sh, run once per instance as an ECS task (db_init_run_tasks output).
-# Tables come from each service's Flyway migrations on startup.
+# PostgreSQL, as RDS instances (demo, one for all four) or Aurora clusters (prod, one per service).
+# Each service gets its own database and login, made by .docker/postgres/postgres_init.sh (ecs.tf).
 
 # The stack's first, shared instance is the one that holds file_db: kept, not destroyed and made again.
 moved {
@@ -12,11 +7,11 @@ moved {
   to   = aws_db_instance.postgres["file"]
 }
 
-# demo: plain RDS instances.
+# On demo, plain RDS instances.
 resource "aws_db_instance" "postgres" {
   for_each = var.db_engine == "rds" ? var.db_instances : {}
 
-  # "file" keeps the stack's first identifier — changing it would replace the instance.
+  # "file" keeps the stack's first identifier, because changing it would replace the instance.
   identifier     = each.key == "file" ? var.project : "${var.project}-${each.key}"
   engine         = "postgres"
   engine_version = "18"
@@ -54,10 +49,8 @@ resource "aws_db_instance" "postgres" {
   depends_on = [aws_cloudwatch_log_group.postgres]
 }
 
-# Spec 006 2-5-4: statements past 500ms go to the log with their plan (auto_explain, plan only — no
-# per-query timing cost), without their parameter values (file names are user data), and lock waits
-# past 1s with the PID holding the lock. A plan can still show values the planner folded in; the log
-# group is encrypted and kept 14 days.
+# Statements past 500ms are logged with their plan but without parameter values (file names are user data),
+# and lock waits past 1s with the PID holding the lock.
 resource "aws_db_parameter_group" "postgres" {
   count = var.db_engine == "rds" ? 1 : 0
 
@@ -90,7 +83,7 @@ resource "aws_db_parameter_group" "postgres" {
     name  = "auto_explain.log_parameter_max_length"
     value = "0"
   }
-  # Sessions that don't set their own zone (psql, consoles) show times in KST, as the services do —
+  # Sessions that don't set their own zone (psql, consoles) show times in KST, as the services do.
   # pgjdbc already opens app sessions in the JVM's Asia/Seoul.
   parameter {
     name  = "timezone"
@@ -98,7 +91,7 @@ resource "aws_db_parameter_group" "postgres" {
   }
 }
 
-# As for Aurora below: declared so the CMK covers it and it doesn't keep forever.
+# As for Aurora below, declared so the CMK covers it and it doesn't keep forever.
 resource "aws_cloudwatch_log_group" "postgres" {
   for_each = var.db_engine == "rds" ? var.db_instances : {}
 
@@ -107,10 +100,8 @@ resource "aws_cloudwatch_log_group" "postgres" {
   retention_in_days = 14
 }
 
-# prod: Aurora PostgreSQL clusters. Storage keeps six copies across three AZs and acknowledges a write
-# once four have it, so losing (or being partitioned from) an AZ neither loses a committed write nor
-# stops writing. The services read and write through the writer endpoint only — every read sees the
-# latest commit; the readers are failover targets, promoted in about 30 seconds.
+# On prod, Aurora PostgreSQL clusters. Storage keeps six copies across three AZs, so losing an AZ neither loses
+# a committed write nor stops writing. The services use only the writer endpoint, so every read sees the latest commit.
 resource "aws_rds_cluster" "postgres" {
   for_each = var.db_engine == "aurora" ? var.db_instances : {}
 
@@ -146,7 +137,7 @@ resource "aws_rds_cluster" "postgres" {
   depends_on = [aws_cloudwatch_log_group.aurora]
 }
 
-# Declared here so the CMK covers it — left to RDS, the export creates it unencrypted and kept forever.
+# Declared here so the CMK covers it. Left to RDS, the export creates it unencrypted and kept forever.
 resource "aws_cloudwatch_log_group" "aurora" {
   for_each = var.db_engine == "aurora" ? var.db_instances : {}
 
@@ -202,7 +193,7 @@ resource "aws_rds_cluster_parameter_group" "aurora" {
     name  = "log_lock_waits"
     value = "1"
   }
-  # Sessions that don't set their own zone (psql, consoles) show times in KST, as the services do —
+  # Sessions that don't set their own zone (psql, consoles) show times in KST, as the services do.
   # pgjdbc already opens app sessions in the JVM's Asia/Seoul.
   parameter {
     name  = "timezone"
@@ -211,7 +202,7 @@ resource "aws_rds_cluster_parameter_group" "aurora" {
 }
 
 locals {
-  # Where each instance (or cluster) answers, and its admin login — the same shape for both engines.
+  # Where each instance (or cluster) answers, and its admin login, in the same shape for both engines.
   db_address           = var.db_engine == "aurora" ? { for name, c in aws_rds_cluster.postgres : name => c.endpoint } : { for name, i in aws_db_instance.postgres : name => i.address }
   db_master_secret_arn = var.db_engine == "aurora" ? { for name, c in aws_rds_cluster.postgres : name => c.master_user_secret[0].secret_arn } : { for name, i in aws_db_instance.postgres : name => i.master_user_secret[0].secret_arn }
   db_master_username   = "modudrive"

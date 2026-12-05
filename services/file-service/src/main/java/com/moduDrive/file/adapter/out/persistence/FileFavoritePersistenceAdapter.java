@@ -22,16 +22,14 @@ class FileFavoritePersistenceAdapter implements FileFavoritePort {
     @Transactional
     @Override
     public void favorite(UUID userId, UUID fileId) {
-        // existsBy covers re-starring. Two concurrent first stars still race: save only persists,
-        // so the loser's uk_file_favorite_user_file violation surfaces at commit, past this catch,
-        // as a 500 that a retry resolves.
+
         if (fileFavoriteRepository.existsByUserIdAndFileId(userId, fileId)) {
             return;
         }
         try {
             fileFavoriteRepository.save(new FileFavoriteJpaEntity(userId, fileId));
         } catch (DataIntegrityViolationException e) {
-            // Only reached if the flush happens inside this call; already starred.
+
         }
     }
 

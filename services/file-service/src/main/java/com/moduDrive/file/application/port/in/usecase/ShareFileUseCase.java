@@ -7,6 +7,6 @@ import java.util.Optional;
 
 public interface ShareFileUseCase {
 
-    /** Empty when the email belongs to no member: the invite then goes out as a guest link. */
+    /** Empty for a guest invite. */
     Optional<FileShare> shareFile(ShareFileCommand command);
 }

@@ -10,8 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** Anonymous counterpart of {@link ResolveArchiveEntriesService}: each picked item goes through
- * {@link PublicFileResolver}, same as a single public download. */
 @UseCase
 @RequiredArgsConstructor
 class ResolvePublicArchiveEntriesService implements ResolvePublicArchiveEntriesUseCase {

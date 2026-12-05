@@ -31,7 +31,6 @@ class ListRecentFilesService implements ListRecentFilesUseCase {
     private final FileFavoritePort fileFavoritePort;
     private final FileAccessGuard fileAccessGuard;
 
-    // One findById per access row (N+1).
     @Transactional(readOnly = true)
     @Override
     public List<FileView> listRecentFiles(ListRecentFilesCommand command) {
@@ -42,8 +41,6 @@ class ListRecentFilesService implements ListRecentFilesUseCase {
 
         Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIds(userId);
 
-        // role is the caller's on a file they don't own: resolved once, it both drops files they
-        // can no longer reach and tells the client which actions to offer.
         record Accessed(File file, LocalDateTime accessedAt, Role role) {}
 
         return findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, command.getLimit())
@@ -52,9 +49,9 @@ class ListRecentFilesService implements ListRecentFilesUseCase {
                         .map(file -> new Accessed(file, access.getAccessedAt(), null))
                         .stream())
                 .filter(accessed -> !accessed.file().isRemoved())
-                // GetFileController doesn't record folders; this hides any recorded anyway.
+
                 .filter(accessed -> !accessed.file().isDirectory())
-                // Reachability is checked again: a share may have been revoked since.
+                // A share may have been revoked since.
                 .map(accessed -> accessed.file().getNamespaceId().equals(ownNamespaceId) ? accessed
                         : new Accessed(accessed.file(), accessed.accessedAt(),
                                 fileAccessGuard.effectiveRole(accessed.file(), userId)))

@@ -6,7 +6,6 @@ public interface DownloadFileUseCase {
 
     byte[] download(DownloadFileCommand command);
 
-    /** Inline preview of {@code [start, end]} ({@code end} null = to the end). Only the covering blocks
-     * are read, and the slice may be shorter than asked for. */
+    /** {@code end} null means to the end. The slice may be shorter than asked for. */
     RangeContent viewRange(DownloadFileCommand command, long start, Long end);
 }

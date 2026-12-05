@@ -9,8 +9,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
 
-/** The lock every {@code @SchedulerLock} method acquires. JDBC-based, so it needs only the
- * {@code shedlock} table (V1__init.sql), not a Postgres advisory lock. */
 @Configuration
 @EnableSchedulerLock(defaultLockAtMostFor = "PT30M")
 class SchedulingLockConfig {

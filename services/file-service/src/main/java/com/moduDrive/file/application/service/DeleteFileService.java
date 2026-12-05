@@ -26,7 +26,7 @@ class DeleteFileService implements DeleteFileUseCase {
     @Transactional
     @Override
     public void deleteFile(DeleteFileCommand command) {
-        // Locked: a commit adding a version to it finishes first, and this writes back what it made.
+        // Locked, so a commit adding a version finishes first.
         File file = findFilePort.lockById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         fileAccessGuard.requireOwner(file, command.getCallerId());
@@ -34,7 +34,7 @@ class DeleteFileService implements DeleteFileUseCase {
         if (file.isRemoved()) {
             throw new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED);
         }
-        // One instant for the whole subtree — see File.softDelete / DirectoryCascader.purge.
+        // One instant for the whole subtree.
         LocalDateTime trashedAt = LocalDateTime.now();
         file.softDelete(trashedAt);
         File saved = saveFilePort.saveFile(file);

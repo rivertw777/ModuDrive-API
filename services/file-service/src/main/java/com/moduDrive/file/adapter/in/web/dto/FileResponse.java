@@ -22,16 +22,16 @@ public record FileResponse(
         boolean favorite,
         FileCategory category,
         LocalDateTime updatedAt,
-        /** When the file was sent to trash ("휴지통에 버린 날짜"); null unless it is in the trash. */
+
         LocalDateTime trashedAt,
-        /** "Shared with me" context, all null when the caller owns the file (see {@link FileView}). */
+
         Role role,
         String sharedByName,
         String sharedByEmail,
         LocalDateTime sharedAt,
-        /** When the caller last opened this file — only populated by 최근 문서함. */
+
         LocalDateTime accessedAt,
-        /** When the caller starred this file — only populated by 즐겨찾기. */
+
         LocalDateTime favoritedAt
 ) {
     public static FileResponse from(File file) {

@@ -18,18 +18,15 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-// Unique on active_slot_name, not name: it is NULL for TRASHED/DELETED rows, and NULLs never
-// collide, so a trashed file doesn't block a new one at its old name. Only two active rows do.
+// active_slot_name is NULL once trashed, so a trashed file doesn't block its old name.
 @Table(name = "file", uniqueConstraints = {
         @UniqueConstraint(name = "uk_file_namespace_path_active_name", columnNames = {"namespace_id", "path", "active_slot_name"})
 }, indexes = {
-        // The trash-retention sweep (findExpiredTrash) across every namespace.
+
         @Index(name = "ix_file_status_trashed_at", columnList = "status, trashed_at")
 })
 @Entity
-// Only the columns a save actually changed are written: saveFile copies every field over, and a
-// full-row UPDATE would let a rename/move/share change put back the current version a commit set
-// after this row was read.
+// So a rename/move can't write back a current version a concurrent commit changed.
 @DynamicUpdate
 class FileJpaEntity extends BaseTimeEntity {
 
@@ -64,17 +61,12 @@ class FileJpaEntity extends BaseTimeEntity {
     @Column(nullable = false)
     private ShareScope accessScope;
 
-    /** Null while the file is RESTRICTED. */
     @Enumerated(EnumType.STRING)
     private Role linkRole;
 
-    /** {@code name}, but NULL while TRASHED or DELETED — only for
-     * {@code uk_file_namespace_path_active_name}. */
     @Column(name = "active_slot_name")
     private String activeSlotName;
 
-    /** Set on trash, cleared on restore. {@code BaseTimeEntity.deletedAt} is the purge time
-     * ({@code SpringDataFileRepository.markPurged}). */
     private LocalDateTime trashedAt;
 
     FileJpaEntity(UUID namespaceId, String name, String path, UUID ownerId, FileStatus status, boolean directory) {

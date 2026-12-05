@@ -14,6 +14,5 @@ public interface FindNotificationPort {
 
     Optional<Notification> findById(NotificationId id);
 
-    /** Newest first. */
     NotificationPage findByRecipientId(NotificationRecipientId recipientId, boolean unreadOnly, int page, int size);
 }

@@ -1,4 +1,4 @@
-"""Spec 001 2-3 — block lookup on real S3: HEAD each hash vs listing the owner's keys, as
+"""Block lookup on real S3: HEAD each hash vs listing the owner's keys, as
 storage-service does it (S3StorageAdapter.uploaded), for a commit of N hashes in an owner prefix that already holds M
 other blocks. Run as a one-off ECS task next to storage-service (its subnets, security group and task role; command:
 pip install boto3 && python s3-list-vs-head.py). Env BUCKET. Writes up to 21,280 small objects under

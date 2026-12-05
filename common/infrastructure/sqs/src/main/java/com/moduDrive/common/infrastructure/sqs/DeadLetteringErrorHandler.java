@@ -20,12 +20,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Listener error handling for every SQS consumer. The message is copied to the queue's DLQ with a
- * {@code DeadLetterReason} attribute when the failure is permanent ({@link PermanentFailures}) or on the
- * last receive the queue's {@link RedrivePolicy} allows (so SQS's own redrive doesn't move it without a
- * reason). Anything else backs off exponentially, or after the delay of a {@link RetryLaterException}.
- * If the move fails, the message takes the retry path instead of being lost. The redrive policy still
- * catches what never reaches this handler (a crashed consumer, a body that isn't JSON).
+ * Moves a message to its DLQ with a {@code DeadLetterReason} when the failure is permanent or on the
+ * last allowed receive; otherwise backs off exponentially (or by {@link RetryLaterException#delay()}).
  */
 @Slf4j
 class DeadLetteringErrorHandler implements AsyncErrorHandler<Object> {
@@ -71,7 +67,6 @@ class DeadLetteringErrorHandler implements AsyncErrorHandler<Object> {
         });
     }
 
-    /** Like the backoff, the future still fails so the message isn't acknowledged — only the delay differs. */
     private static CompletableFuture<Void> retryAfter(Message<Object> message, Throwable failure, Duration delay) {
         return ErrorHandlerVisibilityHelper.getVisibility(message).changeToAsync((int) delay.toSeconds())
                 .thenCompose(v -> CompletableFuture.failedFuture(failure));
@@ -97,8 +92,7 @@ class DeadLetteringErrorHandler implements AsyncErrorHandler<Object> {
                         raw.messageId(), queue, deadLetterQueue, reason)));
     }
 
-    /** The message's own trace, from its traceparent attribute, so the log line carries its trace id: this
-     * runs on an SDK thread, after the listener's span has ended. */
+    /** Runs on an SDK thread after the listener's span ended, so the trace comes from the message. */
     private Observation resumeTrace(software.amazon.awssdk.services.sqs.model.Message raw, String queue) {
         ReceiverContext<Map<String, MessageAttributeValue>> context = new ReceiverContext<>((attributes, key) -> {
             MessageAttributeValue value = attributes.get(key);
@@ -114,8 +108,6 @@ class DeadLetteringErrorHandler implements AsyncErrorHandler<Object> {
         return count == null ? 0 : Long.parseLong(count.toString());
     }
 
-    /** The innermost permanent cause for a permanent failure, else the root cause: what actually went wrong,
-     * not the listener-invocation wrapper around it. */
     static String reason(Throwable failure) {
         Throwable shown = PermanentFailures.findCause(failure, c -> PermanentFailures.isPermanentForConsumer(c)
                 && (c.getCause() == null || !PermanentFailures.isPermanentForConsumer(c.getCause())));

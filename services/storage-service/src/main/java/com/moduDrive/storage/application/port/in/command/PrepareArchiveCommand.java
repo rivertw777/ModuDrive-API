@@ -9,8 +9,7 @@ import lombok.Getter;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code userId} null means an anonymous request through a public link, authorized by the picked
- * ids themselves (LINK scope) or {@code key} (guest invite). */
+/** {@code userId} null means an anonymous request through a public link. */
 @Getter
 @EqualsAndHashCode(callSuper = false)
 public class PrepareArchiveCommand extends SelfValidating<PrepareArchiveCommand> {
@@ -19,7 +18,6 @@ public class PrepareArchiveCommand extends SelfValidating<PrepareArchiveCommand>
 
     private final String key;
 
-    // Picked items only; folders expand past it, bounded by file-service's entry limit.
     @NotEmpty
     @Size(max = 1000)
     private final List<UUID> fileIds;

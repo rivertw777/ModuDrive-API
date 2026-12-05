@@ -1,8 +1,7 @@
-# 지표는 collector가 remote write로 넣는다(otel-collector-config.yaml) — 여기선 저장하고 알림 규칙만 돌린다.
+# Metrics arrive by the collector's remote write; this only stores them and evaluates alert rules.
 global:
   evaluation_interval: 1m
 
-# 알림: 규칙은 여기서 평가하고 Alertmanager → Discord로 나간다.
 rule_files:
   - /etc/modudrive/alert-rules.yaml
 

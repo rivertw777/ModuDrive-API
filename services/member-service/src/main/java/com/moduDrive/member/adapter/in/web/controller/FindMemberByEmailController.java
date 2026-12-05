@@ -17,9 +17,7 @@ class FindMemberByEmailController {
 
     private final FindMemberByEmailUseCase findMemberByEmailUseCase;
 
-    /** Only says whether the email is a member (200, no data) — the share dialog needs nothing more,
-     * and any signed-in user can call it. A missing {@code email} is a 400; a malformed or unknown one
-     * is MEMBER_NOT_FOUND, also a 400. */
+    /** Only says whether the email is a member: any signed-in user can call it. */
     @GetMapping("/api/v1/member/find-by-email")
     public ApiResponse<Void> findMemberByEmail(@RequestParam String email) {
         findMemberByEmailUseCase.findMemberByEmail(new FindMemberByEmailCommand(new MemberEmail(email)));

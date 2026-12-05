@@ -6,11 +6,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-/**
- * Extension &rarr; MIME type for the inline preview endpoints. Mirrors file-service's
- * {@code FileCategory} IMAGE/AUDIO/VIDEO sets plus txt/md. {@code svg} is left out on purpose: as a
- * top-level document it runs {@code <script>}, so it stays octet-stream.
- */
+/** No {@code svg}, because as a top-level document it runs {@code <script>}. */
 final class FileMimeTypes {
 
     private static final Map<String, MediaType> BY_EXTENSION = Map.ofEntries(
@@ -43,8 +39,7 @@ final class FileMimeTypes {
                 : BY_EXTENSION.getOrDefault(ext, MediaType.APPLICATION_OCTET_STREAM);
     }
 
-    /** Sends both an ASCII {@code filename=} fallback and the RFC 6266 UTF-8 {@code filename*}, since
-     * plain {@code filename=} can't carry non-ASCII (Korean) names reliably. */
+    /** ASCII {@code filename=} plus RFC 6266 {@code filename*} for non-ASCII names. */
     static String inlineDisposition(String fileName) {
         String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
         String asciiFallback = fileName.replaceAll("[^\\x20-\\x7E]", "_");

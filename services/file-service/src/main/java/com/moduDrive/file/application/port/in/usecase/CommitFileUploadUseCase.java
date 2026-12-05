@@ -10,18 +10,13 @@ import java.util.UUID;
 
 public interface CommitFileUploadUseCase {
 
-    /** For each file, in order: makes its blocklist a new version of the file at its path and name —
-     * creating the file and any missing folder above it — if every block is already stored;
-     * otherwise changes nothing and answers which blocks to upload first. Files succeed or fail on
-     * their own; only a problem with the whole group (no namespace, too many hashes) throws. */
+    /** Commits each file whose blocks are all stored; otherwise answers which blocks to upload.
+     * Files succeed or fail on their own. */
     List<CommitResult> commit(List<CommitFileUploadCommand> commands);
 
-    /** For each folder, in order: the folder at its path and name, creating it and any missing folder
-     * above it — an existing one is answered as is. For folders no file commit creates: empty ones,
-     * or ones whose files all failed. Each succeeds or fails on its own. */
+    /** For folders no file commit creates (empty ones, or ones whose files all failed). */
     List<DirectoryResult> commitDirectories(List<CommitDirectoryCommand> commands);
 
-    /** Exactly one of: {@code fileId} or {@code error}. */
     record DirectoryResult(UUID fileId, ExceptionCase error) {
 
         public static DirectoryResult created(UUID fileId) {
@@ -33,7 +28,6 @@ public interface CommitFileUploadUseCase {
         }
     }
 
-    /** Exactly one of: {@code needBlocks} non-empty, {@code version} set, or {@code error}. */
     record CommitResult(List<String> needBlocks, FileVersion version, ExceptionCase error) {
 
         public static CommitResult need(List<String> needBlocks) {

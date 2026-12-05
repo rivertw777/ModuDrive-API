@@ -11,13 +11,8 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 /**
- * Hands every response its trace id, so a user reporting an error can quote it and the request's
- * logs and trace are one search away (#522). A {@link WebFilter} ahead of everything else, and set
- * just before commit, so responses written outside the route — a CSRF 403, an auth 401, a fallback —
- * carry it too.
- *
- * <p>Read from the exchange's server observation, not {@code Tracer.currentSpan()}: the reactive
- * chain doesn't keep the span on the thread that commits the response.
+ * Adds the trace id to every response, including 401/403/fallbacks. Read from the server observation:
+ * the reactive chain doesn't keep the span on the committing thread.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

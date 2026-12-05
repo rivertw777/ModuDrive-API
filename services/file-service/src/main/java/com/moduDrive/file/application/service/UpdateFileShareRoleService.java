@@ -35,8 +35,7 @@ class UpdateFileShareRoleService implements UpdateFileShareRoleUseCase {
         return saveFileSharePort.saveFileShare(fileShare);
     }
 
-    /** A share id belonging to a different file must read as "not found" here — otherwise the
-     * owner of file A could edit shares on file B just by guessing a share id. */
+    /** A share of another file reads as not found. */
     private FileShare findShareOfFile(UpdateFileShareRoleCommand command) {
         return findFileSharePort.findByShareId(command.getShareId())
                 .filter(share -> share.getFileId().equals(command.getFileId().value()))

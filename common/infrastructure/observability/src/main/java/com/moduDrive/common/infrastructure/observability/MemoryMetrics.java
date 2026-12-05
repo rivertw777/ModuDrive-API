@@ -10,11 +10,7 @@ import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * The process's resident memory against the container's limit — off-heap (metaspace, threads, buffers)
- * included, which the JVM meters leave out. Past the limit the task is OOM-killed, not slowed. RSS, not the
- * cgroup's usage: that counts the page cache, which the kernel takes back before killing anything.
- */
+/** Process RSS against the container limit, since the JVM meters leave out off-heap memory. */
 class MemoryMetrics implements MeterBinder {
 
     private static final Path STATUS = Path.of("/proc/self/status");
@@ -28,7 +24,7 @@ class MemoryMetrics implements MeterBinder {
                 .baseUnit("bytes")
                 .description("Resident memory of the process, off-heap included")
                 .register(registry);
-        // The container's limit (cgroup), or the machine's memory when there is none — on Fargate the task's.
+        // The container's limit (cgroup), or the machine's memory when there is none: on Fargate the task's.
         OperatingSystemMXBean os = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
         Gauge.builder("modudrive.memory.limit", os, OperatingSystemMXBean::getTotalMemorySize)
                 .baseUnit("bytes")

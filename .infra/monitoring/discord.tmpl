@@ -1,5 +1,5 @@
-{{/* Discord 메시지 — 로컬(.docker/observability/alertmanager.yml)·demo·prod(AMP)가 같이 쓴다.
-     본문(discord.content) 아래에 제목만 있는 카드(discord.title)가 붙는다. */}}
+{{/* The Discord message, shared by local (.docker/observability/alertmanager.yml), demo and prod (AMP).
+     A title-only card (discord.title) goes under the body (discord.content). */}}
 {{ define "discord.target" }}{{ or .Labels.upstream .Labels.service }}{{ if .Labels.queue }} · `{{ .Labels.queue }}`{{ end }}{{ if .Labels.name }} · `{{ .Labels.name }}`{{ end }}{{ end }}
 {{ define "discord.message" }}
 {{- if eq (len .Alerts) 1 }}{{ range .Alerts }}

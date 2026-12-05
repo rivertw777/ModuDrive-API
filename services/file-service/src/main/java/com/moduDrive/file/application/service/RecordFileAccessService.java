@@ -17,12 +17,8 @@ class RecordFileAccessService implements RecordFileAccessUseCase {
 
     private final SaveFileAccessPort saveFileAccessPort;
 
-    // Recording "recent" never fails the call that opened the file (detail view, preview): any
-    // RuntimeException, e.g. a lost upsert race, is logged and dropped, so callers need no
-    // try/catch.
-    //
-    // Not @Transactional: a constraint violation would mark the outer transaction rollback-only,
-    // and its commit would then throw UnexpectedRollbackException outside this catch.
+    // Never fails the caller. Not @Transactional: a constraint violation would mark the
+    // transaction rollback-only and throw outside this catch.
     @Override
     public void recordAccess(RecordFileAccessCommand command) {
         try {

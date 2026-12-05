@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Gateway-only: runs in front of every request. */
+/** Called only by the gateway, in front of every request. */
 @RequiredArgsConstructor
 @WebAdapter
 @RestController

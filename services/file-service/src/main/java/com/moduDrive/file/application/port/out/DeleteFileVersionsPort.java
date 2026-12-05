@@ -6,7 +6,6 @@ import java.util.List;
 
 public interface DeleteFileVersionsPort {
 
-    /** Deletes these version rows and their blocklists. Release their blocks first, in the same
-     * transaction ({@link ReleaseBlocksPort}). */
+    /** Release their blocks first, in the same transaction. */
     void deleteFileVersions(List<FileVersion> versions);
 }

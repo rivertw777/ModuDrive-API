@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The commit's row lock against a concurrent trash, on real Postgres with real transactions — the
+/** The commit's row lock against a concurrent trash, on real Postgres with real transactions: the
  * slice's per-test rollback transaction is off, so each step commits and the rows are cleaned up. */
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

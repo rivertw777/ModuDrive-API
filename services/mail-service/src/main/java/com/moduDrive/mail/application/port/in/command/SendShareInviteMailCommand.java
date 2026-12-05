@@ -12,17 +12,16 @@ public class SendShareInviteMailCommand {
     private final String email;
     private final String fileName;
     private final boolean directory;
-    /** file-service's {@code FileCategory} name (IMAGE/VIDEO/AUDIO/DOCUMENT/OTHER), used to pick the icon. */
+
     private final String category;
     private final UUID fileId;
     private final String granterName;
     private final String granterEmail;
-    /** Optional note from the share dialog; null or blank when empty. */
+
     private final String message;
-    /** Non-null only for a guest invite (no member owns the email): sent as {@code /files/{fileId}?key=}
-     * so the recipient can open the file without logging in. */
+    /** Set only for guest invites. It opens the file without logging in. */
     private final UUID inviteToken;
-    /** See {@code SendMailPort.sendHtml}. */
+
     private final String deliveryId;
 
     public SendShareInviteMailCommand(

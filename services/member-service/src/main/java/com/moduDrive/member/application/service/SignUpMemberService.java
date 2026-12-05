@@ -38,7 +38,6 @@ class SignUpMemberService implements SignUpMemberUseCase {
         validateEmailVerified(signUpMemberCommand.getMemberEmail());
         MemberPassword encodedPassword = encodePasswordPort.encodePassword(signUpMemberCommand.getMemberPassword());
 
-        // Email is already confirmed via the pre-signup verify-email flow, so the member starts valid.
         Member member = Member.create(
                 signUpMemberCommand.getMemberName(),
                 signUpMemberCommand.getMemberEmail(),
@@ -47,9 +46,7 @@ class SignUpMemberService implements SignUpMemberUseCase {
                 new MemberIsValid(true)
         );
         Member savedMember = signUpMemberPort.createMember(member);
-        // Outbox write in this transaction: commits or rolls back with the member row (#350).
-        // file-service consumes it to create the member's namespace and claim pending guest shares
-        // invited to this email — a file-service outage delays both instead of losing them (#424).
+        // The outbox row commits or rolls back with the member row.
         publishMemberEventPort.publishSignedUp(savedMember.getId(), savedMember.getEmail());
     }
 

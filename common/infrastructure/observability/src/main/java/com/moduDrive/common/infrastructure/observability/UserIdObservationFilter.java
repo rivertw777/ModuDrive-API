@@ -12,7 +12,7 @@ import org.springframework.web.filter.ServerHttpObservationFilter;
 import java.io.IOException;
 
 /** Puts the caller's id on the server span ({@code user.id}) and the request's log lines ({@code userId}).
- * Never a metric tag: one series per user would explode Prometheus. */
+ * It is never a metric tag, since one series per user would explode Prometheus. */
 class UserIdObservationFilter extends OncePerRequestFilter {
 
     static final String USER_ID_HEADER = "X_USER_ID";

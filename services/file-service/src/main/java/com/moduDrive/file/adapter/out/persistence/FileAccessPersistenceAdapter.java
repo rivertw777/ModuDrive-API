@@ -48,8 +48,7 @@ class FileAccessPersistenceAdapter implements SaveFileAccessPort, FindFileAccess
                 })
                 .orElseGet(() -> new FileAccessJpaEntity(
                         fileAccess.getUserId(), fileAccess.getFileId(), fileAccess.getAccessedAt()));
-        // saveAndFlush: a concurrent insert's uk_file_access_user_file violation surfaces here,
-        // inside RecordFileAccessService's try/catch, not at commit time.
+        // saveAndFlush, so a concurrent insert's unique violation surfaces here, not at commit.
         fileAccessRepository.saveAndFlush(entity);
     }
 

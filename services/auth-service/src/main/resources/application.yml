@@ -16,7 +16,7 @@ modudrive:
       enabled: true
 
 session:
-  # spec 004 1-1-4 — 유휴 만료(마지막 사용자 요청 기준) / 절대 만료(로그인 기준)
+  # Idle timeout / absolute timeout
   idle-timeout: ${SESSION_IDLE_TIMEOUT:30m}
   absolute-timeout: ${SESSION_ABSOLUTE_TIMEOUT:12h}
 

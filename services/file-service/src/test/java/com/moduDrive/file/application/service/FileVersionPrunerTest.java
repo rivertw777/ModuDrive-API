@@ -83,7 +83,7 @@ class FileVersionPrunerTest {
     class WhenTheSecondReadDiffers {
 
         @Test
-        @DisplayName("두 번 다 고른 버전만 지운다 — 새로 고른 버전은 블록을 잠그지 않았으니 다음 실행으로 미룬다")
+        @DisplayName("두 번 다 고른 버전만 지운다: 새로 고른 버전은 블록을 잠그지 않았으니 다음 실행으로 미룬다")
         void dropsOnlyVersionsPickedByBothReads() {
             FileVersion pickedOnlyNow = FileVersionTestFixture.aVersion(UUID.randomUUID(), fileId.value(), 10L);
             given(findFileVersionsPort.findVersionsToPrune(fileId, cutoff, 100))

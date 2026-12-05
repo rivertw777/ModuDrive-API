@@ -30,7 +30,6 @@ class NamespaceJpaEntity extends BaseTimeEntity {
     @Column(nullable = false)
     private long quotaBytes;
 
-    /** Changed only by SpringDataNamespaceRepository's bulk UPDATEs. */
     @Column(nullable = false)
     private long usedBytes;
 

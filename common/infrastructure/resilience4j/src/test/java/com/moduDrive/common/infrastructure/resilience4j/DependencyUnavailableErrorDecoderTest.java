@@ -38,7 +38,7 @@ class DependencyUnavailableErrorDecoderTest {
     }
 
     @Test
-    @DisplayName("표시 없는 503은 Feign 기본대로 바꾼다 — Retry-After가 있으면 RetryableException, 없으면 ServiceUnavailable")
+    @DisplayName("표시 없는 503은 Feign 기본대로 바꾼다: Retry-After가 있으면 RetryableException, 없으면 ServiceUnavailable")
     void leavesAnUnmarked503ToFeign() {
         assertThat(decoder.decode("m", response(503, Map.of("Retry-After", List.of("10")))))
                 .isInstanceOf(RetryableException.class);

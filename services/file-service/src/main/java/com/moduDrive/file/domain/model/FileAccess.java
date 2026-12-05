@@ -7,7 +7,6 @@ import lombok.Getter;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** A user opening a file, per viewer, for "recent files". */
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class FileAccess {

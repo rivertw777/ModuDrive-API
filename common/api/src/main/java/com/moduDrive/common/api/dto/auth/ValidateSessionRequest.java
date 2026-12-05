@@ -2,10 +2,7 @@ package com.moduDrive.common.api.dto.auth;
 
 import jakarta.validation.constraints.NotBlank;
 
-/**
- * gateway → auth-service session check. The id travels in the body, never the URL, so it stays
- * out of access logs. {@code touch=false} checks without restarting the idle timeout.
- */
+/** In the body, not the URL, to keep the id out of access logs. */
 public record ValidateSessionRequest(
         @NotBlank String sessionId,
         boolean touch

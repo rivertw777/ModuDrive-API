@@ -17,13 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Publishes, for each queue this service consumes, the messages waiting in it and in its DLQ. The DLQ depth
- * lets an alert fire when a consumer gave up on a message (otherwise it sits there silently until SQS
- * retention drops it) — any non-zero value is a problem. The queue's own depth shows a consumer falling
- * behind. Tagged by source queue, like the other messaging metrics; the DLQ is resolved once per queue
- * from its {@link RedrivePolicy}. Polls GetQueueAttributes because the consumer never sees the DLQ.
- */
+/** Depth of each consumed queue and its DLQ, polled because the consumer never sees the DLQ. */
 @Slf4j
 class QueueDepthMetrics {
 
@@ -79,8 +73,6 @@ class QueueDepthMetrics {
         }
     }
 
-    /** One series per consumed queue, zeroes included (they show the poll is alive). A queue that
-     * can't be read is skipped rather than reported as 0. */
     void refresh() {
         List<MultiGauge.Row<?>> rows = new ArrayList<>();
         List<MultiGauge.Row<?>> queueRows = new ArrayList<>();
@@ -100,7 +92,6 @@ class QueueDepthMetrics {
         queueMessages.register(queueRows, true);
     }
 
-    /** The queues this service has a listener for. Read every tick: containers can be stopped. */
     private List<String> consumedQueues() {
         return containers.getListenerContainers().stream()
                 .filter(AbstractMessageListenerContainer.class::isInstance)
@@ -109,7 +100,6 @@ class QueueDepthMetrics {
                 .toList();
     }
 
-    // Blocking joins: this runs on its own thread and has nothing to do until the answer arrives.
     private long deadLetterCount(String queue) {
         return count(deadLetterQueueUrls.computeIfAbsent(queue, q -> {
             String deadLetterQueue = redrivePolicies.get(queueUrl(q)).join().deadLetterQueueOr(q);

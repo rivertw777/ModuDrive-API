@@ -1,7 +1,6 @@
 package com.moduDrive.common.infrastructure.messaging.outbox;
 
-/** PENDING → SENT once the broker accepts it (purged after {@link OutboxRelay#SENT_RETENTION}), or
- * PENDING → FAILED when it can never be sent (set it back to PENDING to resend). */
+/** FAILED rows are resent by setting them back to PENDING. */
 enum OutboxEventStatus {
     PENDING,
     SENT,

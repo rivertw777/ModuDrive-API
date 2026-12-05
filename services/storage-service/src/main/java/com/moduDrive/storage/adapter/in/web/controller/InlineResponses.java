@@ -8,8 +8,6 @@ import org.springframework.http.ResponseEntity;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The inline (preview) responses both view endpoints send — see {@link DownloadFileController#viewFile}
- * and {@link PublicDownloadFileController#viewPublicFile}. */
 final class InlineResponses {
 
     private static final Pattern SINGLE_RANGE = Pattern.compile("bytes=(\\d{1,18})-(\\d{0,18})");
@@ -17,8 +15,7 @@ final class InlineResponses {
     private InlineResponses() {
     }
 
-    /** {@code bytes=start-[end]}, the only form a media element sends. Anything else (suffix,
-     * multi-range, malformed, end before start) is treated as no Range and gets the whole body. */
+    /** Only {@code bytes=start-[end]}; anything else gets the whole body. */
     record RequestedRange(long start, Long end) {
 
         static RequestedRange parse(String header) {

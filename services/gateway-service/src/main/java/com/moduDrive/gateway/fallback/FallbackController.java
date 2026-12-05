@@ -32,8 +32,7 @@ class FallbackController {
     }
 
     private ResponseEntity<ApiResponse<Object>> handleCircuitBreakerException(Throwable ex) {
-        // A 504 the service returned (RouteConfig's statusCodes) is a timeout behind it — answer it
-        // the same as the gateway's own.
+        // A 504 from the service is answered like the gateway's own timeout.
         if (ex instanceof TimeoutException
                 || ex instanceof HttpStatusCodeException e && e.getStatusCode().value() == 504) {
             return createErrorResponse(CircuitBreakerExceptionCase.CONNECTION_TIMEOUT);

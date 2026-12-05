@@ -133,7 +133,7 @@ class LoginServiceTest {
         }
 
         @Test
-        @DisplayName("시도 횟수는 지우지 않는다 — 코드까지 맞혀야 지워진다")
+        @DisplayName("시도 횟수는 지우지 않는다: 코드까지 맞혀야 지워진다")
         void keepsTheAttemptCount() {
             givenPasswordMatches(null);
             given(loginChallengePort.createChallenge(memberAuthData, EMAIL)).willReturn(CHALLENGE_ID);

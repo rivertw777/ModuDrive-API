@@ -54,11 +54,9 @@ resource "aws_vpc_endpoint" "interface" {
   private_dns_enabled = true
 }
 
-# demo's NAT: one fck-nat instance (an Amazon Linux image set up to forward and masquerade) instead
-# of a managed gateway per AZ — ~$8/month against the ~$26 the tasks' own public IPv4s would cost.
-# Only outbound control traffic passes here (SQS, SES, logs, secrets, image pulls); user traffic comes
-# in through the ALB and S3 through its gateway endpoint. If it stops, running services keep serving,
-# but events and mail wait and new tasks can't pull their image until it's back (EC2 auto-recovery).
+# demo's NAT is one fck-nat instance instead of a managed gateway per AZ (~$8/month against ~$26 for public IPv4s).
+# Only outbound control traffic passes here, so if it stops the services keep serving while events, mail and new
+# tasks wait for EC2 auto-recovery.
 data "aws_ami" "fck_nat" {
   count = var.nat == "instance" ? 1 : 0
 

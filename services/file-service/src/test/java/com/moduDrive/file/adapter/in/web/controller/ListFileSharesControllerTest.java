@@ -80,7 +80,7 @@ class ListFileSharesControllerTest {
     class WhenAnAncestorHasAPendingGuestInvite {
 
         @Test
-        @DisplayName("이메일과 함께 상속 항목으로 내려준다 (issue #313 — 예전엔 이 지점에서 NPE로 500)")
+        @DisplayName("이메일과 함께 상속 항목으로 내려준다")
         void returnsInheritedPendingGuestInviteWithItsEmail() throws Exception {
             File file = File.withId(new FileId(FILE_ID), new FileNamespaceId(UUID.randomUUID()),
                     new FileName("report.pdf"), new FilePath("/shared-folder"),

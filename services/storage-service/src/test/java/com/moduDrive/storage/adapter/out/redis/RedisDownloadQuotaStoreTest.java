@@ -42,7 +42,7 @@ class RedisDownloadQuotaStoreTest {
 
     @BeforeEach
     void stubQuotaConfig() {
-        // lenient: the "quota disabled" paths return before reading either value.
+        // Lenient because the "quota disabled" paths return before reading either value.
         lenient().when(storageProperties.getDownloadQuotaPerFileBytes()).thenReturn(QUOTA);
         lenient().when(storageProperties.getDownloadQuotaWindow()).thenReturn(Duration.ofHours(24));
     }

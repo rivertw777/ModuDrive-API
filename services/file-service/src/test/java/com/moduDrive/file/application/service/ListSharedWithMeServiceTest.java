@@ -135,12 +135,11 @@ class ListSharedWithMeServiceTest {
         }
 
         @Test
-        @DisplayName("파일이 다른 직접 공유 폴더 아래에 있어도 최상위엔 둘 다 뜬다 (구글 드라이브와 동일)")
+        @DisplayName("파일이 다른 직접 공유 폴더 아래에 있어도 최상위엔 둘 다 뜬다")
         void listsBothAFileAndItsSeparatelySharedAncestorFolder() {
             UUID folderId = UUID.randomUUID();
             UUID fileId = UUID.randomUUID();
-            // a를 편집자로 먼저 공유하고, 나중에 그 상위 폴더 b를 뷰어로 같은 사람에게 공유한 상황
-            // — 실제 구글 드라이브에서 확인한 결과 "공유 문서함" 최상위엔 둘 다 뜬다.
+            // a is shared as EDITOR, then its parent folder b as VIEWER, to the same person.
             File folder = makeEntry(folderId, "b", "/", true);
             File nestedFile = makeEntry(fileId, "a.txt", "/b", false);
             lenient().when(findMemberByIdPort.findMemberByIdOrUnknown(any()))

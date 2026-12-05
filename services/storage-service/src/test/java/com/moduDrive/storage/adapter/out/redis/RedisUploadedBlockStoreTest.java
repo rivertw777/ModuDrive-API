@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the Lua scripts against a real Redis — the upload count and the atomic claim live there, not
+/** Runs the Lua scripts against a real Redis: the upload count and the atomic claim live there, not
  * in Java. */
 class RedisUploadedBlockStoreTest {
 

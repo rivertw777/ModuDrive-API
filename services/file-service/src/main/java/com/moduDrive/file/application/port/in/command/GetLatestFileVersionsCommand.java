@@ -5,8 +5,6 @@ import lombok.Getter;
 
 import java.util.UUID;
 
-/** The internal counterpart of {@link GetFileRevisionsCommand}: storage-service resolving the
- * version to download. Carries the original caller's id so FileAccessGuard can check DOWNLOAD. */
 @Getter
 public class GetLatestFileVersionsCommand {
 

@@ -1,14 +1,6 @@
-# Alert rules on Grafana Cloud or AMP (monitoring.tf) — the local rules (.docker/observability/alert-rules.yaml,
-# spec 009): same queries, thresholds and waits. What differs on AWS:
-#   - `service` is the container name (otel-collector.yaml) rather than the scrape host (prometheus.yml)
-#   - hints point at ECS, and at Loki and Tempo on Grafana Cloud (CloudWatch Logs and X-Ray without it)
-#     instead of docker
-#   - a task that's gone is no `up` series at all rather than up = 0, hence ServiceNoTasks
-#   - Watchdog's ping goes out through Grafana Cloud's alertmanager (demo) or SNS → Lambda (prod)
-# The threshold sits inside the ratio's parentheses (both sides): `and` binds looser than `>`, so
-# `A and B > x` would compare B (the request count), not the ratio.
-# Alert names stay ASCII (they become the SNS subject); `title` is what the message shows.
-# Rendered by Terraform (templatefile): $${...} and %%{...} are Terraform's, {{ ... }} the alert template's.
+# Same rules as .docker/observability/alert-rules.yaml, with hints for AWS. Names stay ASCII, since they become the SNS subject.
+# The threshold sits inside the ratio's parentheses, because `and` binds looser than `>`.
+# Rendered by Terraform: $${...} and %%{...} are Terraform's, {{ ... }} the alert template's.
 groups:
   - name: outbox
     rules:
@@ -51,7 +43,7 @@ groups:
           inspect: 'aws sqs receive-message --queue-url $(aws sqs get-queue-url --queue-name {{ $labels.queue }}-dlq --query QueueUrl --output text) --message-attribute-names All'
           redrive: 'aws sqs start-message-move-task --source-arn <{{ $labels.queue }}-dlq의 ARN>'
 
-  # Always firing: the alertmanager pings the heartbeat service with it, which alerts when the pings stop.
+  # Always firing, so the alertmanager pings the heartbeat service with it, which alerts when the pings stop.
   - name: watchdog
     rules:
       - alert: Watchdog
@@ -76,7 +68,7 @@ groups:
           action: 태스크 상태와 앱 로그 확인
           inspect: 'aws ecs describe-services --cluster ${project} --services {{ $labels.service }} / aws logs tail /ecs/${project}/{{ $labels.service }} --since 15m'
 
-      # ECS replaces a dead task, and until then its target is simply gone — no series to be < 1.
+      # ECS replaces a dead task, and until then its target is simply gone: no series to be < 1.
       - alert: ServiceNoTasks
         expr: ${join(" or ", [for s in services : "absent(up{job=\"services\",service=\"${s}-service\"})"])}
         for: 2m
@@ -89,9 +81,7 @@ groups:
           action: ECS 서비스 이벤트로 태스크가 뜨지 못하는 이유 확인
           inspect: 'aws ecs describe-services --cluster ${project} --services {{ $labels.service }} --query "services[0].events[:5]"'
 
-      # The collector gone (Spot reclaims it on demo) takes every up series with it: ServiceNoTasks would fire
-      # for all seven. A dead collector sends no staleness markers, so the last values linger for the 5m lookback
-      # (fires ~7m after) — the same for ServiceNoTasks, so the two fire together and the inhibit rule mutes it.
+      # A dead collector takes every up series with it; the inhibit rule mutes ServiceNoTasks then.
       - alert: CollectorDown
         expr: absent(up{job="services"})
         for: 2m
@@ -120,9 +110,7 @@ groups:
           inspect: 'aws logs tail /ecs/${project}/{{ $labels.service }} --since 15m --filter-pattern "{{ $labels.name }}"'
 %{ endif ~}
 
-      # The cause when it's S3: CircuitOpen and RouteErrorRate name storage-service, and once the gateway's circuit
-      # opens first, storage-service's S3 circuits have nothing to refuse. Calls an S3 circuit counted as failed
-      # plus calls it refused — both mean S3 didn't answer properly. 403/404/412 and a full bulkhead don't count.
+      # Names S3 as the cause; the other alerts name storage-service. Failed plus refused S3 calls.
       - alert: S3Failing
         expr: >-
           sum by (service, name) (increase(resilience4j_circuitbreaker_calls_seconds_count{name=~"s3.+", kind="failed"}[2m]))

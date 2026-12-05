@@ -27,7 +27,7 @@ class NotificationPersistenceAdapter implements SaveNotificationPort, FindNotifi
     private final SpringDataNotificationRepository springDataNotificationRepository;
     private final NotificationMapper notificationMapper;
 
-    /** REQUIRES_NEW: a failed flush marks its transaction rollback-only, so a duplicate {@code event_id}
+    /** REQUIRES_NEW because a failed flush marks its transaction rollback-only, so a duplicate {@code event_id}
      * must fail in its own transaction for the caller to be able to catch it and still commit. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Override
@@ -36,7 +36,6 @@ class NotificationPersistenceAdapter implements SaveNotificationPort, FindNotifi
                 springDataNotificationRepository.saveAndFlush(notificationMapper.mapToEntity(notification)));
     }
 
-    /** Updates the loaded row in place so {@code createdAt} and the other immutable columns are kept. */
     @Override
     public Notification saveNotification(Notification notification) {
         NotificationJpaEntity entity = springDataNotificationRepository.findById(notification.getId())

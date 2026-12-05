@@ -13,7 +13,6 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A device a member verified by email, by the SHA-256 of its id (spec 004 2-1). */
 @Getter
 @Entity
 @Table(name = "known_device")
@@ -23,7 +22,7 @@ class KnownDeviceJpaEntity {
     @EmbeddedId
     private Key id;
 
-    // Lowercased; null on rows from before V2 until that device signs in again.
+    // Lowercased.
     private String email;
 
     @Column(nullable = false)

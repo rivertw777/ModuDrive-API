@@ -99,7 +99,7 @@ class PresignBlockUploadsServiceTest {
     }
 
     @Nested
-    @DisplayName("하나라도 올바르지 않을 때 — 아무것도 서명하지 않는다")
+    @DisplayName("하나라도 올바르지 않을 때: 아무것도 서명하지 않는다")
     class WhenAnyBlockIsInvalid {
 
         @Test

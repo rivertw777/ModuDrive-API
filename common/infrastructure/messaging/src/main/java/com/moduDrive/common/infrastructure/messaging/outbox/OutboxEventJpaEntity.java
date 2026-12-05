@@ -31,11 +31,9 @@ class OutboxEventJpaEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Queue name as {@code common:event} declares it. */
     @Column(nullable = false)
     private String queue;
 
-    /** Fully-qualified event class, so the relay can rebuild the object. */
     @Column(nullable = false)
     private String payloadType;
 
@@ -55,10 +53,8 @@ class OutboxEventJpaEntity {
 
     private Instant sentAt;
 
-    /** Set with FAILED: the payload can't be rebuilt, or the broker rejected the message. */
     private Instant failedAt;
 
-    /** Why it became FAILED: exception class and message, cut to {@link #FAILURE_REASON_LENGTH}. */
     @Column(length = FAILURE_REASON_COLUMN_LENGTH)
     private String failureReason;
 

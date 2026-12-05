@@ -9,8 +9,6 @@ import lombok.Getter;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code path}/{@code name} are where the file lands in the caller's own drive — the batch check
- * answered them. The service validates both, since they become rows. */
 @Getter
 public class CommitFileUploadCommand {
 

@@ -44,9 +44,7 @@ class GetFileService implements GetFileUseCase {
             return FileView.owned(file);
         }
 
-        // The grant behind the access, direct or inherited, gives "공유한 사용자/날짜". No grant
-        // means access through a LINK scope: the owner's identity is not shown to a link-only
-        // visitor.
+        // No grant means LINK access: the owner isn't shown to a link-only visitor.
         Optional<FileShare> grant = Optional.ofNullable(access.grant());
         MemberSummary sharedBy = grant.isPresent()
                 ? findMemberByIdPort.findMemberByIdOrUnknown(file.getOwnerId())

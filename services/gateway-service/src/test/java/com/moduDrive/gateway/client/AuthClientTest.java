@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AuthClientTest {
 
     @Nested
-    @DisplayName("auth-service 응답이 멈춰 있을 때 (#206)")
+    @DisplayName("auth-service 응답이 멈춰 있을 때")
     class WhenTheResponseStalls {
 
         @Test

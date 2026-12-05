@@ -6,9 +6,7 @@ import java.util.UUID;
 
 public interface ClaimUnreferencedBlocksPort {
 
-    /** Deletes up to {@code limit} block rows that nothing has referenced since before
-     * {@code cutoff}, and returns them. Concurrent claims never return the same row, and a row a
-     * commit is holding is skipped. */
+    /** Concurrent claims never return the same row; rows a commit holds are skipped. */
     List<UnreferencedBlock> claimUnreferenced(LocalDateTime cutoff, int limit);
 
     record UnreferencedBlock(UUID ownerId, String hash) {}

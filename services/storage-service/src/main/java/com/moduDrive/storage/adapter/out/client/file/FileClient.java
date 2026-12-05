@@ -16,8 +16,7 @@ import java.util.List;
 @FeignClient(name = "file-service", url = "${clients.file-service.url}")
 interface FileClient {
 
-    // file-service's GetLatestFileVersionsController. userId is the original caller, forwarded so
-    // FileAccessGuard can enforce DOWNLOAD access.
+    // userId is the original caller, so file-service still checks DOWNLOAD.
     @GetMapping("/internal/files/{fileId}/revisions")
     @CircuitBreaker(name = "fileServiceCircuitBreaker")
     @Retry(name = "fileServiceRetry", fallbackMethod = "getFileRevisionsFallback")
@@ -31,8 +30,6 @@ interface FileClient {
         return FeignFallbackUtils.handleFallback(cause);
     }
 
-    // Anonymous download: fileId authorizes a LINK-scoped entry (or one nested under it), key a guest
-    // invite. file-service's PublicFileResolver decides.
     @GetMapping("/internal/files/public/{fileId}/revisions")
     @CircuitBreaker(name = "fileServiceCircuitBreaker")
     @Retry(name = "fileServiceRetry", fallbackMethod = "getPublicFileRevisionsFallback")
@@ -45,8 +42,6 @@ interface FileClient {
         return FeignFallbackUtils.handleFallback(cause);
     }
 
-    // Zip layout (file-service's ResolveArchiveEntriesController): checks DOWNLOAD on every picked
-    // item and expands folders.
     @PostMapping("/internal/files/archive")
     @CircuitBreaker(name = "fileServiceCircuitBreaker")
     @Retry(name = "fileServiceRetry", fallbackMethod = "resolveArchiveEntriesFallback")
@@ -56,7 +51,6 @@ interface FileClient {
         return FeignFallbackUtils.handleFallback(cause);
     }
 
-    // Anonymous counterpart: each picked item is authorized like a single public download.
     @PostMapping("/internal/files/public/archive")
     @CircuitBreaker(name = "fileServiceCircuitBreaker")
     @Retry(name = "fileServiceRetry", fallbackMethod = "resolvePublicArchiveEntriesFallback")
@@ -66,7 +60,6 @@ interface FileClient {
         return FeignFallbackUtils.handleFallback(cause);
     }
 
-    // Uncommitted-upload sweep: which of these blocks file-service owns now. A read, so safe to retry.
     @PostMapping("/internal/files/blocks/committed")
     @CircuitBreaker(name = "fileServiceCircuitBreaker")
     @Retry(name = "fileServiceRetry", fallbackMethod = "findCommittedBlocksFallback")

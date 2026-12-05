@@ -25,8 +25,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
 
     @Override
     public void sendShareInviteMail(SendShareInviteMailCommand command) {
-        // Granter name/email are null when file-service couldn't resolve the member
-        // (FindMemberByIdPort#findMemberByIdOrUnknown); the invite must still go out.
+
         String rawName = sanitizeGranterName(command.getGranterName());
         String rawEmail = command.getGranterEmail() == null ? "" : command.getGranterEmail();
         String granterName = HtmlUtils.htmlEscape(rawName);
@@ -36,9 +35,6 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         // The subject is a mail header: htmlEscape doesn't stop CR/LF header injection.
         String subject = "[ModuDrive] \"%s\" 항목이 나와 공유되었습니다".formatted(headerSafe(command.getFileName()));
 
-        // /files/{fileId} is the one file address for every visitor; a signed-out member goes through
-        // login and back. A guest invite adds key, which opens it without logging in. Mails outlive
-        // redirect aliases, so don't emit the /public/{fileId} alias.
         boolean isGuestInvite = command.getInviteToken() != null;
         String fileLink = "%s/files/%s".formatted(clientUrl, command.getFileId());
         String link = isGuestInvite ? fileLink + "?key=" + command.getInviteToken() : fileLink;
@@ -55,8 +51,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
                 .replace("{{FILE_NAME}}", fileName)
                 .replace("{{LINK}}", link);
 
-        // The granter's name, not email: a display name holding an address other than the real From
-        // is what phishing filters (Naver's "안전하지 않은 메일" included) flag as spoofing.
+        // Name, not email: an address in the display name gets flagged as spoofing.
         String fromDisplayName = "%s (ModuDrive에서 공유)".formatted(rawName);
         byte[] fileIcon = FileIcon.of(command.getCategory(), command.isDirectory()).png;
         Map<String, byte[]> inlineImages = isGuestInvite
@@ -65,10 +60,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         sendMailPort.sendHtml(command.getDeliveryId(), command.getEmail(), subject, html, fromDisplayName, inlineImages);
     }
 
-    /** A signup name is free text and lands in the From header, so a name like
-     * "ModuDrive Security <security@modudrive.com>" would look like a spoofed sender. Strips angle
-     * brackets, {@code @}, quotes and control/format characters (CR/LF injection, bidi overrides),
-     * caps the length, and never returns blank. */
+    /** A free-text name lands in the From header, so strip what could spoof a sender or inject a header. */
     private static String sanitizeGranterName(String name) {
         if (name == null) {
             return "ModuDrive 사용자";
@@ -85,8 +77,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         return value == null ? "" : value.replaceAll("[\\r\\n\\u0000]", " ");
     }
 
-    /** The web entry-icon.tsx icons as PNGs. Names must match file-service's {@code FileCategory},
-     * which decides the category. */
+    /** Names must match file-service's {@code FileCategory}. */
     enum FileIcon {
         IMAGE, VIDEO, AUDIO, DOCUMENT, OTHER, FOLDER;
 
@@ -99,7 +90,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
             try {
                 return valueOf(category);
             } catch (IllegalArgumentException | NullPointerException e) {
-                // Unknown or missing category: fall back rather than fail the mail over an icon.
+
                 return OTHER;
             }
         }

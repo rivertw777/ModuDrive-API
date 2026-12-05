@@ -2,10 +2,10 @@
 
 Three kinds of message arrive (each posted as the text plus a coloured title card):
   - AMP alertmanager: already Discord-formatted text (alertmanager.yaml), channel in a message attribute
-  - CloudWatch alarm: JSON — AlarmDescription is "title: details", channel from the alarm name's prefix
+  - CloudWatch alarm: JSON, where AlarmDescription is "title: details", channel from the alarm name's prefix
   - Budgets: plain text; GuardDuty (EventBridge): a JSON string of text. Both the account channel
 The heartbeat channel (the Watchdog alert, every 5 minutes) is no message: it pings the heartbeat URL instead.
-Webhook URLs are read from SSM once per container — they're set by hand, never in code or env. A channel
+Webhook URLs are read from SSM once per container. They're set by hand, never in code or env. A channel
 whose URL isn't set yet (still "set-by-hand") falls back to the service channel instead of dropping the alert.
 """
 import json

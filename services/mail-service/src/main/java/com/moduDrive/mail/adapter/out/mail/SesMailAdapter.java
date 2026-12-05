@@ -48,11 +48,7 @@ class SesMailAdapter implements SendMailPort {
             throw new MailRejectedException(e.getClass().getName());
         }
 
-        // Failure outcomes:
-        //  - 400 other than throttling: SES refused the request (MessageRejected, MailFromDomainNotVerified,
-        //    AccountSendingPaused...) and would refuse it again;
-        //  - timeout: SES may still accept and send it;
-        //  - anything else (5xx, throttling, never reached): nothing went out, so a retry is safe.
+        // 400 (not throttling): refused for good. Timeout: may still go out. Anything else: safe to retry.
         try {
             sesClient.sendRawEmail(r -> r
                     .rawMessage(m -> m.data(SdkBytes.fromByteArray(raw.toByteArray())))
@@ -60,8 +56,7 @@ class SesMailAdapter implements SendMailPort {
                     .tags(MessageTag.builder().name(DELIVERY_TAG).value(deliveryId).build()));
         } catch (AwsServiceException e) {
             if (e.statusCode() == 400 && !e.isThrottlingException()) {
-                // SES's message can quote the recipient (sandbox: "not verified... failed the check: x@y");
-                // the error code and request id say which refusal it was.
+                // SES's message can quote the recipient; log the error code only.
                 String code = e.awsErrorDetails() == null ? "HTTP 400" : e.awsErrorDetails().errorCode();
                 throw new MailRejectedException(
                         e.getClass().getSimpleName() + ": " + code + " (request id " + e.requestId() + ")");

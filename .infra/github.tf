@@ -1,12 +1,12 @@
-# The role the deploy workflow (.github/workflows/deploy.yml) assumes through GitHub's OIDC — no
-# long-lived keys anywhere. It can push images and roll the services to a new revision, nothing else:
-# infrastructure changes go through terraform apply (by hand, or the github_terraform role below).
+# The role the deploy workflow (.github/workflows/deploy.yml) assumes through GitHub's OIDC, with no
+# long-lived keys anywhere. It can push images and roll the services to a new revision, nothing else.
+# Infrastructure changes go through terraform apply (by hand, or the github_terraform role below).
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
 
-# Only jobs that run in this environment's GitHub environment — protection rules there (reviewers,
+# Only jobs that run in this environment's GitHub environment. Protection rules there (reviewers,
 # branches) are what gate a prod deploy.
 data "aws_iam_policy_document" "github_deploy_assume" {
   statement {
@@ -71,10 +71,9 @@ resource "aws_iam_role_policy" "github_deploy" {
   policy = data.aws_iam_policy_document.github_deploy.json
 }
 
-# The role the deploy workflow's terraform job assumes (demo: a merge into the demo branch applies
-# .infra/). Terraform manages IAM, KMS and the network, so this one can do anything in the account —
-# which is why it exists only where var.terraform_in_ci says so, and trusts only the <env>-terraform
-# GitHub environment (limit that environment to its branch in GitHub).
+# The role the deploy workflow's terraform job assumes. Terraform manages IAM, KMS and the network, so it can do
+# anything in the account: it exists only where var.terraform_in_ci says so and trusts only the <env>-terraform
+# GitHub environment.
 data "aws_iam_policy_document" "github_terraform_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]

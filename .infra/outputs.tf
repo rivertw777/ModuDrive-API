@@ -9,7 +9,7 @@ output "postgres_endpoints" {
 }
 
 output "postgres_master_secret_arns" {
-  description = "Admin passwords (Secrets Manager, rotated by RDS) — for postgres_init.sh only"
+  description = "Admin passwords (Secrets Manager, rotated by RDS), for postgres_init.sh only"
   value       = local.db_master_secret_arn
 }
 
@@ -57,7 +57,7 @@ output "github_deploy_role_arn" {
 }
 
 output "amp_endpoint" {
-  description = "AMP workspace — the Prometheus data source URL in Grafana (null with Grafana Cloud)"
+  description = "AMP workspace, the Prometheus data source URL in Grafana (null with Grafana Cloud)"
   value       = local.grafana_cloud ? null : aws_prometheus_workspace.main[0].prometheus_endpoint
 }
 

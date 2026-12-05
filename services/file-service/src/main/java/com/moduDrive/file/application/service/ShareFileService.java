@@ -70,8 +70,6 @@ class ShareFileService implements ShareFileUseCase {
         return Optional.of(saved);
     }
 
-    /** No member owns the email: a pending share with its own token (see
-     * {@link FileShare#createPending}), independent of the file's scope. */
     private void inviteGuest(File file, ShareFileCommand command) {
         if (findFileSharePort.existsByFileIdAndGranteeEmail(command.getFileId(), command.getEmail())) {
             throw new BusinessException(FileExceptionCase.FILE_SHARE_ALREADY_EXISTS);
@@ -88,8 +86,7 @@ class ShareFileService implements ShareFileUseCase {
         publishInvite(file, saved, command, null, saved.getToken());
     }
 
-    /** Outbox writes, so the mail and (for a member) the in-app notification commit with the
-     * share row. A guest ({@code granteeId} null) gets only the mail, with its {@code inviteToken}. */
+    /** Through the outbox, so the mail and notification commit with the share row. */
     private void publishInvite(File file, FileShare saved, ShareFileCommand command, UUID granteeId, UUID inviteToken) {
         MemberSummary granter = findMemberByIdPort.findMemberByIdOrUnknown(saved.getOwnerId());
         publishMailEventPort.publishShareInviteRequested(

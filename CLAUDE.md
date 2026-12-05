@@ -96,6 +96,8 @@ Each service defines a `<Domain>ExceptionCase` enum implementing `ExceptionCase`
 
 For when and how to log (levels, what never to log, message format), use the `logging` skill.
 
+Comments are English, say only why (never what the code already says), and run 1–2 lines, written as plain sentences rather than `Label: ...` fragments. Never put spec/issue numbers, history, measurements or em dashes in one (Checkstyle fails the build on the em dashes and numbers in Java). Full rules: the `comments` skill.
+
 ## Database Migrations (Flyway)
 
 JPA services' schema is managed by Flyway (`db/migration`, `ddl-auto: validate`). Read `.docs/guide/001-db-migration.md` before changing any entity or migration.

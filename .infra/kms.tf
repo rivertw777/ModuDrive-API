@@ -1,7 +1,5 @@
-# One customer-managed key for data at rest (hardened, i.e. prod): Aurora, MemoryDB, the S3 blocks,
-# SQS, the SSM secrets, CloudWatch Logs, CloudTrail and the RDS-managed admin passwords. Unlike the AWS-managed
-# keys, its policy and every use are ours to control and audit (CloudTrail), and it rotates yearly.
-# Without hardened everything uses AWS-managed/service-owned encryption.
+# One customer-managed key for data at rest when hardened (prod), so its policy and every use are ours to control
+# and audit. Without hardened everything uses AWS-managed or service-owned encryption.
 resource "aws_kms_key" "data" {
   count = var.hardened ? 1 : 0
 
@@ -109,6 +107,6 @@ data "aws_iam_policy_document" "kms_backup_account" {
 }
 
 locals {
-  # null without hardened: each resource falls back to its default encryption.
+  # null without hardened, so each resource falls back to its default encryption.
   kms_key_arn = var.hardened ? aws_kms_key.data[0].arn : null
 }

@@ -13,15 +13,11 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Lets a consumer skip a message it already handled. Opt-in ({@code modudrive.messaging.idempotency.enabled}),
- * so a publish-only service needs no {@code processed_event} table. Backed by the service's database, else Redis.
- */
+/** Consumer idempotency, opt-in via {@code modudrive.messaging.idempotency.enabled}. JPA if present, else Redis. */
 @AutoConfiguration
 @ConditionalOnBooleanProperty("modudrive.messaging.idempotency.enabled")
 public class IdempotencyAutoConfiguration {
 
-    /** Maps {@code processed_event}; the service creates it in its own Flyway migration. */
     @Configuration(proxyBeanMethods = false)
     @AutoConfigurationPackage
     @ConditionalOnClass(EntityManagerFactory.class)

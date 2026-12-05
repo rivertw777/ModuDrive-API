@@ -51,8 +51,7 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
         }
 
         Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIds(callerId);
-        // Children inherit the directory's resolved role and its grant's "공유한 사용자/날짜"; the
-        // directory is every child's nearest ancestor.
+        // Children inherit the directory's resolved role and grant.
         Role inheritedRole = access.role();
         Optional<FileShare> grant = Optional.ofNullable(access.grant());
         MemberSummary sharedBy = findMemberByIdPort.findMemberByIdOrUnknown(directory.getOwnerId());
@@ -63,7 +62,7 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
                 .stream()
                 .filter(child -> !child.isRemoved())
                 .toList();
-        // A child's own direct grant to the caller, all children in one query.
+
         Map<UUID, FileShare> directGrants = findFileSharePort
                 .findBySharedWithUserIdAndFileIdIn(callerId, children.stream().map(child -> new FileId(child.getId())).toList())
                 .stream()

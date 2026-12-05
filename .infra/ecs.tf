@@ -1,5 +1,5 @@
 # Seven ECS services on Fargate. They find each other through Service Connect under the same names
-# and ports as compose (http://member-service:10010 ...), so clients.<service>.url needs no change (002-aws-migration.md 1-3).
+# and ports as compose (http://member-service:10010 ...), so clients.<service>.url needs no change.
 locals {
   db_names     = { member = "member_db", file = "file_db", notification = "notification_db", auth = "auth_db" }
   sqs_clients  = ["member", "auth", "file", "storage", "mail", "notification"]
@@ -21,7 +21,7 @@ locals {
         # 70, not 75: off-heap (metaspace, code cache, threads, buffers) runs 100–150 MB, so on a 1 GB task a
         # full 75% heap already sat near the 90% memory alarm (service-memory-*).
         JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=70"
-        # Traces go to the app's default, http://otel-collector:4318 — the collector's Service Connect
+        # Traces go to the app's default, http://otel-collector:4318, because the collector's Service Connect
         # name is the compose one (monitoring.tf).
       },
       # Logs go there too only for Grafana Cloud; otherwise CloudWatch (stdout) is where they're read.
@@ -44,7 +44,7 @@ locals {
         SPRING_DATA_REDIS_CLUSTER_NODES = "${local.redis_host[name]}:6379"
         SPRING_DATA_REDIS_USERNAME      = aws_memorydb_user.redis[local.redis_cluster_of[name]].user_name
       } : {},
-      # Endpoint and keys unset: the SDK falls back to the task role (005 1-2).
+      # Endpoint and keys are unset, so the SDK falls back to the task role.
       contains(local.sqs_clients, name) ? { SPRING_CLOUD_AWS_REGION_STATIC = var.region } : {},
       lookup({
         gateway = { CLIENT_URL = local.client_url }
@@ -59,7 +59,7 @@ locals {
     )
   }
 
-  # Env vars filled from SSM at task start (secrets.tf) — the values never sit in the task definition.
+  # Env vars filled from SSM at task start (secrets.tf), so the values never sit in the task definition.
   secrets = {
     for name, port in local.service_ports : name => merge(
       contains(keys(local.db_names), name) ? { SPRING_DATASOURCE_PASSWORD = aws_ssm_parameter.db_password[name].arn } : {},
@@ -67,8 +67,8 @@ locals {
     )
   }
 
-  # Placeholders until a domain exists: CORS/CSRF and mail links point nowhere, and login can't work
-  # without one anyway (the __Host- cookie needs HTTPS on a shared site, 002-aws-migration.md 1-11).
+  # Placeholders until a domain exists. CORS/CSRF and mail links point nowhere, and login can't work
+  # without one anyway (the __Host- cookie needs HTTPS on a shared site).
   client_url = local.domain_based ? "https://app.${var.domain_name}" : "https://app.example.com"
   mail_from  = local.domain_based ? "noreply@${var.domain_name}" : "noreply@example.com"
 }
@@ -107,7 +107,7 @@ resource "aws_cloudwatch_log_group" "service" {
 
   name       = "/ecs/${var.project}/${each.key}-service"
   kms_key_id = local.kms_key_arn
-  # Logs are the bulk of the monitoring bill at this scale — keep them short (002-aws-migration.md 1-13).
+  # Logs are the bulk of the monitoring bill at this scale, so keep them short.
   retention_in_days = 14
 }
 
@@ -131,7 +131,7 @@ resource "aws_ecs_task_definition" "service" {
     }
   }
 
-  # Scratch space on the task's ephemeral storage — Fargate has no tmpfs.
+  # Scratch space on the task's ephemeral storage, since Fargate has no tmpfs.
   volume {
     name = "tmp"
   }
@@ -156,10 +156,8 @@ resource "aws_ecs_task_definition" "service" {
       ECS_PROMETHEUS_METRICS_PATH  = "/actuator/prometheus"
     }
 
-    # Least privilege inside the container (the image already runs as a non-root user): the root
-    # filesystem is read-only, so a compromised process can't plant or change files, with only /tmp
-    # writable (Tomcat's multipart uploads, the JVM) on the task's own ephemeral storage; and every
-    # Linux capability is dropped — a Spring service needs none.
+    # Least privilege: a read-only root filesystem with only /tmp writable (multipart uploads, the JVM),
+    # and every Linux capability dropped, since a Spring service needs none.
     readonlyRootFilesystem = true
     mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
     linuxParameters = {
@@ -173,7 +171,7 @@ resource "aws_ecs_task_definition" "service" {
       interval = 10
       timeout  = 5
       retries  = 3
-      # The most ECS allows: on demo's half vCPU, Spring Boot can take a couple of minutes to start.
+      # The most ECS allows, because on demo's half vCPU Spring Boot can take a couple of minutes to start.
       startPeriod = 300
     }
 
@@ -213,7 +211,7 @@ resource "aws_ecs_service" "service" {
     rollback = true
   }
 
-  # Spring Boot takes a while to start — don't let the ALB kill gateway tasks before they're up.
+  # Spring Boot takes a while to start, so don't let the ALB kill gateway tasks before they're up.
   health_check_grace_period_seconds = each.key == "gateway" ? 300 : null
 
   dynamic "load_balancer" {
@@ -230,7 +228,7 @@ resource "aws_ecs_service" "service" {
     namespace = aws_service_discovery_http_namespace.main.arn
 
     # Servers answer at <name>-service:<port>, exactly the URLs in application.yml. gateway is
-    # client-only: it calls the others, nobody calls it through Service Connect.
+    # client-only. It calls the others, and nobody calls it through Service Connect.
     dynamic "service" {
       for_each = contains(local.service_connect_servers, each.key) ? [1] : []
       content {
@@ -241,8 +239,8 @@ resource "aws_ecs_service" "service" {
           port     = each.value
         }
 
-        # Envoy cuts a request at 15s by default — a download streams for as long as it takes. The idle
-        # timeout is set as well: left out of the block it goes as 0 (off), not Envoy's 300s default.
+        # Envoy cuts a request at 15s by default, but a download streams for as long as it takes. The idle
+        # timeout is set as well, because left out of the block it goes as 0 (off), not Envoy's 300s default.
         dynamic "timeout" {
           for_each = each.key == "storage" ? [1] : []
           content {
@@ -266,7 +264,7 @@ resource "aws_ecs_service" "service" {
   }
 
   # After the first apply autoscaling owns the count, and the deploy workflow owns which revision runs
-  # (.github/workflows/deploy.yml) — an apply never rolls a service back to Terraform's image_tag.
+  # (.github/workflows/deploy.yml), so an apply never rolls a service back to Terraform's image_tag.
   lifecycle {
     ignore_changes = [desired_count, task_definition]
   }
@@ -302,10 +300,8 @@ resource "aws_appautoscaling_policy" "cpu" {
   }
 }
 
-# notification-service's work per message is a few DB writes, so a backlog builds without its CPU
-# climbing: this adds tasks on messages waiting per task, beside the CPU policy (the larger wins).
-# Mail stays on CPU alone — its ceiling is the SES send rate, and more tasks only turn throttling
-# into retries and DLQ. RunningTaskCount comes from Container Insights; demo's max of 2 needs neither.
+# notification-service's backlog builds without its CPU climbing, so it also scales on messages per task.
+# Mail stays on CPU alone, because its ceiling is the SES send rate and more tasks only turn throttling into retries.
 resource "aws_appautoscaling_policy" "notification_backlog" {
   count = var.container_insights ? 1 : 0
 
@@ -363,10 +359,9 @@ resource "aws_appautoscaling_policy" "notification_backlog" {
   }
 }
 
-# Creates each instance's databases and their logins, once, after RDS exists and before the services
-# first start — RDS is private, so it runs inside the VPC as a one-off task per instance (002-aws-migration.md 1-5), reusing
-# the local script with DB_SERVICES naming that instance's. The commands are the db_init_run_tasks
-# output. A second run fails (CREATE ROLE of an existing role) — by design, it only ever runs once.
+# Creates each instance's databases and logins once, before the services first start. RDS is private, so this
+# runs postgres_init.sh as a one-off task in the VPC (commands in the db_init_run_tasks output).
+# A second run fails on CREATE ROLE by design.
 resource "aws_cloudwatch_log_group" "db_init" {
   name              = "/ecs/${var.project}/db-init"
   retention_in_days = 14

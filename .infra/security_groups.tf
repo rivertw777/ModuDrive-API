@@ -1,7 +1,5 @@
-# One security group per service; inbound only from the callers that really call it
-# (002-aws-migration.md 1-12). /internal/** has no auth of its own — these rules are what keeps, say, a
-# compromised gateway away from member's internal APIs. Add a Feign/WebClient call → add its caller
-# here, or it times out only on AWS (compose has everything open).
+# One security group per service, open only to its real callers, since /internal/** has no auth of its own.
+# When you add a Feign or WebClient call, add its caller here, or it times out only on AWS.
 locals {
   service_ports = {
     gateway      = 10001
@@ -141,7 +139,7 @@ resource "aws_vpc_security_group_ingress_rule" "postgres" {
   to_port                      = 5432
 }
 
-# One per Valkey cluster, open only to the services that use it — like the Postgres groups, a service
+# One per Valkey cluster, open only to the services that use it. As with the Postgres groups, a service
 # can't even reach another purpose's cluster.
 resource "aws_security_group" "redis" {
   for_each = var.redis_clusters
@@ -211,7 +209,7 @@ resource "aws_vpc_security_group_ingress_rule" "vpc_endpoints" {
   to_port                      = 443
 }
 
-# Outbound is open on every group; the inbound rules carry the isolation (002-aws-migration.md 1-12).
+# Outbound is open on every group; the inbound rules carry the isolation.
 resource "aws_vpc_security_group_egress_rule" "all" {
   for_each = merge(
     { for name, sg in aws_security_group.service : name => sg.id },

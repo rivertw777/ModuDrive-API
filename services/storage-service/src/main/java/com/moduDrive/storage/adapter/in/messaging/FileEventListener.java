@@ -14,8 +14,7 @@ class FileEventListener {
 
     private final PurgeBlocksUseCase purgeBlocksUseCase;
 
-    /** No idempotency check: deleting blocks that are already gone is a no-op, so a redelivery just
-     * repeats it harmlessly. A failed delete throws and comes back for a retry. */
+    /** No idempotency check, because deleting a missing block changes nothing. */
     @SqsListener(FileQueues.BLOCKS_PURGE_REQUESTED)
     void onBlocksPurgeRequested(BlocksPurgeRequested event) {
         purgeBlocksUseCase.purgeBlocks(new PurgeBlocksCommand(event.ownerId(), event.hashes(), event.decidedAt()));

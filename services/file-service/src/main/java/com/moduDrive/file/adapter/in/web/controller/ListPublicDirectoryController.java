@@ -13,8 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Anonymous, like {@link GetPublicFileController}. {@code fileId} is the directory to list,
- * reached through a LINK scope or a guest invite on it or an ancestor. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

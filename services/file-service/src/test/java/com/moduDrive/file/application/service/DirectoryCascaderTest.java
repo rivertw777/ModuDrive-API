@@ -126,7 +126,7 @@ class DirectoryCascaderTest {
 
         directoryCascader.purge(namespaceId, "/A", trashedAt, deletedBy);
 
-        // Blocks first: purgeFiles deletes the versions that point at them.
+        // Blocks are released first, because purgeFiles deletes the versions that point at them.
         List<FileId> ids = List.of(new FileId(deletedDirectory.getId()), new FileId(file.getId()));
         InOrder order = inOrder(releaseBlocksPort, saveFilePort);
         order.verify(releaseBlocksPort).releaseBlocksOfFiles(List.of(deletedDirectory.getId(), file.getId()));
@@ -137,7 +137,7 @@ class DirectoryCascaderTest {
     @DisplayName("같은 경로를 나중에 재사용한, 아직 보존 기간이 남은 다른 디렉토리는 건드리지 않는다")
     void purgeSkipsADescendantTrashedLaterAtTheSamePath() {
         // The root being purged was trashed at `trashedAt`. A namesake directory at the same
-        // path was created and trashed independently, later — its descendant must survive.
+        // path was created and trashed independently, later: its descendant must survive.
         File ownDescendant = childAt("/A", "b.txt", FileStatus.TRASHED, trashedAt);
         File unrelatedNamesakeDescendant = childAt("/A", "c.txt", FileStatus.TRASHED, trashedAt.plusDays(29));
         given(findFilePort.lockTrashedByNamespaceIdAndPathStartingWith(namespaceId, "/A"))

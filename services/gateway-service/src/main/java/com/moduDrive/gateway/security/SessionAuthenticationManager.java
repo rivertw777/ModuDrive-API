@@ -23,11 +23,8 @@ import java.util.List;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Asks auth-service whether the session is alive (or reuses an answer from the last few seconds,
- * {@link SessionCheckCache}). Every failure becomes a
- * {@link SessionAuthenticationException}, since anything else escapes AuthenticationWebFilter as a 500.
- * A rejected session is a 401. If auth-service couldn't be asked, the answer is the route's 503/504
- * (spec 006 2-1-3), never a 401, which would send every user to the login screen (#447).
+ * Every failure becomes a {@link SessionAuthenticationException}, or it escapes as a 500. If auth-service
+ * couldn't be asked the answer is 503/504, never a 401 that would log every user out.
  */
 @Slf4j
 @Component
@@ -38,14 +35,11 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
     private final ObjectMapper objectMapper;
     private final SessionCheckCache sessionCheckCache;
 
-    /**
-     * Only a check that restarts the idle timeout is cached: one kept from a background request
-     * would let the user's own requests in the next seconds skip restarting it.
-     */
+    /** Only checks that restart the idle timeout are cached. */
     @Override
     public Mono<Authentication> authenticate(Authentication authentication) {
         SessionAuthenticationToken token = (SessionAuthenticationToken) authentication;
-        // Deferred: a cached answer must not even build the auth-service request.
+
         Mono<Authentication> check = Mono.defer(() -> check(token));
         return token.touch()
                 ? sessionCheckCache.get(token.getCredentials(), check)
@@ -87,7 +81,6 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
         return UsernamePasswordAuthenticationToken.authenticated(memberId, null, authorities);
     }
 
-    /** Only a 4xx is auth-service saying "no such session"; a 5xx means it couldn't check. */
     private SessionAuthenticationException fromAuthServiceResponse(WebClientResponseException e) {
         if (!e.getStatusCode().is4xxClientError()) {
             log.warn("Session check failed, auth-service HTTP {}", e.getStatusCode());

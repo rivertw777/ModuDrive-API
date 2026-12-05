@@ -4,8 +4,6 @@ import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 
 public interface UpdateNamespaceUsagePort {
 
-    /** Adds {@code delta} to the drive's usage unless that would go past its quota; false then, and
-     * nothing changes. A delta of zero or less always applies. Locks the namespace row until the
-     * transaction ends, so call it last in a transaction (after the block and file locks). */
+    /** False if it would exceed the quota. Locks the namespace row, so call it last in a transaction. */
     boolean addUsedBytes(NamespaceId namespaceId, long delta);
 }

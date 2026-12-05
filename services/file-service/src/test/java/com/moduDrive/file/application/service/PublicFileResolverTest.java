@@ -56,8 +56,7 @@ class PublicFileResolverTest {
         given(findFilePort.findById(new FileId(f.getId()))).willReturn(Optional.of(f));
     }
 
-    /** The ancestor walk is computed once up front (issue #320) and shared by the LINK check and the guest-invite
-     * check, so every scenario must stub it: an unstubbed mock returns null and matchesGuestInvite would NPE. */
+    /** Every scenario stubs the ancestor walk: both the LINK and guest-invite checks use it. */
     private void givenAncestors(File f, List<File> ancestors) {
         given(fileAccessGuard.ancestorDirectories(f)).willReturn(ancestors);
     }
@@ -72,7 +71,7 @@ class PublicFileResolverTest {
     }
 
     @Nested
-    @DisplayName("fileId만으로 scope==LINK에 도달할 때 (issue #303) — key 불필요")
+    @DisplayName("fileId만으로 LINK 범위에 도달하면 key가 필요 없다")
     class WhenLinkScopeReachesWithoutAKey {
 
         @Test
@@ -136,8 +135,7 @@ class PublicFileResolverTest {
             givenFound(f);
 
             assertNotFound(catchThrowable(() -> publicFileResolver.resolveChildren(f.getId().toString(), null)));
-            // isDirectory() is checked first and short-circuits before any ancestor walk or scope
-            // check — a file id used against this route was never going to authorize anything here.
+            // isDirectory() short-circuits before any ancestor walk or scope check.
             then(fileAccessGuard).shouldHaveNoInteractions();
         }
 
@@ -149,7 +147,7 @@ class PublicFileResolverTest {
             givenNoAncestors(folder);
             given(fileAccessGuard.linkRoleFallback(folder, List.of())).willReturn(null);
 
-            // No key at all: matchesGuestInvite short-circuits on parseUuid before ever consulting
+            // With no key, matchesGuestInvite short-circuits on parseUuid before ever consulting
             // findFileSharePort, same as the "unknown/malformed key" cases in resolve().
             assertNotFound(catchThrowable(() -> publicFileResolver.resolveChildren(folder.getId().toString(), null)));
         }
@@ -179,7 +177,7 @@ class PublicFileResolverTest {
             givenFound(child);
             givenAncestors(child, List.of(folder));
             given(fileAccessGuard.linkRoleFallback(child, List.of(folder))).willReturn(null);
-            // Token was minted for the folder, not this child — reached through inheritance.
+            // Token was minted for the folder, not this child: reached through inheritance.
             given(findFileSharePort.findByToken(key)).willReturn(Optional.of(guestShareOn(folder)));
 
             assertThat(publicFileResolver.resolve(child.getId().toString(), key.toString()).getName())

@@ -106,10 +106,9 @@ class CommitFileUploadServiceTest {
         return new CommitFileUploadCommand(ownerId, "/사진", "a.bin", uploadId, fileSize, hashes);
     }
 
-    /** The owner's committed blocks, as both the unlocked look and the lock see them. Lenient: a
-     * commit that answers needBlocks never takes the lock. Runs the transaction inline. */
+    /** Lenient because a commit that answers needBlocks never takes the lock. */
     private void givenCommitted(Map<String, Integer> sizeByHash) {
-        // Lenient: an empty file has no blocks to look up.
+        // Lenient because an empty file has no blocks to look up.
         lenient().when(findCommittedBlocksPort.findCommittedHashes(eq(ownerId), anyCollection())).thenReturn(sizeByHash.keySet());
         lenient().when(lockCommittedBlocksPort.lockCommittedBlocks(eq(ownerId), anyCollection())).thenReturn(sizeByHash);
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv ->
@@ -118,7 +117,7 @@ class CommitFileUploadServiceTest {
 
     @BeforeEach
     void driveHasRoom() {
-        // Lenient: the drive has room unless a test says otherwise.
+        // Lenient because the drive has room unless a test says otherwise.
         lenient().when(updateNamespaceUsagePort.addUsedBytes(any(), anyLong())).thenReturn(true);
     }
 
@@ -133,7 +132,7 @@ class CommitFileUploadServiceTest {
                 new NamespaceQuotaBytes(namespace.getQuotaBytes()), new NamespaceUsedBytes(used))));
     }
 
-    /** Lenient: a commit that answers needBlocks never looks for the file. */
+    /** Lenient because a commit that answers needBlocks never looks for the file. */
     private void fileExists() {
         givenNamespace();
         lenient().when(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/사진"), eq("a.bin")))
@@ -144,7 +143,7 @@ class CommitFileUploadServiceTest {
         return commitFileUploadService.commit(List.of(command)).getFirst();
     }
 
-    /** What the file failed with — only it, not the request. */
+    /** What the file failed with: only it, not the request. */
     private ExceptionCase commitError(CommitFileUploadCommand command) {
         CommitResult result = commitOne(command);
         assertThat(result.version()).isNull();
@@ -173,7 +172,7 @@ class CommitFileUploadServiceTest {
         }
 
         @Test
-        @DisplayName("빠진 블록을 답할 때는 트랜잭션을 열지 않는다 — storage-service가 느려도 DB를 붙잡지 않는다")
+        @DisplayName("빠진 블록을 답할 때는 트랜잭션을 열지 않는다: storage-service가 느려도 DB를 붙잡지 않는다")
         void asksOutsideAnyTransaction() {
             fileExists();
             givenCommitted(Map.of());
@@ -452,7 +451,7 @@ class CommitFileUploadServiceTest {
                     new CommitFileUploadCommand(ownerId, "/새폴더", "a.bin", uploadId, 10L, List.of(HASH_A)));
 
             assertThat(result.needBlocks()).containsExactly(HASH_A);
-            // Only read for the quota — nothing locked, nothing made.
+            // Only read for the quota: nothing locked, nothing made.
             then(findFilePort).should(never()).lockActiveByNamespaceIdAndPathAndName(any(), any(), any());
             then(saveFilePort).shouldHaveNoInteractions();
         }
@@ -624,7 +623,7 @@ class CommitFileUploadServiceTest {
                     new CommitFileUploadCommand(ownerId, "/사진", "a.bin", UUID.randomUUID(), 1L, List.of(HASH_A)),
                     new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_B))));
 
-            // Already full: the shrink still goes through, the new file doesn't.
+            // The drive is already full. The shrink still goes through and the new file doesn't.
             assertThat(results.get(0).needBlocks()).containsExactly(HASH_A);
             assertThat(results.get(1).error()).isEqualTo(FileExceptionCase.QUOTA_EXCEEDED);
         }

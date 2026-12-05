@@ -19,10 +19,8 @@ public class VerifyLoginCommand extends SelfValidating<VerifyLoginCommand> {
     @NotBlank
     private final String code;
 
-    // Device cookie, if any — kept as the device's id so one browser stays one device across members.
     private final DeviceId deviceId;
 
-    // Session cookie the browser already carried, if any — dropped once the new session exists.
     private final SessionId previousSessionId;
 
     public VerifyLoginCommand(LoginChallengeId challengeId, String code, DeviceId deviceId, SessionId previousSessionId) {

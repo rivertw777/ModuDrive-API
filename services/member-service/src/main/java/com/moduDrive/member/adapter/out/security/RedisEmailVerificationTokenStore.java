@@ -23,16 +23,16 @@ class RedisEmailVerificationTokenStore implements EmailVerificationTokenPort {
     private static final String VERIFIED_PREFIX = "email-verified:";
     private static final String REQUESTS_PREFIX = "email-verify-requests:";
     private static final String COOLDOWN_PREFIX = "email-verify-cooldown:";
-    /** How long a code can be used — the same 5 minutes as a new-device login code (auth-service). */
+
     static final Duration CODE_TTL = Duration.ofMinutes(5);
-    /** Codes one address can be sent per window — without it, anyone can flood a mailbox with codes. */
+
     static final int MAX_REQUESTS = 5;
     static final Duration REQUEST_WINDOW = Duration.ofMinutes(15);
-    /** Gap between two codes for one address, so a double click or rapid resends don't each send a mail. */
+
     static final Duration RESEND_COOLDOWN = Duration.ofSeconds(30);
-    /** A 6-digit code only has 10^6 values; without a guess cap it's brute-forceable inside its TTL. */
+
     private static final int MAX_ATTEMPTS = 5;
-    /** Grace window to submit the sign-up form after verifying — independent of the (shorter) code TTL. */
+
     private static final Duration VERIFIED_WINDOW = Duration.ofMinutes(30);
     private static final RedisScript<Long> CONFIRM_SCRIPT =
             RedisRepository.loadScript("scripts/confirm-email-code.lua", Long.class);
@@ -101,7 +101,6 @@ class RedisEmailVerificationTokenStore implements EmailVerificationTokenPort {
         return VERIFIED_PREFIX + tag(email);
     }
 
-    /** Keyed like the request count, so a differently-cased address can't dodge the cooldown. */
     static String cooldownKey(String email) {
         return COOLDOWN_PREFIX + tag(email);
     }
@@ -110,10 +109,7 @@ class RedisEmailVerificationTokenStore implements EmailVerificationTokenPort {
         return REQUESTS_PREFIX + tag(email);
     }
 
-    /** One address's keys share a Redis Cluster hash slot ({...}), so the scripts that touch several of
-     * them run on MemoryDB (prod) instead of failing with CROSSSLOT. Elsewhere it's just part of the name.
-     * The address is hashed: one may contain braces itself ("}a@x.com" is valid), which would end the
-     * tag early — and the key doesn't carry the address in the clear. */
+    /** Hash tag so the scripts' keys share one cluster slot. Hashed, since an address may contain braces. */
     private static String tag(String email) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(normalize(email).getBytes(StandardCharsets.UTF_8));

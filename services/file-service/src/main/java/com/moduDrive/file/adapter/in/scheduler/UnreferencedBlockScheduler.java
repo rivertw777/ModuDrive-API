@@ -5,16 +5,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Clock-triggered inbound adapter. No ShedLock: each batch claims its rows with
- * {@code FOR UPDATE SKIP LOCKED}, so instances running it at once split the work. One transaction
- * per batch, so a failure only loses that batch. */
+/** No ShedLock needed. Batches claim rows with {@code SKIP LOCKED}, so instances split the work. */
 @Component
 @RequiredArgsConstructor
 class UnreferencedBlockScheduler {
 
     private final PurgeUnreferencedBlocksUseCase purgeUnreferencedBlocksUseCase;
 
-    @Scheduled(fixedDelay = 60 * 60 * 1000, initialDelay = 60 * 1000) // hourly
+    @Scheduled(fixedDelay = 60 * 60 * 1000, initialDelay = 60 * 1000)
     public void purgeUnreferencedBlocks() {
         int batchSize;
         do {

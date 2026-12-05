@@ -7,10 +7,7 @@ import org.springframework.security.web.server.authentication.ServerAuthenticati
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
-/**
- * A dead session doesn't end the request here: it carries on anonymously, so permitAll paths still
- * work and protected ones are refused by authorization — whose 401 body shows the error kept here.
- */
+/** A dead session carries on anonymously, so permitAll paths still work. */
 @Component
 class SessionAuthenticationFailureHandler implements ServerAuthenticationFailureHandler {
 

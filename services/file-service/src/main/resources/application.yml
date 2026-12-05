@@ -12,17 +12,13 @@ spring:
     openfeign:
       client:
         config:
-          # The commit's uploaded-block lookup, storage-service's only call from here: S3 listing
-          # pages, or a HEAD per block under 64 hashes, sharing the instance's seats with every
-          # other commit. With a HEAD per block, ten 5GB commits at once took ~17s on S3
-          # (perf-test 001), past the default 10s; listing isn't measured on S3 yet.
+          # The uploaded-block lookup can take longer than the default 10s under concurrent commits.
           storage-service:
             read-timeout: 30000
   jpa:
     properties:
       hibernate:
-        # A commit writes a version's blocklist (file_version_block, one row per block — 1,280 for a
-        # 5GB file) in batches instead of one statement a row.
+        # A 5GB file's blocklist is 1,280 rows.
         jdbc:
           batch_size: 50
         order_inserts: true
@@ -37,8 +33,7 @@ modudrive:
     default-quota-bytes: ${MODUDRIVE_FILE_DEFAULT_QUOTA_BYTES}
 
 resilience4j:
-  # Spec 006 2-5-3: a search reads the whole drive (name LIKE '%q%') and can run for seconds, so at most
-  # this many at once — the rest of the Hikari pool (10) stays for every other request.
+  # Searches can run for seconds; the rest of the pool stays for other requests.
   bulkhead:
     instances:
       fileSearch:
@@ -56,14 +51,9 @@ resilience4j:
         baseConfig: default
       storageServiceCircuitBreaker:
         baseConfig: default
-        # As long as the read timeout: a lookup that just took long isn't a failing service.
+
         slowCallDurationThreshold: 30s
-        # storage-service's 503 for S3 failing or its S3 circuit or bulkhead refusing (spec 006 2-3-3)
-        # comes marked X-Dependency-Unavailable: storage-service is fine and already failing fast, and
-        # counting it would refuse the commits that don't need S3 too. Ignored, not left out of
-        # record-exceptions: an instance's list only adds to the base config's, it can't drop one.
-        # An unmarked 503 (storage-service's Redis down, Service Connect finding no healthy instance)
-        # still counts.
+        # A 503 caused by S3 doesn't count, or commits that don't need S3 would be refused too.
         ignore-exceptions:
           - com.moduDrive.common.infrastructure.resilience4j.DependencyUnavailableException
 

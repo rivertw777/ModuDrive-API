@@ -123,11 +123,11 @@ class GetFileServiceTest {
     class WhenLinkOnlyVisitor {
 
         @Test
-        @DisplayName("뷰어로 열람은 되지만 소유자 이름/이메일은 응답에서 비어있다 (#319)")
+        @DisplayName("뷰어로 열람은 되지만 소유자 이름과 이메일은 응답에서 비어 있다")
         void hidesTheOwnerIdentity() {
             given(findFilePort.findById(command.getFileId()))
                     .willReturn(Optional.of(fileOwnedBy(otherOwnerId, FileStatus.UPLOADED)));
-            // LINK 폴백으로만 VIEWER를 얻은 경우 — 공유 행(grant)이 존재하지 않는다.
+            // VIEWER through the LINK fallback only: there is no grant row.
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
 

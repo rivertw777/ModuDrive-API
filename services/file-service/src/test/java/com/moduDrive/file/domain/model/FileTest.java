@@ -25,7 +25,7 @@ class FileTest {
         }
 
         @Test
-        @DisplayName("경로 구분자나 특수 경로 세그먼트가 들어가면 거부한다 (#210)")
+        @DisplayName("경로 구분자나 특수 경로 세그먼트가 들어가면 거부한다")
         void rejectsPathSeparatorsAndSpecialSegments() {
             for (String invalid : new String[]{"a/b", "a\\b", ".", "..", "", "   "}) {
                 assertThatThrownBy(() -> new FileName(invalid))
@@ -82,7 +82,7 @@ class FileTest {
     class WhenEnablingLinkSharing {
 
         @Test
-        @DisplayName("역할은 언제나 뷰어로 고정된다 — 편집자 링크는 표현할 수 없다 (#318)")
+        @DisplayName("역할은 언제나 뷰어로 고정된다: 편집자 링크는 표현할 수 없다")
         void alwaysGrantsViewerOnly() {
             File file = File.create(
                     new File.FileNamespaceId(UUID.randomUUID()),
