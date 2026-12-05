@@ -41,6 +41,6 @@ class ListTrashService implements ListTrashUseCase {
 
         return deleted.stream()
                 .filter(file -> !deletedDirectoryFullPaths.contains(file.getPath()))
-                .collect(Collectors.toList());
+                .toList();
     }
 }

@@ -3,10 +3,18 @@ package com.moduDrive.file.adapter.out.persistence;
 import com.moduDrive.common.core.annotation.PersistenceAdapter;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.in.usecase.DirectoryPage;
-import com.moduDrive.file.application.port.out.*;
-import com.moduDrive.file.domain.model.*;
+import com.moduDrive.file.application.port.out.DeleteFileVersionsPort;
+import com.moduDrive.file.application.port.out.ExtendStatementTimeoutPort;
+import com.moduDrive.file.application.port.out.FindFilePort;
+import com.moduDrive.file.application.port.out.FindFileVersionsPort;
+import com.moduDrive.file.application.port.out.SaveFilePort;
+import com.moduDrive.file.application.port.out.SaveFileVersionPort;
+import com.moduDrive.file.domain.model.DirectorySort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
@@ -196,7 +204,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByNamespaceIdAndPathAndStatusNotIn(namespaceId.value(), path, FileStatus.REMOVED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -211,7 +219,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
 
         List<File> content = window.getContent().stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
 
         String nextCursor = !window.isEmpty() && window.hasNext()
                 ? DirectoryCursorCodec.encode(window.positionAt(window.size() - 1), sort)
@@ -298,7 +306,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
         for (String name : path.substring(1).split("/")) {
             paths.add(walked);
             names.add(name);
-            walked = File.FilePath.child(walked, name);
+            walked = FilePath.child(walked, name);
         }
 
         Map<List<String>, FileJpaEntity> bySlot = fileRepository.findActiveDirectoriesAt(namespaceId.value(), paths, names)
@@ -329,7 +337,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findSubtreeByNamespaceIdAndPathPrefix(namespaceId.value(), pathPrefix, escapeLikePattern(pathPrefix))
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     /** Escapes LIKE metacharacters so a directory name can't widen the subtree match. */
@@ -343,7 +351,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByNamespaceIdAndStatus(namespaceId.value(), FileStatus.TRASHED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -352,7 +360,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByNamespaceIdAndNameContainingIgnoreCaseAndStatusNotIn(namespaceId.value(), query, FileStatus.REMOVED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -361,7 +369,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByNamespaceIdAndDirectoryFalseAndStatusNotIn(namespaceId.value(), FileStatus.REMOVED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -370,7 +378,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByStatusAndTrashedAtBefore(FileStatus.TRASHED, cutoff)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -415,7 +423,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByFileIdOrderByCreatedAtDesc(fileId.value(), PageRequest.of(0, limit))
                 .stream()
                 .map(fileMapper::mapFileVersionToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     // The group-by can scan all of file_version, so it gets the cascade's longer timeout.
