@@ -25,7 +25,6 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
 
     @Override
     public void sendShareInviteMail(SendShareInviteMailCommand command) {
-
         String rawName = sanitizeGranterName(command.getGranterName());
         String rawEmail = command.getGranterEmail() == null ? "" : command.getGranterEmail();
         String granterName = HtmlUtils.htmlEscape(rawName);
@@ -90,7 +89,6 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
             try {
                 return valueOf(category);
             } catch (IllegalArgumentException | NullPointerException e) {
-
                 return OTHER;
             }
         }

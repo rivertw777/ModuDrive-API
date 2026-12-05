@@ -42,7 +42,6 @@ class PresignBlockUploadsService implements PresignBlockUploadsUseCase {
             throw new BusinessException(StorageExceptionCase.INVALID_BLOCK);
         }
         for (Block block : blocks) {
-
             if (!Blocks.isHash(block.hash()) || block.size() < 1) {
                 throw new BusinessException(StorageExceptionCase.INVALID_BLOCK);
             }

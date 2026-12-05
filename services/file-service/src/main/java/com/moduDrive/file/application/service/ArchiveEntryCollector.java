@@ -36,7 +36,6 @@ class ArchiveEntryCollector {
     private final FindFileVersionsPort findFileVersionsPort;
 
     List<ArchiveEntry> collect(List<File> roots) {
-
         Map<String, File> laidOut = new LinkedHashMap<>();
         Set<String> rootNames = new HashSet<>();
         for (File root : withoutNested(roots)) {
