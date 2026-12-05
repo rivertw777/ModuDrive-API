@@ -177,20 +177,17 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
+    // The missing header is one the gateway sets, so its name stays internal.
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ApiResponse<Object>> handleMissingRequestHeaderException(MissingRequestHeaderException e) {
-        ApiResponse<Object> response = ApiResponse.error(
-                HttpStatus.BAD_REQUEST,
-                e.getMessage()
-        );
-        return ResponseEntity
-                .status(response.getStatus())
-                .body(response);
+        ApiResponse<Object> response = ApiResponse.error(HttpStatus.BAD_REQUEST, "필수 요청 헤더가 없습니다.");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ApiResponse<Object>> handleMissingServletRequestParameterException(MissingServletRequestParameterException e) {
-        ApiResponse<Object> response = ApiResponse.error(HttpStatus.BAD_REQUEST, e.getMessage());
+        String message = "필수 요청 파라미터가 없습니다: " + e.getParameterName();
+        ApiResponse<Object> response = ApiResponse.error(HttpStatus.BAD_REQUEST, message);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
