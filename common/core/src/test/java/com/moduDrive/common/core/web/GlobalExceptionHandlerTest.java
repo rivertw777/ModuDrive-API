@@ -10,6 +10,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +22,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -221,6 +225,40 @@ class GlobalExceptionHandlerTest {
                     .body(body, StandardCharsets.UTF_8)
                     .build();
             return FeignException.errorStatus("MemberClient#find", response);
+        }
+    }
+
+    @Nested
+    @DisplayName("필수 헤더나 파라미터가 없을 때")
+    class WhenAHeaderOrParameterIsMissing {
+
+        @Test
+        @DisplayName("내부 헤더 이름을 드러내지 않는다")
+        void doesNotRevealTheHeaderName() throws NoSuchMethodException {
+            MethodParameter parameter = new MethodParameter(
+                    WhenAHeaderOrParameterIsMissing.class.getDeclaredMethod("handler", UUID.class), 0);
+
+            ResponseEntity<ApiResponse<Object>> response = handler.handleMissingRequestHeaderException(
+                    new MissingRequestHeaderException("X_USER_ID", parameter));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage())
+                    .isEqualTo("필수 요청 헤더가 없습니다.")
+                    .doesNotContain("X_USER_ID");
+        }
+
+        @Test
+        @DisplayName("빠진 파라미터 이름만 알려준다")
+        void namesOnlyTheMissingParameter() {
+            ResponseEntity<ApiResponse<Object>> response = handler.handleMissingServletRequestParameterException(
+                    new MissingServletRequestParameterException("path", "String"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage()).isEqualTo("필수 요청 파라미터가 없습니다: path");
+        }
+
+        @SuppressWarnings("unused")
+        private void handler(UUID userId) {
         }
     }
 
