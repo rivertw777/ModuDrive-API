@@ -2,6 +2,7 @@ package com.moduDrive.member.adapter.out.persistence;
 
 import com.moduDrive.common.core.annotation.PersistenceAdapter;
 import com.moduDrive.common.core.exception.BusinessException;
+import com.moduDrive.common.infrastructure.jpa.exception.ConstraintViolations;
 import com.moduDrive.member.application.port.out.CheckEmailExistsPort;
 import com.moduDrive.member.application.port.out.FindMemberPort;
 import com.moduDrive.member.application.port.out.SignUpMemberPort;
@@ -44,9 +45,7 @@ class MemberPersistenceAdapter implements
     }
 
     private static boolean isEmailConflict(DataIntegrityViolationException e) {
-        Throwable cause = e.getMostSpecificCause();
-        return cause.getMessage() != null
-                && cause.getMessage().toLowerCase().contains("uk_member_email");
+        return ConstraintViolations.violates(e, "uk_member_email");
     }
 
     @Override
