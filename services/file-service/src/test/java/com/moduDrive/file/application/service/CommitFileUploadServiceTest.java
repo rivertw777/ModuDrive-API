@@ -391,7 +391,7 @@ class CommitFileUploadServiceTest {
         void rejectsAFileOverTheLimit() {
             fileExists();
 
-            assertThat(commitError(command(UploadBatchService.MAX_FILE_SIZE_BYTES + 1, blocklist)))
+            assertThat(commitError(command(FileVersion.MAX_FILE_SIZE_BYTES + 1, blocklist)))
                     .isEqualTo(FileExceptionCase.FILE_TOO_LARGE);
         }
     }

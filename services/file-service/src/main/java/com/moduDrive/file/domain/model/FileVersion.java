@@ -14,6 +14,8 @@ public class FileVersion {
 
     // Must equal storage-service's storage.block-size and WEB's CHUNK_SIZE.
     public static final int BLOCK_SIZE = 4 * 1024 * 1024;
+    // Must equal WEB's MAX_FILE_SIZE.
+    public static final long MAX_FILE_SIZE_BYTES = 5L * 1024 * 1024 * 1024;
 
     private final UUID id;
     private final UUID fileId;

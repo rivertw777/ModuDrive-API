@@ -10,6 +10,8 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileName;
+import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
@@ -32,11 +34,6 @@ import java.util.stream.Collectors;
 @UseCase
 @RequiredArgsConstructor
 class UploadBatchService implements UploadBatchUseCase {
-
-    // Early check only; the commit enforces it. Keep WEB's MAX_FILE_SIZE in sync.
-    static final long MAX_FILE_SIZE_BYTES = 5L * 1024 * 1024 * 1024;
-    /** varchar(255): a 400 here instead of a 500 from the DB. */
-    static final int MAX_COLUMN_LENGTH = 255;
 
     private final FindNamespacePort findNamespacePort;
     private final FindFilePort findFilePort;
@@ -148,17 +145,17 @@ class UploadBatchService implements UploadBatchUseCase {
                 }
             }
             if (node.directory()) {
-                folderPaths.put(node.relativePath(), child(parent, name));
+                folderPaths.put(node.relativePath(), FilePath.child(parent, name));
             }
             if (reused != null) {
                 if (reused.isDirectory()) {
-                    mergedFolderPaths.add(child(parent, name));
+                    mergedFolderPaths.add(FilePath.child(parent, name));
                 }
                 planned.add(new UploadedItem(node.relativePath(), reused.getId(), name, parent, node.directory(), true));
                 continue;
             }
             // After renaming, so a " (1)" suffix that tips a name over the limit is caught too.
-            if (name.length() > MAX_COLUMN_LENGTH || parent.length() > MAX_COLUMN_LENGTH) {
+            if (name.length() > FileName.MAX_LENGTH || parent.length() > FilePath.MAX_LENGTH) {
                 throw invalidItem();
             }
             planned.add(new UploadedItem(node.relativePath(), null, name, parent, node.directory(), false));
@@ -171,8 +168,7 @@ class UploadBatchService implements UploadBatchUseCase {
         if ("/".equals(target)) {
             return;
         }
-        // Must be canonical, since "//a" or "a/" would create rows no listing shows.
-        if (!target.startsWith("/") || !Arrays.stream(target.substring(1).split("/", -1)).allMatch(UploadBatchService::isValidName)) {
+        if (!FilePath.isCanonical(target)) {
             throw new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND);
         }
         int slash = target.lastIndexOf('/');
@@ -199,8 +195,9 @@ class UploadBatchService implements UploadBatchUseCase {
             for (String segment : segments) {
                 requireValidName(segment);
             }
+            // Early check only; the commit enforces it.
             if (!item.directory()
-                    && (item.size() == null || item.size() < 0 || item.size() > MAX_FILE_SIZE_BYTES)) {
+                    && (item.size() == null || item.size() < 0 || item.size() > FileVersion.MAX_FILE_SIZE_BYTES)) {
                 throw invalidItem();
             }
             for (int depth = 1; depth < segments.length; depth++) {
@@ -222,17 +219,8 @@ class UploadBatchService implements UploadBatchUseCase {
     }
 
     private static void requireValidName(String segment) {
-        if (!isValidName(segment)) {
+        if (!FileName.isValid(segment)) {
             throw invalidItem();
-        }
-    }
-
-    static boolean isValidName(String segment) {
-        try {
-            new FileName(segment);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
         }
     }
 
@@ -248,10 +236,6 @@ class UploadBatchService implements UploadBatchUseCase {
                 return candidate;
             }
         }
-    }
-
-    static String child(String parent, String name) {
-        return "/".equals(parent) ? "/" + name : parent + "/" + name;
     }
 
     private record Node(String relativePath, String[] segments, boolean directory) {

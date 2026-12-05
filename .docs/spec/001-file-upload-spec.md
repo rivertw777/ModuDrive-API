@@ -606,7 +606,7 @@ commit 안 된 블록은 DB에 기록이 없다. 서버가 아는 것은 **언�
 | 항목 | 값 | 위치 |
 |---|---|---|
 | 블록 크기 | 4MB | `STORAGE_BLOCK_SIZE`, WEB 상수 |
-| 파일 크기 | 5GB | `UploadBatchService.MAX_FILE_SIZE_BYTES` |
+| 파일 크기 | 5GB | `FileVersion.MAX_FILE_SIZE_BYTES` |
 | 드라이브 용량 (기본) | 20GB | `MODUDRIVE_FILE_DEFAULT_QUOTA_BYTES` |
 | batch 항목 수 | 5,000개 | `UploadBatchRequest` |
 | commit 한 번 | 파일 100개, 폴더 1,000개, 해시 합 1,280개 | `CommitFileUploadRequest`, `COMMIT_TOO_LARGE` |
