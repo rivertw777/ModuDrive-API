@@ -43,8 +43,6 @@ class RedisLoginChallengeStore implements LoginChallengePort {
             RedisRepository.loadScript("scripts/issue-login-challenge-code.lua", Long.class);
     private static final RedisScript<Long> COUNT_REQUEST_SCRIPT =
             RedisRepository.loadScript("scripts/count-login-code-request.lua", Long.class);
-    private static final RedisScript<String> FIND_EMAIL_SCRIPT =
-            RedisScript.of("return redis.call('HGET', KEYS[1], 'email')", String.class);
     @SuppressWarnings("rawtypes")
     private static final RedisScript<List> CONFIRM_SCRIPT =
             RedisRepository.loadScript("scripts/confirm-login-challenge.lua", List.class);
@@ -67,7 +65,7 @@ class RedisLoginChallengeStore implements LoginChallengePort {
 
     @Override
     public MemberEmail findEmail(LoginChallengeId challengeId) {
-        String email = redisRepository.executeScript(FIND_EMAIL_SCRIPT, List.of(key(challengeId)));
+        String email = redisRepository.hashGet(key(challengeId), "email");
         if (email == null) {
             throw new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_EXPIRED);
         }

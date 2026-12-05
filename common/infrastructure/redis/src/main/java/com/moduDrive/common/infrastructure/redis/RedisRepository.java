@@ -28,6 +28,10 @@ public class RedisRepository {
         return redisTemplate.opsForValue().get(key);
     }
 
+    public String hashGet(String key, String field) {
+        return redisTemplate.<String, String>opsForHash().get(key, field);
+    }
+
     /** One round trip for many keys; a missing key comes back as null at its position. */
     public List<String> multiGet(List<String> keys) {
         List<String> values = redisTemplate.opsForValue().multiGet(keys);
