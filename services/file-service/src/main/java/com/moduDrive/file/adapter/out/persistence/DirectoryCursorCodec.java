@@ -1,10 +1,10 @@
 package com.moduDrive.file.adapter.out.persistence;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.file.domain.model.DirectorySort;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.ScrollPosition;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.Base64;
@@ -19,7 +19,7 @@ import java.util.UUID;
  */
 final class DirectoryCursorCodec {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonMapper JSON = new JsonMapper();
     private static final TypeReference<Map<String, List<String>>> SHAPE = new TypeReference<>() {};
     private static final String SORT_KEY = "_sort";
     private static final int MAX_CURSOR_LENGTH = 512;

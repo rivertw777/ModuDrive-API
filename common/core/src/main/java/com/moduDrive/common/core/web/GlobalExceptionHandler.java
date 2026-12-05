@@ -1,8 +1,5 @@
 package com.moduDrive.common.core.web;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.core.exception.BusinessException;
 import feign.FeignException;
 import io.micrometer.core.instrument.Counter;
@@ -13,8 +10,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -29,6 +26,9 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.util.DisconnectedClientHelper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Set;
 
@@ -47,7 +47,7 @@ public class GlobalExceptionHandler {
 
     private static final String FEIGN_ERROR_MESSAGE = "외부 서비스 오류";
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     // Registered at 0 on startup: increase() misses a counter's first sample.
     private final Counter statementCancelled = Metrics.counter("modudrive.db.query.cancelled", "reason", "statement");
@@ -92,9 +92,9 @@ public class GlobalExceptionHandler {
     // A body that isn't our ApiResponse, like a proxy's HTML error page, still gets an ApiResponse back.
     private String messageOf(String responseJson) {
         try {
-            JsonNode message = objectMapper.readTree(responseJson).path("message");
-            return message.isTextual() ? message.asText() : FEIGN_ERROR_MESSAGE;
-        } catch (JsonProcessingException e) {
+            JsonNode message = jsonMapper.readTree(responseJson).path("message");
+            return message.isString() ? message.asString() : FEIGN_ERROR_MESSAGE;
+        } catch (JacksonException e) {
             return FEIGN_ERROR_MESSAGE;
         }
     }

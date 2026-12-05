@@ -1,6 +1,5 @@
 package com.moduDrive.gateway.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.api.dto.auth.ValidateSessionRequest;
 import com.moduDrive.common.api.dto.auth.ValidateSessionResponse;
 import com.moduDrive.common.infrastructure.resilience4j.CircuitBreakerExceptionCase;
@@ -18,6 +17,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.concurrent.TimeoutException;
@@ -32,7 +32,7 @@ import java.util.concurrent.TimeoutException;
 class SessionAuthenticationManager implements ReactiveAuthenticationManager {
 
     private final AuthClient authClient;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final SessionCheckCache sessionCheckCache;
 
     /** Only checks that restart the idle timeout are cached. */
@@ -89,8 +89,8 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
                     : CircuitBreakerExceptionCase.SERVICE_UNAVAILABLE);
         }
         try {
-            String message = objectMapper.readTree(e.getResponseBodyAsString())
-                    .path("message").asText(AuthExceptionCase.UNAUTHORIZED.getMessage());
+            String message = jsonMapper.readTree(e.getResponseBodyAsString())
+                    .path("message").asString(AuthExceptionCase.UNAUTHORIZED.getMessage());
             return new SessionAuthenticationException(AuthExceptionCase.UNAUTHORIZED.getHttpStatus().name(), message);
         } catch (Exception jsonProcessingException) {
             log.error("Couldn't parse auth-service error body, HTTP {}", e.getStatusCode(), jsonProcessingException);
