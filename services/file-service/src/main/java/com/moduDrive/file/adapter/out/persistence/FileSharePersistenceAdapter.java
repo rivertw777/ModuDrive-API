@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @PersistenceAdapter
 @RequiredArgsConstructor
@@ -108,7 +107,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         return fileShareRepository.findByFileId(fileId.value())
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -121,7 +120,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         return fileShareRepository.findBySharedWithUserIdOrderByCreatedAtDesc(sharedWithUserId)
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -129,6 +128,6 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         return fileShareRepository.findByGranteeEmailAndSharedWithUserIdIsNull(granteeEmail)
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 }

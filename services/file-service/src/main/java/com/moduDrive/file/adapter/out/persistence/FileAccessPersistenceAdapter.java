@@ -57,6 +57,6 @@ class FileAccessPersistenceAdapter implements SaveFileAccessPort, FindFileAccess
         return fileAccessRepository.findByUserIdOrderByAccessedAtDesc(userId, PageRequest.of(0, limit))
                 .stream()
                 .map(fileMapper::mapFileAccessToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 }
