@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -29,6 +30,8 @@ class RedisRepositoryTest {
     private StringRedisTemplate redisTemplate;
     @Mock
     private ValueOperations<String, String> valueOperations;
+    @Mock
+    private HashOperations<String, String, String> hashOperations;
     @InjectMocks
     private RedisRepository redisRepository;
 
@@ -56,6 +59,19 @@ class RedisRepositoryTest {
             given(valueOperations.get(KEY)).willReturn("value");
 
             assertThat(redisRepository.get(KEY)).isEqualTo("value");
+        }
+    }
+
+    @Nested
+    @DisplayName("해시 필드를 조회할 때")
+    class WhenGettingHashField {
+
+        @Test
+        void returnsValueFromHashOperations() {
+            given(redisTemplate.<String, String>opsForHash()).willReturn(hashOperations);
+            given(hashOperations.get(KEY, "field")).willReturn("value");
+
+            assertThat(redisRepository.hashGet(KEY, "field")).isEqualTo("value");
         }
     }
 
