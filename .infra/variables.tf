@@ -199,6 +199,12 @@ variable "alb_deregistration_delay" {
   type = number
 }
 
+# Member id of an ordinary account kept for the startup warmup (adapter/in/warmup in each service).
+variable "warmup_member_id" {
+  type    = string
+  default = null
+}
+
 # Monthly AWS budget in USD for this account. Forecast past it or actual past 80% → the alerts topic
 # (monitoring.tf), and the alert mail if set (ALERT_EMAIL in SSM).
 variable "monthly_budget_usd" {

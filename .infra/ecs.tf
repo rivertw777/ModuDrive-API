@@ -46,6 +46,8 @@ locals {
       } : {},
       # Endpoint and keys are unset, so the SDK falls back to the task role.
       contains(local.sqs_clients, name) ? { SPRING_CLOUD_AWS_REGION_STATIC = var.region } : {},
+      # The startup warmup reads this account so its queries return rows; unset, that part is skipped.
+      contains(["member", "file", "notification"], name) && var.warmup_member_id != null ? { MODUDRIVE_WARMUP_MEMBER_ID = var.warmup_member_id } : {},
       lookup({
         gateway = { CLIENT_URL = local.client_url }
         file    = { MODUDRIVE_FILE_DEFAULT_QUOTA_BYTES = "21474836480" }
