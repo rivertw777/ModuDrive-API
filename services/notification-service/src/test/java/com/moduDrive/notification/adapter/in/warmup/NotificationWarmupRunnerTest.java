@@ -1,14 +1,18 @@
 package com.moduDrive.notification.adapter.in.warmup;
 
+import com.moduDrive.notification.application.port.in.command.ListNotificationsCommand;
 import com.moduDrive.notification.application.port.in.usecase.ListNotificationsUseCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -20,18 +24,21 @@ class NotificationWarmupRunnerTest {
 
     @Mock
     private ListNotificationsUseCase listNotificationsUseCase;
-    @InjectMocks
-    private NotificationWarmupRunner notificationWarmupRunner;
 
     @Nested
-    @DisplayName("조회가 성공할 때")
-    class WhenListed {
+    @DisplayName("웜업 계정이 설정돼 있을 때")
+    class WhenAccountIsSet {
 
         @Test
-        void runsEveryRound() {
-            notificationWarmupRunner.run(null);
+        void listsTheAccountsNotificationsEveryRound() {
+            UUID warmupMemberId = UUID.randomUUID();
 
-            then(listNotificationsUseCase).should(times(NotificationWarmupRunner.ROUNDS)).listNotifications(any());
+            new NotificationWarmupRunner(listNotificationsUseCase, warmupMemberId).run(null);
+
+            ArgumentCaptor<ListNotificationsCommand> commands = ArgumentCaptor.forClass(ListNotificationsCommand.class);
+            then(listNotificationsUseCase).should(times(NotificationWarmupRunner.ROUNDS)).listNotifications(commands.capture());
+            assertThat(commands.getAllValues())
+                    .allMatch(command -> command.getRecipientId().value().equals(warmupMemberId));
         }
     }
 
@@ -43,7 +50,8 @@ class NotificationWarmupRunnerTest {
         void stopsWithoutFailingStartup() {
             given(listNotificationsUseCase.listNotifications(any())).willThrow(new IllegalStateException("db down"));
 
-            assertThatCode(() -> notificationWarmupRunner.run(null)).doesNotThrowAnyException();
+            assertThatCode(() -> new NotificationWarmupRunner(listNotificationsUseCase, null).run(null))
+                    .doesNotThrowAnyException();
 
             then(listNotificationsUseCase).should(times(1)).listNotifications(any());
         }

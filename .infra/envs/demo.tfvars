@@ -47,6 +47,9 @@ services = {
 # A download cut off mid-deploy is acceptable on a trial stack; the rollout waits a minute less.
 alb_deregistration_delay = 15
 
+# An ordinary account with a file in it, so the startup warmup's queries return rows.
+warmup_member_id = "01a249c1-9b48-7562-a8c3-11133a23b241"
+
 # A trial account's first alarm. ~$130 of infrastructure + logs, with headroom.
 monthly_budget_usd = 150
 

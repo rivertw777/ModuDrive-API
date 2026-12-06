@@ -2,24 +2,29 @@ package com.moduDrive.member.adapter.in.warmup;
 
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.member.application.port.in.command.AuthenticateMemberCommand;
+import com.moduDrive.member.application.port.in.command.FindMemberCommand;
 import com.moduDrive.member.application.port.in.usecase.AuthenticateMemberUseCase;
+import com.moduDrive.member.application.port.in.usecase.FindMemberUseCase;
 import com.moduDrive.member.domain.model.Member.MemberEmail;
+import com.moduDrive.member.domain.model.Member.MemberId;
 import com.moduDrive.member.domain.model.Member.MemberPassword;
 import com.moduDrive.member.exception.MemberExceptionCase;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 /**
- * Runs the login check before readiness turns ready, so the first real login doesn't pay for class loading
- * and the first query while it holds a connection. An unknown email takes the same query and hash check.
+ * Runs the login check and a member lookup before readiness turns ready, so the first real login doesn't pay
+ * for class loading and the first query while it holds a connection. The lookup reads the warmup account so
+ * a real row goes through the mapping too.
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(name = "modudrive.warmup.enabled", matchIfMissing = true)
 class MemberWarmupRunner implements ApplicationRunner {
 
@@ -28,6 +33,15 @@ class MemberWarmupRunner implements ApplicationRunner {
     private static final MemberEmail UNKNOWN_EMAIL = new MemberEmail("warmup@modudrive.invalid");
 
     private final AuthenticateMemberUseCase authenticateMemberUseCase;
+    private final FindMemberUseCase findMemberUseCase;
+    private final UUID warmupMemberId;
+
+    MemberWarmupRunner(AuthenticateMemberUseCase authenticateMemberUseCase, FindMemberUseCase findMemberUseCase,
+                       @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId) {
+        this.authenticateMemberUseCase = authenticateMemberUseCase;
+        this.findMemberUseCase = findMemberUseCase;
+        this.warmupMemberId = warmupMemberId;
+    }
 
     @Override
     public void run(ApplicationArguments args) {
@@ -41,6 +55,9 @@ class MemberWarmupRunner implements ApplicationRunner {
                     if (e.getExceptionCase() != MemberExceptionCase.INVALID_CREDENTIALS) {
                         throw e;
                     }
+                }
+                if (warmupMemberId != null) {
+                    findMemberUseCase.findMember(new FindMemberCommand(new MemberId(warmupMemberId)));
                 }
             }
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
