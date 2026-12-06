@@ -47,11 +47,9 @@ class NotificationJpaEntity extends CreatedAtEntity {
     @Column(nullable = false)
     private boolean directory;
 
-    /** Nullable — file-service may not have resolved them. */
     private String sharerName;
     private String sharerEmail;
 
-    /** Null while unread. */
     private LocalDateTime readAt;
 
     NotificationJpaEntity(UUID eventId, UUID recipientId, UUID fileId, String fileName, String role,

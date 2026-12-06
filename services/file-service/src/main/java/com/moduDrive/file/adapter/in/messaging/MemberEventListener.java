@@ -23,10 +23,7 @@ class MemberEventListener {
     private final ClaimPendingFileSharesUseCase claimPendingFileSharesUseCase;
     private final ProcessedEvents processedEvents;
 
-    /** @Transactional so the "already handled" record commits with the claimed shares: if the claim
-     * fails, both are rolled back and the retry starts over. The namespace comes first and commits
-     * in its own transaction (REQUIRES_NEW), so a failed claim — member-service down — never leaves
-     * the new member without a drive; the retry finds it and only redoes the claim (#424). */
+    /** The namespace commits in its own transaction, so a failed claim never leaves the member without a drive. */
     @Transactional
     @SqsListener(MemberQueues.SIGNED_UP)
     void onMemberSignedUp(MemberSignedUp event,

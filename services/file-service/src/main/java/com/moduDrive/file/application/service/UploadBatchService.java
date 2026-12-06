@@ -10,6 +10,8 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileName;
+import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
@@ -28,20 +30,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Checks a whole upload selection for name conflicts and answers where each entry will land —
- * see .docs/spec/001-file-upload-spec.md. Creates nothing: the commit makes the rows once a file's
- * blocks are all stored. Only top-level entries are asked about; a folder the user chose to replace
- * is merged into, so its contents then reuse or sit beside what's already there. */
+/** Resolves name conflicts for an upload selection. Creates nothing. Only top-level entries are asked about. */
 @UseCase
 @RequiredArgsConstructor
 class UploadBatchService implements UploadBatchUseCase {
-
-    // The commit (CommitFileUploadService) enforces this on the bytes actually stored; here it only
-    // turns an oversized batch away before any row is created. Keep WEB's MAX_FILE_SIZE in sync.
-    static final long MAX_FILE_SIZE_BYTES = 5L * 1024 * 1024 * 1024;
-    /** file.name and file.path are varchar(255) (V1__init.sql). Checked here so an overlong entry
-     * is a 400 instead of a raw DataIntegrityViolation surfacing as a 500. */
-    static final int MAX_COLUMN_LENGTH = 255;
 
     private final FindNamespacePort findNamespacePort;
     private final FindFilePort findFilePort;
@@ -58,13 +50,10 @@ class UploadBatchService implements UploadBatchUseCase {
 
         Map<String, Node> nodes = parse(command.getItems());
 
-        // Every top-level name the user actually picked is off-limits to numbering, so numbering
-        // an earlier entry into "a (1).txt" can't push a later, non-conflicting "a (1).txt" aside.
+        // Picked names are off-limits to numbering.
         Set<String> requested = nodes.values().stream()
                 .filter(Node::isTopLevel).map(Node::name).collect(Collectors.toSet());
-        // Active entries only (the adapter drops TRASHED/DELETED), so a trashed same-name item is
-        // never a conflict — the commit only ever looks at active rows too. Only the picked names'
-        // rows: the rest of the folder is read, names only, once a name has to be numbered.
+        // Only active entries, since a trashed item with the same name is never a conflict.
         Map<String, File> existing = findFilePort.findActiveByNamespaceIdAndPathAndNames(namespaceId, target, requested)
                 .stream().collect(Collectors.toMap(File::getName, Function.identity(), (a, b) -> a));
         Set<String> taken = new HashSet<>(existing.keySet());
@@ -79,27 +68,21 @@ class UploadBatchService implements UploadBatchUseCase {
             }
             String name = node.name();
             File clash = existing.get(name);
+            ConflictResolution resolution = command.getResolutions().get(name);
             if (!taken.contains(name)) {
                 finalTopNames.put(name, name);
                 taken.add(name);
-            } else if (clash != null && clash.isDirectory() == node.directory()) {
-                ConflictResolution resolution = command.getResolutions().get(name);
+            } else if (clash != null && clash.isDirectory() == node.directory()
+                    && resolution != ConflictResolution.KEEP_BOTH) {
                 if (resolution == null) {
                     conflicts.add(name);
                 } else if (resolution == ConflictResolution.REPLACE) {
                     fileAccessGuard.requireOwner(clash, command.getUserId());
                     replacing.put(name, clash);
                     finalTopNames.put(name, name);
-                } else if (resolution == ConflictResolution.KEEP_BOTH) {
-                    if (!takenComplete) {
-                        taken.addAll(findFilePort.findActiveNamesByNamespaceIdAndPath(namespaceId, target));
-                        takenComplete = true;
-                    }
-                    finalTopNames.put(name, takeFreeName(name, node.directory(), taken, requested));
                 }
-                // SKIP: no final name, so the loop below leaves it out.
             } else {
-                // File vs folder — never asked, always kept side by side.
+                // KEEP_BOTH, or a file and a folder with the same name, which are kept side by side without asking.
                 if (!takenComplete) {
                     taken.addAll(findFilePort.findActiveNamesByNamespaceIdAndPath(namespaceId, target));
                     takenComplete = true;
@@ -112,10 +95,7 @@ class UploadBatchService implements UploadBatchUseCase {
         }
 
         List<UploadedItem> planned = new ArrayList<>(nodes.size());
-        // Where each batch folder lives in the drive, and which of those are existing folders a
-        // REPLACE merges into (Google Drive's "기존 폴더 대체"): inside one, a same-kind name reuses
-        // the existing entry — a folder merges again, a file gets a new version — and a clash of
-        // kinds is numbered, same as at the top level.
+        // REPLACE merges into an existing folder: same-kind names reuse the entry, a kind clash is numbered.
         Map<String, String> folderPaths = new HashMap<>();
         Set<String> mergedFolderPaths = new HashSet<>();
         Map<String, Map<String, File>> mergedChildren = new HashMap<>();
@@ -142,7 +122,6 @@ class UploadBatchService implements UploadBatchUseCase {
                 name = node.name();
                 reused = null;
                 if (mergedFolderPaths.contains(parent)) {
-                    // One query per merged folder, for the names the batch puts in it.
                     Map<String, File> children = mergedChildren.computeIfAbsent(parent, path ->
                             findFilePort.findActiveByNamespaceIdAndPathAndNames(namespaceId, path,
                                             requestedSiblings.get(node.parentRelativePath())).stream()
@@ -160,17 +139,17 @@ class UploadBatchService implements UploadBatchUseCase {
                 }
             }
             if (node.directory()) {
-                folderPaths.put(node.relativePath(), child(parent, name));
+                folderPaths.put(node.relativePath(), FilePath.child(parent, name));
             }
             if (reused != null) {
                 if (reused.isDirectory()) {
-                    mergedFolderPaths.add(child(parent, name));
+                    mergedFolderPaths.add(FilePath.child(parent, name));
                 }
                 planned.add(new UploadedItem(node.relativePath(), reused.getId(), name, parent, node.directory(), true));
                 continue;
             }
             // After renaming, so a " (1)" suffix that tips a name over the limit is caught too.
-            if (name.length() > MAX_COLUMN_LENGTH || parent.length() > MAX_COLUMN_LENGTH) {
+            if (name.length() > FileName.MAX_LENGTH || parent.length() > FilePath.MAX_LENGTH) {
                 throw invalidItem();
             }
             planned.add(new UploadedItem(node.relativePath(), null, name, parent, node.directory(), false));
@@ -178,15 +157,12 @@ class UploadBatchService implements UploadBatchUseCase {
         return planned;
     }
 
-    /** "/" always exists; anything else has to be an active folder in the caller's own drive, so
-     * nobody uploads into someone else's shared folder. */
+    /** Only into the caller's own drive. */
     private void requireTargetDirectory(NamespaceId namespaceId, String target) {
         if ("/".equals(target)) {
             return;
         }
-        // Rows are stored under this exact string, so a non-canonical spelling ("//업무", "업무/")
-        // that still resolved to a real folder would create rows no listing ever shows.
-        if (!target.startsWith("/") || !Arrays.stream(target.substring(1).split("/", -1)).allMatch(UploadBatchService::isValidName)) {
+        if (!FilePath.isCanonical(target)) {
             throw new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND);
         }
         int slash = target.lastIndexOf('/');
@@ -200,9 +176,7 @@ class UploadBatchService implements UploadBatchUseCase {
         }
     }
 
-    /** Every listed entry plus the folders above it, keyed by relative path, parents inserted
-     * before their children — so creating in iteration order never needs a parent that doesn't
-     * exist yet. */
+    /** Parents inserted before their children. */
     private static Map<String, Node> parse(List<Item> items) {
         Map<String, Node> nodes = new LinkedHashMap<>();
         Set<String> listed = new HashSet<>();
@@ -215,8 +189,9 @@ class UploadBatchService implements UploadBatchUseCase {
             for (String segment : segments) {
                 requireValidName(segment);
             }
+            // Early check only; the commit enforces it.
             if (!item.directory()
-                    && (item.size() == null || item.size() < 0 || item.size() > MAX_FILE_SIZE_BYTES)) {
+                    && (item.size() == null || item.size() < 0 || item.size() > FileVersion.MAX_FILE_SIZE_BYTES)) {
                 throw invalidItem();
             }
             for (int depth = 1; depth < segments.length; depth++) {
@@ -227,8 +202,6 @@ class UploadBatchService implements UploadBatchUseCase {
                 }
             }
             if (nodes.containsKey(relativePath)) {
-                // Already added as an earlier entry's parent folder: fine when this one is that
-                // folder, contradictory when it claims to be a file.
                 if (!item.directory()) {
                     throw invalidItem();
                 }
@@ -240,17 +213,8 @@ class UploadBatchService implements UploadBatchUseCase {
     }
 
     private static void requireValidName(String segment) {
-        if (!isValidName(segment)) {
+        if (!FileName.isValid(segment)) {
             throw invalidItem();
-        }
-    }
-
-    static boolean isValidName(String segment) {
-        try {
-            new FileName(segment);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
         }
     }
 
@@ -266,10 +230,6 @@ class UploadBatchService implements UploadBatchUseCase {
                 return candidate;
             }
         }
-    }
-
-    static String child(String parent, String name) {
-        return "/".equals(parent) ? "/" + name : parent + "/" + name;
     }
 
     private record Node(String relativePath, String[] segments, boolean directory) {

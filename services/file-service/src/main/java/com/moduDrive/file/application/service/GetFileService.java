@@ -16,9 +16,6 @@ import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.Optional;
-
 @UseCase
 @RequiredArgsConstructor
 class GetFileService implements GetFileUseCase {
@@ -44,15 +41,14 @@ class GetFileService implements GetFileUseCase {
             return FileView.owned(file);
         }
 
-        // The grant behind the access, direct or inherited, gives "공유한 사용자/날짜". No grant
-        // means access through a LINK scope: the owner's identity is not shown to a link-only
-        // visitor.
-        Optional<FileShare> grant = Optional.ofNullable(access.grant());
-        MemberSummary sharedBy = grant.isPresent()
-                ? findMemberByIdPort.findMemberByIdOrUnknown(file.getOwnerId())
-                : FindMemberByIdPort.UNKNOWN_MEMBER;
-        LocalDateTime sharedAt = grant.map(FileShare::getCreatedAt).orElse(null);
+        // No grant means LINK access: the owner isn't shown to a link-only visitor.
+        FileShare grant = access.grant();
+        if (grant == null) {
+            MemberSummary unknown = FindMemberByIdPort.UNKNOWN_MEMBER;
+            return new FileView(file, access.role(), unknown.name(), unknown.email(), null, null, null);
+        }
+        MemberSummary sharedBy = findMemberByIdPort.findMemberByIdOrUnknown(file.getOwnerId());
         return new FileView(file, access.role(),
-                sharedBy.name(), sharedBy.email(), sharedAt, null, null);
+                sharedBy.name(), sharedBy.email(), grant.getCreatedAt(), null, null);
     }
 }

@@ -5,7 +5,6 @@ import com.moduDrive.file.application.port.in.usecase.ArchiveEntry;
 import java.util.List;
 import java.util.UUID;
 
-/** Everything but {@code path} is null for a directory. */
 public record ArchiveEntryResponse(
         String path,
         UUID fileId,

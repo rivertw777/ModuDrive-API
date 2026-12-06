@@ -103,8 +103,7 @@ class UpdateFileScopeServiceTest {
             assertThat(result.getLinkRole()).isNull();
         }
 
-        // Email invites (FileShare rows) are never touched by a scope change (issue #303). The service has no FileShare
-        // port, so the guarantee is structural and no mock interaction could regress it.
+        // Email invites are never touched by a scope change: the service has no FileShare port.
     }
 
     @Nested
@@ -133,7 +132,7 @@ class UpdateFileScopeServiceTest {
             // b: shared with its own separate LINK, not merely inherited from `a`.
             File descendantWithOwnLink = makeDescendant("b");
             descendantWithOwnLink.enableLinkSharing();
-            // c: never had its own scope — already RESTRICTED, only ever reachable via `a`.
+            // c: never had its own scope; already RESTRICTED, only ever reachable via `a`.
             File alreadyRestrictedDescendant = makeDescendant("c");
 
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(directory));
@@ -168,7 +167,7 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void leavesDescendantsAloneWhenRestrictingAPlainFile() {
-            // makeFile() is a leaf file, not a directory — no subtree to sweep.
+            // makeFile() is a leaf file, not a directory: no subtree to sweep.
             File linkedFile = makeFile();
             linkedFile.enableLinkSharing();
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(linkedFile));
@@ -243,8 +242,7 @@ class UpdateFileScopeServiceTest {
             linkedFile.enableLinkSharing();
             File grandParent = makeLinkedAncestor("g", "/");
             File parent = makeLinkedAncestor("p", "/g");
-            // The row the sweep loads for p is a separate instance from the one the ancestor walk returned, as with a real
-            // repository, so the walk still sees p as LINK after the sweep restricted it.
+            // A separate instance, as a real repository returns, so the walk still sees p as LINK.
             File parentAsLoadedBySweep = File.withId(new FileId(parent.getId()), new FileNamespaceId(namespaceId),
                     new FileName("p"), new FilePath("/g"), new FileOwnerId(ownerId),
                     null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
@@ -260,7 +258,7 @@ class UpdateFileScopeServiceTest {
 
             then(findFilePort).should(never())
                     .findByNamespaceIdAndPathStartingWith(any(NamespaceId.class), eq(parent.fullPath()));
-            // Exactly three writes: the file itself, g, and p's row once.
+            // Exactly three writes, for the file itself, g, and p's row once.
             then(saveFilePort).should(times(3)).saveFile(any(File.class));
             then(saveFilePort).should(never()).saveFile(parent);
             assertThat(parentAsLoadedBySweep.getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
@@ -268,8 +266,7 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void cleansTheAncestorEvenWhenTheFileWasAlreadyRestricted() {
-            // The file's stored scope never changes, so the request is a no-op for the file itself, but the ancestor
-            // check must still run; it must not sit behind the wasLinkShared guard that suppresses the descendant sweep.
+            // A no-op for the file itself, but the ancestor check must still run.
             File alreadyRestricted = makeFile();
             File ancestor = makeLinkedAncestor("a", "/");
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(alreadyRestricted));

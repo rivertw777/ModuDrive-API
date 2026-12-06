@@ -1,6 +1,5 @@
 package com.moduDrive.gateway.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.api.dto.auth.ValidateSessionRequest;
 import com.moduDrive.common.api.dto.auth.ValidateSessionResponse;
 import com.moduDrive.common.core.web.ApiResponse;
@@ -20,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -43,7 +43,7 @@ class SessionAuthenticationManagerTest {
 
     @BeforeEach
     void setUp() {
-        manager = new SessionAuthenticationManager(authClient, new ObjectMapper(), new SessionCheckCache());
+        manager = new SessionAuthenticationManager(authClient, new JsonMapper(), new SessionCheckCache());
     }
 
     private static void assertSessionFailure(Throwable e, String status, String message) {
@@ -218,7 +218,7 @@ class SessionAuthenticationManagerTest {
         }
 
         @Test
-        @DisplayName("백그라운드 요청의 확인은 저장하지 않는다 — 다음 사용자 요청이 세션을 연장하도록")
+        @DisplayName("백그라운드 요청의 확인은 저장하지 않는다: 다음 사용자 요청이 세션을 연장하도록")
         void doesNotKeepBackgroundCheck() {
             givenValidSession(false);
             givenValidSession(true);

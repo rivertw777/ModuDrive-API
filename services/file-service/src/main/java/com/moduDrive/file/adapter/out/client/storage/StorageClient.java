@@ -13,7 +13,6 @@ import java.util.Map;
 @FeignClient(name = "storage-service", url = "${clients.storage-service.url}")
 interface StorageClient {
 
-    // Internal route, not exposed by the gateway. A read, so safe to retry.
     @PostMapping("/internal/storage/blocks/uploaded")
     @CircuitBreaker(name = "storageServiceCircuitBreaker")
     @Retry(name = "storageServiceRetry", fallbackMethod = "findUploadedBlocksFallback")

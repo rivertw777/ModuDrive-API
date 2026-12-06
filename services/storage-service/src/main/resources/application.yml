@@ -12,21 +12,19 @@ spring:
 storage:
   s3:
     endpoint: ${STORAGE_S3_ENDPOINT:}  # blank = real AWS S3
-    # What presigned upload URLs point at — the browser PUTs blocks there (spec 001 2-4). Blank = real AWS S3.
+    # What presigned upload URLs point at. Blank = real AWS S3.
     public-endpoint: ${STORAGE_S3_PUBLIC_ENDPOINT:}
     bucket: ${STORAGE_S3_BUCKET}
     access-key: ${STORAGE_S3_ACCESS_KEY:}  # blank = default credential chain (ECS task role)
     secret-key: ${STORAGE_S3_SECRET_KEY:}
     region: ${STORAGE_S3_REGION}
   block-size: ${STORAGE_BLOCK_SIZE}
-  # Block upload URLs per user per 24h (spec 001 2-4) — 25,600 × 4MB = 100GB. Caps what uncommitted
-  # uploads can pile up in S3 and Redis before the sweep.
+  # Block upload URLs per user per 24h (25,600 × 4MB = 100GB).
   upload-blocks-per-window: ${STORAGE_UPLOAD_BLOCKS_PER_WINDOW:25600}
-  # Per-file download volume per rolling window before that file is blocked (Google Drive style).
-  # 0 or negative disables the quota.
+  # Per-file download volume per rolling window. 0 or negative disables it.
   download-quota-per-file-bytes: ${STORAGE_DOWNLOAD_QUOTA_PER_FILE_BYTES:10737418240}
   download-quota-window: ${STORAGE_DOWNLOAD_QUOTA_WINDOW:PT24H}
-  # Blocks one download reads ahead from S3 in parallel (spec 002 2). Each takes an s3Read seat.
+
   download-read-ahead: ${STORAGE_DOWNLOAD_READ_AHEAD:4}
 
 resilience4j:
@@ -38,9 +36,7 @@ resilience4j:
     instances:
       fileServiceCircuitBreaker:
         baseConfig: default
-      # Spec 006 2-4-3: one circuit per S3 path, the bulkheads' names. Timeouts, connect failures
-      # and S3 5xx count; a 404 or 412 doesn't. A call is slow past 3s — far past a HEAD's tens of ms,
-      # short of the 5s attempt timeout — and half the calls slow opens the circuit before they time out.
+      # One circuit per S3 path. A 404 or 412 doesn't count as a failure.
       s3Lookup:
         baseConfig: default
         record-failure-predicate: com.moduDrive.storage.adapter.out.s3.S3Unavailable
@@ -56,11 +52,10 @@ resilience4j:
         record-failure-predicate: com.moduDrive.storage.adapter.out.s3.S3Unavailable
         slowCallDurationThreshold: 3s
         slowCallRateThreshold: 50
-  # Spec 006 2-4-4: S3 never holds more request threads than these, so what doesn't touch S3
-  # (signing upload URLs) keeps answering while S3 is slow.
+  # A slow S3 can't take every thread, so signing upload URLs keeps answering.
   bulkhead:
     instances:
-      # The commit's uploaded-block lookup: HEADs are short, so a moment's wait beats refusing.
+
       s3Lookup:
         max-concurrent-calls: 40
         max-wait-duration: 1s

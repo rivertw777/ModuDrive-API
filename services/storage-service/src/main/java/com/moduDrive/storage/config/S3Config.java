@@ -26,15 +26,12 @@ import java.util.stream.Stream;
 @EnableConfigurationProperties(StorageProperties.class)
 public class S3Config {
 
-    /** An endpoint means an S3 emulator (local LocalStack); without one this talks to real S3.
-     * Without keys the SDK's default credential chain applies — the ECS task role on AWS.
-     * Every call is a span (bucket, operation, status) under the request that made it. */
+    /** An endpoint means LocalStack; without one, real S3 with the default credential chain. */
     @Bean
     public S3Client s3Client(StorageProperties properties, OpenTelemetry openTelemetry, BulkheadRegistry bulkheads) {
         StorageProperties.S3Properties s3 = properties.getS3();
         boolean customEndpoint = StringUtils.hasText(s3.getEndpoint());
-        // A connection for every seat the S3 bulkheads hand out (spec 006 2-4-4) — the SDK's default
-        // pool (50) is smaller, so calls past it would wait on the pool, not on S3.
+        // A connection per bulkhead seat; the SDK default (50) is smaller.
         int connections = Stream.of("s3Lookup", "s3Read", "s3Delete")
                 .mapToInt(name -> bulkheads.bulkhead(name).getBulkheadConfig().getMaxConcurrentCalls())
                 .sum();
@@ -44,7 +41,7 @@ public class S3Config {
                 .httpClientBuilder(Apache5HttpClient.builder().maxConnections(connections))
                 .overrideConfiguration(c -> c
                         .addExecutionInterceptor(AwsSdkTelemetry.create(openTelemetry).createExecutionInterceptor())
-                        // Spec 006 2-4: bounded time, one retry — the WEB and SQS retry on top.
+
                         .apiCallAttemptTimeout(s3.getApiCallAttemptTimeout())
                         .apiCallTimeout(s3.getApiCallTimeout())
                         .retryStrategy(AwsRetryStrategy.standardRetryStrategy().toBuilder().maxAttempts(2).build()));
@@ -64,8 +61,6 @@ public class S3Config {
         return client;
     }
 
-    /** Signs block upload URLs (spec 001 2-4) with the same credentials as {@link #s3Client} — the
-     * task role on AWS, so the URL carries its session token. Signing is local: nothing is sent. */
     @Bean(destroyMethod = "close")
     public S3Presigner s3Presigner(StorageProperties properties) {
         StorageProperties.S3Properties s3 = properties.getS3();
@@ -94,7 +89,7 @@ public class S3Config {
                     }
                 });
             } catch (BucketAlreadyOwnedByYouException ignored) {
-                // LocalStack's init script (init-aws.sh) created it between our head and create.
+                // LocalStack's init script created it between our head and create.
             }
         }
     }

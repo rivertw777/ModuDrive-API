@@ -26,12 +26,11 @@ class RestoreFileService implements RestoreFileUseCase {
     @Transactional
     @Override
     public File restoreFile(RestoreFileCommand command) {
-        // Locked, so a purge running now finishes first and this sees the tombstone, not TRASHED.
+        // Locked, so a concurrent purge finishes first.
         File file = findFilePort.lockById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         fileAccessGuard.requireOwner(file, command.getCallerId());
 
-        // A purged file is a tombstone: to the caller it no longer exists.
         if (file.getStatus() == FileStatus.DELETED) {
             throw new BusinessException(FileExceptionCase.FILE_NOT_FOUND);
         }

@@ -15,6 +15,7 @@ import com.moduDrive.file.domain.model.File.FileNamespaceId;
 import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Namespace.NamespaceQuotaBytes;
@@ -249,7 +250,7 @@ class UploadBatchServiceTest {
         }
 
         @Test
-        @DisplayName("대체를 고르면 기존 폴더에 합친다 — 같은 이름 파일은 새 버전, 폴더는 다시 합치고, 없던 항목은 새로 만든다")
+        @DisplayName("대체를 고르면 기존 폴더에 합친다: 같은 이름 파일은 새 버전, 폴더는 다시 합치고, 없던 항목은 새로 만든다")
         void replaceMergesIntoTheExistingFolder() {
             File oldPhoto = existing("a.jpg", "/사진", false);
             File year = existing("2024", "/사진", true);
@@ -457,7 +458,7 @@ class UploadBatchServiceTest {
         void rejectsAParentPathLongerThanTheColumn() {
             givenNamespace();
             givenExistingInTarget("/");
-            String deep = "d".repeat(200) + "/" + "e".repeat(60) + "/a.txt"; // parent "/ddd…/eee…" = 262자
+            String deep = "d".repeat(200) + "/" + "e".repeat(60) + "/a.txt"; // parent "/ddd…/eee…" = 262 chars
 
             Throwable thrown = catchThrowable(() -> uploadBatchService.uploadBatch(command("/", List.of(file(deep)))));
 
@@ -480,7 +481,7 @@ class UploadBatchServiceTest {
         @Test
         @DisplayName("파일 크기가 없거나 음수거나 5GB를 넘으면 거부한다")
         void rejectsAMissingOrOutOfRangeSize() {
-            for (Long size : new Long[]{null, -1L, UploadBatchService.MAX_FILE_SIZE_BYTES + 1}) {
+            for (Long size : new Long[]{null, -1L, FileVersion.MAX_FILE_SIZE_BYTES + 1}) {
                 assertRejected(List.of(new Item("a.txt", false, size)));
             }
         }

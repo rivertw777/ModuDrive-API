@@ -1,6 +1,5 @@
 package com.moduDrive.gateway.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.api.dto.auth.ValidateSessionRequest;
 import com.moduDrive.common.api.dto.auth.ValidateSessionResponse;
 import com.moduDrive.common.infrastructure.resilience4j.CircuitBreakerExceptionCase;
@@ -18,16 +17,15 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Asks auth-service whether the session is alive (or reuses an answer from the last few seconds,
- * {@link SessionCheckCache}). Every failure becomes a
- * {@link SessionAuthenticationException}, since anything else escapes AuthenticationWebFilter as a 500.
- * A rejected session is a 401. If auth-service couldn't be asked, the answer is the route's 503/504
- * (spec 006 2-1-3), never a 401, which would send every user to the login screen (#447).
+ * Every failure becomes a {@link SessionAuthenticationException}, or it escapes as a 500. If auth-service
+ * couldn't be asked the answer is 503/504, never a 401 that would log every user out.
  */
 @Slf4j
 @Component
@@ -35,17 +33,14 @@ import java.util.concurrent.TimeoutException;
 class SessionAuthenticationManager implements ReactiveAuthenticationManager {
 
     private final AuthClient authClient;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final SessionCheckCache sessionCheckCache;
 
-    /**
-     * Only a check that restarts the idle timeout is cached: one kept from a background request
-     * would let the user's own requests in the next seconds skip restarting it.
-     */
+    /** Only checks that restart the idle timeout are cached. */
     @Override
     public Mono<Authentication> authenticate(Authentication authentication) {
         SessionAuthenticationToken token = (SessionAuthenticationToken) authentication;
-        // Deferred: a cached answer must not even build the auth-service request.
+
         Mono<Authentication> check = Mono.defer(() -> check(token));
         return token.touch()
                 ? sessionCheckCache.get(token.getCredentials(), check)
@@ -87,7 +82,6 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
         return UsernamePasswordAuthenticationToken.authenticated(memberId, null, authorities);
     }
 
-    /** Only a 4xx is auth-service saying "no such session"; a 5xx means it couldn't check. */
     private SessionAuthenticationException fromAuthServiceResponse(WebClientResponseException e) {
         if (!e.getStatusCode().is4xxClientError()) {
             log.warn("Session check failed, auth-service HTTP {}", e.getStatusCode());
@@ -96,11 +90,11 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
                     : CircuitBreakerExceptionCase.SERVICE_UNAVAILABLE);
         }
         try {
-            String message = objectMapper.readTree(e.getResponseBodyAsString())
-                    .path("message").asText(AuthExceptionCase.UNAUTHORIZED.getMessage());
+            String message = jsonMapper.readTree(e.getResponseBodyAsString())
+                    .path("message").asString(AuthExceptionCase.UNAUTHORIZED.getMessage());
             return new SessionAuthenticationException(AuthExceptionCase.UNAUTHORIZED.getHttpStatus().name(), message);
-        } catch (Exception jsonProcessingException) {
-            log.error("Couldn't parse auth-service error body, HTTP {}", e.getStatusCode(), jsonProcessingException);
+        } catch (JacksonException parseFailure) {
+            log.error("Couldn't parse auth-service error body, HTTP {}", e.getStatusCode(), parseFailure);
             return new SessionAuthenticationException(AuthExceptionCase.UNAUTHORIZED);
         }
     }

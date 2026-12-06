@@ -1,18 +1,18 @@
 #!/bin/bash
 # S3 failure scenarios (.docs/fault-test/002-s3-failure.md). Run from the repo root, with infra + services up.
-#   scenario.sh up      — start the fault proxy and route storage-service's S3 calls and upload URLs through it
-#   scenario.sh down    — remove the proxy and route storage-service straight to LocalStack again
+#   scenario.sh up     : start the fault proxy and route storage-service's S3 calls and upload URLs through it
+#   scenario.sh down   : remove the proxy and route storage-service straight to LocalStack again
 #   scenario.sh <path> <mode> [sec] [ops] [after] [restore-after-seconds]
 #     path: upload (commit's block lookup, PUTs) | download | purge (SQS block delete; env WAIT, default 60)
-#           | put (the WEB's own upload in a real browser — put.mjs; env FILES: 4MB files in the group, default 1;
+#           | put (the WEB's own upload in a real browser, put.mjs; env FILES: 4MB files in the group, default 1;
 #                 env PUT_CAP: seconds before the run stops waiting, default 900)
-#           env REPEAT: upload/download that many times in a row (default 1) — e.g. enough calls to open a circuit
-#           env GAP: seconds between uploads or downloads (default 0) — e.g. to watch a recovery or an alert
+#           env REPEAT: upload/download that many times in a row (default 1), e.g. enough calls to open a circuit
+#           env GAP: seconds between uploads or downloads (default 0); e.g. to watch a recovery or an alert
 #           env CLIENT_TIMEOUT: seconds a commit or download is waited for (default 60)
 #     mode: pass | unavailable | denied | slow | hang | cut | corrupt | lost (handled, never answered) | drop (handled, connection closed)
 #     ops:  S3 calls that fail, comma-separated: get,head,list,put,delete,bucket | all
 #           (default: upload head,list · download get · purge all)
-#   scenario.sh flood <previews> [seconds] — S3's GetObject hangs, <previews> file previews at once; meanwhile, does
+#   scenario.sh flood <previews> [seconds]: S3's GetObject hangs, <previews> file previews at once; meanwhile, does
 #                                             the commit's block lookup (HeadObject, not failing) and upload-URL
 #                                             signing (no S3) still answer? Each probed every second.
 #   env VIA_GATEWAY=1: downloads, and flood's previews and signings, go through the gateway (a session made for
@@ -60,9 +60,7 @@ docker exec modudrive-infra-postgres-1 psql -U modudrive -d file_db -qc \
   "insert into namespace(id,user_id,root_path,quota_bytes,used_bytes,created_at,updated_at,is_deleted)
    values (gen_random_uuid(),'$user','/$user',1000000000000,0,now(),now(),false)" || exit 1
 
-# file-service's own circuit to storage-service stays (it isn't part of the S3 defense) — a previous
-# scenario may have left it open, which would answer 503 without reaching S3 at all. Polling can't wait it
-# out: an open circuit only moves on when calls come in.
+# A previous scenario may have left file-service's circuit to storage-service open.
 circuits() {
   docker exec s3-fault python -c "import urllib.request
 for svc in ('storage-service', 'file-service', 'gateway-service'):
@@ -70,7 +68,7 @@ for svc in ('storage-service', 'file-service', 'gateway-service'):
         if l.startswith('resilience4j_circuitbreaker_state') and any(n in l for n in ('s3CircuitBreaker', 's3Lookup', 's3Read', 's3Delete', 'storageServiceCircuitBreaker', 'storageServiceUploadUrlsCircuitBreaker')) and l.endswith(' 1.0'):
             print('  ', svc, l[l.index('{'):])"
 }
-echo "== circuits before (anything not closed skews the run — wait and rerun):"
+echo "== circuits before (anything not closed skews the run, so wait and rerun):"
 circuits
 
 fault pass
@@ -79,7 +77,7 @@ if [ "$path" != upload ] && [ "$path" != put ]; then
   echo "$file" | grep -q '"fileId": "' || { echo "setup upload failed: $file"; exit 1; }
 fi
 if [ "$path" = purge ]; then
-  # Off the upload schedule, as a day-old block would be — otherwise the purge keeps it (PurgeBlocksService).
+  # Off the upload schedule, as a day-old block would be: otherwise the purge keeps it (PurgeBlocksService).
   pw=$(docker exec modudrive-infra-redis-1 printenv REDIS_PASSWORD)
   for h in $(echo "$file" | field '["hashes"]' | tr -d "[],'"); do
     docker exec modudrive-infra-redis-1 redis-cli -a "$pw" --no-auth-warning zrem "uploaded-blocks:{${h:0:1}}" "$user:$h" >/dev/null
@@ -89,7 +87,7 @@ fi
 
 if [ "${VIA_GATEWAY:-}" = 1 ]; then
   # A session for this drive's user, as auth-service writes one (RedisSessionStore), so flood's previews and URL
-  # signings can go through the gateway — its own route circuits are what's measured.
+  # signings can go through the gateway: its own route circuits are what's measured.
   session=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
   pw=$(docker exec modudrive-infra-redis-1 printenv REDIS_PASSWORD)
   key=session:$(printf %s "$session" | sha256sum | cut -d' ' -f1)

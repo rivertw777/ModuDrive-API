@@ -6,10 +6,7 @@ import feign.codec.ErrorDecoder;
 
 import java.io.IOException;
 
-/** Every Feign client's decoder: a 503 marked {@code X-Dependency-Unavailable} becomes a
- * {@link DependencyUnavailableException}; anything else is decoded as Feign does by default. Without it
- * Feign turns our 503s, which carry {@code Retry-After}, into a {@code RetryableException} that drops
- * the headers. */
+/** Turns a 503 marked {@code X-Dependency-Unavailable} into a {@link DependencyUnavailableException}. */
 public class DependencyUnavailableErrorDecoder implements ErrorDecoder {
 
     private final ErrorDecoder fallback = new ErrorDecoder.Default();
@@ -23,7 +20,7 @@ public class DependencyUnavailableErrorDecoder implements ErrorDecoder {
                     body = response.body().asInputStream().readAllBytes();
                 }
             } catch (IOException ignored) {
-                // The body is only the message passed on to the fallback; the status is what matters.
+                // The body is only the message passed on; the status is what matters.
             }
             return new DependencyUnavailableException("[503] " + methodKey, response.request(), body, response.headers());
         }

@@ -1,6 +1,6 @@
 # JRE, not JDK: nothing in a running service needs a compiler or jcmd, so they aren't shipped.
-# Two stages: the first can start the app once to record a Java AOT cache — the classes it loads and
-# links on startup — and the image then starts from that cache, so a new task (scale-out, crash, Spot
+# Two stages: the first can start the app once to record a Java AOT cache (the classes it loads and
+# links on startup), and the image then starts from that cache, so a new task (scale-out, crash, Spot
 # replacement) serves sooner. Recording costs 1–2 minutes per image, so only the deploy builds it
 # (AOT=true, deploy.yml); local images skip it.
 FROM eclipse-temurin:25-jre-alpine AS aot
@@ -13,12 +13,12 @@ WORKDIR /app
 # Training run: refresh the context and exit before anything starts (listeners, schedulers). There's no
 # DB, Redis or broker here, so nothing may connect: Flyway and schema checks are off, Hibernate is told
 # the dialect instead of asking the DB, and the URLs are placeholders nothing opens. The variables are the
-# services' settings without a default (application*.yml) — a new one fails this build until it's added.
+# services' settings without a default (application*.yml). A new one fails this build until it's added.
 # jvm.args carries -XX:AOTCache only when there is one: the JVM logs errors at startup for a missing cache.
 # No GC flag: the JVM picks SerialGC under 2 CPUs and G1 above. On demo's half vCPU, forcing G1 made
-# young pauses ~2ms → 6–37ms with no full GC to avoid. Compact object headers (8 bytes instead of 12)
+# young pauses several times longer with no full GC to avoid. Compact object headers (8 bytes instead of 12)
 # shrink the heap. The training run reads the same file: a cache recorded with other header settings is
-# refused at startup (a different GC is fine — the runner records with G1, demo runs Serial).
+# refused at startup (a different GC is fine: the runner records with G1, demo runs Serial).
 # Every service runs on Korean time: LocalDateTime.now() and the `timestamp` columns hold KST wall time, and
 # pgjdbc opens each DB session in this zone too. timestamptz/Instant values are absolute either way.
 RUN printf -- "-XX:+UseCompactObjectHeaders\n-Duser.timezone=Asia/Seoul\n" > jvm.args && [ "$AOT" != true ] || { \
@@ -37,7 +37,7 @@ FROM eclipse-temurin:25-jre-alpine
 # Not root: a compromised process can't change the image's files or bind low ports. On AWS the root
 # filesystem is also read-only (ecs.tf), with only /tmp writable.
 RUN addgroup -S app && adduser -S -G app app
-# /tmp is a volume so Fargate copies this mode onto the scratch volume it mounts there — otherwise
+# /tmp is a volume so Fargate copies this mode onto the scratch volume it mounts there. Otherwise
 # that volume comes up root-owned 0755 and the app user can't write (Tomcat's temp dir, uploads).
 RUN chmod 1777 /tmp
 VOLUME ["/tmp"]

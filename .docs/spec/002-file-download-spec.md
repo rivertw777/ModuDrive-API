@@ -246,6 +246,36 @@ sequenceDiagram
 
 `GET /api/v1/storage/view/{fileId}?fileName=` (세션 쿠키로 인증)
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 사용자 (WEB)
+    participant S as storage-service
+    participant F as file-service
+    participant R as Redis
+    participant S3 as S3
+
+    Note over U,S: WEB의 요청은 모두 gateway-service를 거친다 (세션 확인 후 X_USER_ID 붙임)
+    U->>S: GET /api/v1/storage/view/{fileId}?fileName= (Range 있을 수 있음)
+    S->>F: GET /internal/files/{fileId}/revisions?userId=&limit=1&markAccessed=true
+    F-->>S: 최신 버전의 블록 목록 (권한 확인, 최근 문서함 기록)
+    alt Range 없음 (텍스트·이미지)
+        S->>S: 블록 수 × 4MB > 100MB면 413
+        S->>R: 쿼터 확인
+        S->>S3: 블록 전부 GET
+        S->>S: 메모리에서 파일 전체 조립
+        S->>R: 보낸 바이트 기록
+        S-->>U: 200 + 파일 전체 (inline)
+        U->>U: 텍스트는 pre 태그, 이미지는 blob URL로 img 태그에 표시
+    else Range 있음 (오디오·비디오)
+        S->>R: 쿼터 확인
+        S->>S3: 구간이 걸친 블록만 GET (최대 2개)
+        S->>R: 보낸 바이트 기록
+        S-->>U: 206 + 최대 4MB + Content-Range
+        U->>U: video·audio 태그가 재생하며 다음 구간을 다시 요청
+    end
+```
+
 1. **인증** — 게이트웨이가 세션 쿠키를 확인하고 `X_USER_ID`를 넣어 준다. 세션이 없으면 게이트웨이에서 401이다.
    - 텍스트·이미지는 WEB이 Blob으로 받아 표시한다.
    - 오디오·비디오는 `src`에 URL을 직접 넣는다. `<video>`/`<audio>`의 요청에도 세션 쿠키가 자동으로 실리므로 WEB이 헤더나 토큰을 붙이지 않는다.

@@ -185,6 +185,19 @@ class FilePersistenceAdapterTest {
                     .containsExactlyInAnyOrder("a.pdf", "b.pdf");
         }
 
+        @Test
+        @DisplayName("폴더의 하위 항목을 찾으면, 그 경로 바로 아래 활성 항목만 돌려준다")
+        void findsTheActiveChildrenOfOneFolder() {
+            save("/1/docs", "a.pdf");
+            save("/1/docs", "b.pdf", FileStatus.TRASHED);
+            save("/1/docs", "c.pdf", FileStatus.DELETED);
+            save("/1/docs/sub", "d.pdf");
+            save("/1/other", "e.pdf");
+
+            assertThat(filePersistenceAdapter.findActiveByNamespaceIdAndPath(namespaceId, "/1/docs"))
+                    .extracting(File::getName).containsExactly("a.pdf");
+        }
+
         private File directory(String path, String name) {
             return File.createDirectory(new FileNamespaceId(namespaceIdValue), new FileName(name), new FilePath(path),
                     new FileOwnerId(UUID.randomUUID()));
@@ -331,7 +344,7 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
-        @DisplayName("update 경로(rename/move/restore)로 다른 활성 파일의 슬롯을 밟아도 비즈니스 예외로 변환된다 — 원본 SQL 예외가 새지 않는다")
+        @DisplayName("update 경로(rename/move/restore)로 다른 활성 파일의 슬롯을 밟아도 비즈니스 예외로 변환된다: 원본 SQL 예외가 새지 않는다")
         void translatesUniqueConstraintViolationOnUpdateToo() {
             filePersistenceAdapter.saveFile(File.create(
                     new FileNamespaceId(namespaceIdValue), new FileName("report.pdf"),
@@ -965,9 +978,7 @@ class FilePersistenceAdapterTest {
         private void saveEntry(String path, String name, boolean directory, FileStatus status) {
             springDataFileRepository.save(new FileJpaEntity(
                     namespaceIdValue, name, path, UUID.randomUUID(), status, directory));
-            // Force a DB round trip so the cursor is built from persisted column values (timestamp
-            // precision, NULL ordering) rather than the identity-mapped entity — matches production,
-            // where the listing runs in its own read-only transaction.
+            // Build the cursor from persisted values, not the cached entity.
             entityManager.flush();
             entityManager.clear();
         }
@@ -987,7 +998,7 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
-        @DisplayName("디렉토리가 파일보다 먼저, 그 다음 이름순 — 페이지를 이어붙이면 전체가 중복/누락 없이 정렬된다")
+        @DisplayName("디렉토리가 파일보다 먼저, 그 다음 이름순: 페이지를 이어붙이면 전체가 중복/누락 없이 정렬된다")
         void keysetPagesCoverEveryEntryDirectoriesFirstThenByName() {
             saveEntry("/1", "b-dir", true, FileStatus.UPLOADED);
             saveEntry("/1", "a-dir", true, FileStatus.UPLOADED);
@@ -1021,7 +1032,7 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
-        @DisplayName("NAME_DESC 는 각 그룹 안에서 역순 — 디렉토리는 여전히 먼저")
+        @DisplayName("NAME_DESC 는 각 그룹 안에서 역순: 디렉토리는 여전히 먼저")
         void nameDescReversesWithinEachGroup() {
             saveEntry("/1", "a-dir", true, FileStatus.UPLOADED);
             saveEntry("/1", "b-dir", true, FileStatus.UPLOADED);
@@ -1150,7 +1161,7 @@ class FilePersistenceAdapterTest {
         void pagesCandidatesByFileId() {
             UUID a = fileWithVersions(60, 1);
             UUID b = fileWithVersions(60, 1);
-            // Postgres orders uuids as unsigned bytes; UUID.compareTo is signed — compare the hex text.
+            // Postgres orders uuids as unsigned bytes; UUID.compareTo is signed: compare the hex text.
             UUID first = a.toString().compareTo(b.toString()) < 0 ? a : b;
             UUID second = first == a ? b : a;
 

@@ -12,7 +12,6 @@ import lombok.val;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Mails the code of a login from a new device, on the member's request (spec 004 2-1). */
 @RequiredArgsConstructor
 @WebAdapter
 @RestController
@@ -27,7 +26,7 @@ class SendLoginCodeController {
         val challengeId = sessionCookieFactory.readLoginChallengeId(httpServletRequest)
                 .orElseThrow(() -> new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_EXPIRED));
         sendLoginCodeUseCase.sendLoginCode(challengeId);
-        // The challenge's 5 minutes started over with the new code; the cookie follows.
+        // The challenge TTL restarted with the new code; the cookie follows.
         sessionCookieFactory.setLoginChallengeId(httpServletResponse, challengeId);
         return ApiResponse.success();
     }

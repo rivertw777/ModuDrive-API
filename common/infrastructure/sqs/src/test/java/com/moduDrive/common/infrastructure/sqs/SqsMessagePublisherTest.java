@@ -71,7 +71,7 @@ class SqsMessagePublisherTest {
         }
 
         @Test
-        @DisplayName("어느 행인지 알 수 없는 실패면 호출 전체를 실패시킨다 — 그 행이 SENT로 남으면 이벤트가 사라진다")
+        @DisplayName("어느 행인지 알 수 없는 실패면 호출 전체를 실패시킨다: 그 행이 SENT로 남으면 이벤트가 사라진다")
         void failsTheCallWhenAFailureCantBeMatchedToARow() {
             // given
             Message<Object> anonymous = MessageBuilder.<Object>withPayload("a").build();

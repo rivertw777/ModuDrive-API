@@ -13,9 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-/** Spec 001: a file keeps its current version, and of the others only those under 30 days old and
- * among its newest 5. A dropped version releases its blocks; the
- * unreferenced-block sweep deletes the ones no other version uses, a day later. */
+/** Keeps the current version plus those under 30 days old among the newest 5. */
 @Slf4j
 @UseCase
 @RequiredArgsConstructor
@@ -28,8 +26,7 @@ class PruneFileVersionsService implements PruneFileVersionsUseCase {
     private final FindFileVersionsPort findFileVersionsPort;
     private final FileVersionPruner fileVersionPruner;
 
-    // Not @Transactional: FileVersionPruner opens one transaction per file, so one bad file only
-    // loses its own progress.
+    // Not @Transactional, so each file gets its own transaction.
     @Override
     public void pruneFileVersions() {
         LocalDateTime cutoff = LocalDateTime.now().minus(RETENTION);
@@ -54,8 +51,7 @@ class PruneFileVersionsService implements PruneFileVersionsUseCase {
         try {
             return fileVersionPruner.prune(fileId, cutoff, KEEP);
         } catch (PessimisticLockingFailureException e) {
-            // Postgres broke a lock cycle (e.g. a purge of this file between our reads); expected
-            // now and then, the next run retries.
+            // A broken deadlock; the next run retries.
             log.warn("Pruning versions of fileId={} lost a lock race; retried next run", fileId.value());
             return 0;
         } catch (RuntimeException e) {

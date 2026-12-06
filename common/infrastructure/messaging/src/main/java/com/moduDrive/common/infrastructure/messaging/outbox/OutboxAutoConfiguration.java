@@ -17,11 +17,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Transactional outbox. Opt-in ({@code modudrive.messaging.outbox.enabled}): it maps {@code outbox_event},
- * which each producing service creates in its own Flyway migration. Without a {@link Tracer} and
- * {@link ObservationRegistry} events are relayed without trace context.
- */
+/** Transactional outbox, opt-in via {@code modudrive.messaging.outbox.enabled}. */
 @AutoConfiguration
 @AutoConfigurationPackage
 @ConditionalOnClass(EntityManagerFactory.class)
@@ -39,7 +35,6 @@ public class OutboxAutoConfiguration {
                 tracer.getIfAvailable(() -> Tracer.NOOP), propagator.getIfAvailable(() -> Propagator.NOOP));
     }
 
-    /** Without a {@link MeterRegistry} the gauges simply aren't published; nothing else depends on them. */
     @Bean
     OutboxMetrics outboxMetrics(EntityManagerFactory entityManagerFactory, ObjectProvider<MeterRegistry> meterRegistry) {
         OutboxMetrics metrics =

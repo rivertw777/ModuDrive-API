@@ -10,9 +10,7 @@ import java.util.List;
  * taken with {@code SETNX} before the send and given back if it fails. */
 class RedisProcessedEvents implements ProcessedEvents {
 
-    /** How long an unconfirmed claim survives (a process that died mid-send leaves one). Must match the
-     * queues' visibility timeout (.docker/localstack/init-aws.sh, Terraform) so it lapses when SQS
-     * redelivers: a second mail is better than none. */
+    /** Must match the queues' visibility timeout, so a claim left by a crashed send lapses on redelivery. */
     private static final Duration CLAIM_LEASE = Duration.ofSeconds(10);
 
     /** A claim's value, distinct from a processed record's, so giving a claim back can't erase a record
@@ -39,8 +37,6 @@ class RedisProcessedEvents implements ProcessedEvents {
         redisTemplate.execute(DELETE_IF_CLAIMED, List.of(key(queue, deduplicationId)), CLAIMED);
     }
 
-    /** Turns the short claim into the full record: the mail is out, so this key has to outlive every
-     * resend the producer's outbox can still make. */
     @Override
     public void markProcessed(String queue, String deduplicationId) {
         redisTemplate.opsForValue().set(key(queue, deduplicationId), PROCESSED, RETENTION);

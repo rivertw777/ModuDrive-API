@@ -4,8 +4,7 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Counts the bytes written through it, so a download is metered by what was actually sent. Not
- * thread-safe: {@code StreamingResponseBody} writes on one thread. */
+/** Not thread-safe, because {@code StreamingResponseBody} writes on one thread. */
 final class CountingOutputStream extends FilterOutputStream {
 
     private long count;
@@ -25,8 +24,7 @@ final class CountingOutputStream extends FilterOutputStream {
 
     @Override
     public void write(byte[] b, int off, int len) throws IOException {
-        // FilterOutputStream's default writes byte by byte; delegate directly. Counted in finally: a
-        // write that throws partway still cost the fetch and the wire.
+        // FilterOutputStream's default writes byte by byte.
         try {
             out.write(b, off, len);
         } finally {

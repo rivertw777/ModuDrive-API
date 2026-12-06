@@ -5,8 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-/** Raw Strings, not UUIDs: an anonymous caller supplies them, and a malformed {@code fileId}/{@code key}
- * must 404 out of file-service like a wrong one rather than fail here. */
+/** Raw Strings, so a malformed value 404s like a wrong one. */
 @Getter
 @EqualsAndHashCode(callSuper = false)
 public class PublicDownloadFileCommand extends SelfValidating<PublicDownloadFileCommand> {
@@ -14,7 +13,6 @@ public class PublicDownloadFileCommand extends SelfValidating<PublicDownloadFile
     @NotBlank
     private final String fileId;
 
-    /** Optional: a LINK-scoped entry needs no key. */
     private final String key;
 
     public PublicDownloadFileCommand(String fileId, String key) {

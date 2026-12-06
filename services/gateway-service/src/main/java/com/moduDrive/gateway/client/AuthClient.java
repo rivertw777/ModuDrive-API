@@ -15,15 +15,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
-
 @Component
 public class AuthClient {
 
     private final WebClient authWebClient;
-    // Shared with the auth-service route (spec 006 2-2): both calls go to the same service, so either
-    // one seeing it down stops the other too.
+    // Shared with the auth-service route: same service.
     private final CircuitBreaker circuitBreaker;
-    // Its own instance: the routes' default (15s) is far too long for a check every request waits on.
+    // The routes' 15s default is too long for a check every request waits on.
     private final TimeLimiter timeLimiter;
 
     public AuthClient(WebClient authWebClient,
@@ -41,9 +39,7 @@ public class AuthClient {
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<ApiResponse<ValidateSessionResponse>>() {})
-                // The only timeout on this call: it bounds connect + response together, so an
-                // auth-service that accepts the connection but never answers (GC pause, Redis
-                // stall) can't hang every gateway request (#206).
+                // Bounds connect + response together.
                 .transformDeferred(TimeLimiterOperator.of(timeLimiter))
                 .transformDeferred(CircuitBreakerOperator.of(circuitBreaker));
     }

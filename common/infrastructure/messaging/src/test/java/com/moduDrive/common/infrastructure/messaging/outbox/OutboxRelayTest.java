@@ -64,7 +64,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 
-/** Runs against real Postgres: {@code FOR UPDATE SKIP LOCKED} is the part that keeps two relay
+/** Runs against real Postgres because {@code FOR UPDATE SKIP LOCKED} is the part that keeps two relay
  * instances from sending the same row, and H2 can't prove that. */
 class OutboxRelayTest {
 
@@ -249,7 +249,7 @@ class OutboxRelayTest {
         }
 
         @Test
-        @DisplayName("실패 사유는 길어도 잘라서 남긴다 — SDK 메시지는 한 문단씩 오고, 알람에 실리는 건 앞부분뿐이다")
+        @DisplayName("실패 사유는 길어도 잘라서 남긴다: SDK 메시지는 한 문단씩 오고, 알람에 실리는 건 앞부분뿐이다")
         void cutsALongFailureReasonDownToSize() {
             recorder.record("queue", new OutboxTestEvent(UUID.randomUUID(), "rejected"));
             givenBatchFailures(m -> new PermanentPublishException(new IllegalStateException("x".repeat(500))));
@@ -470,7 +470,7 @@ class OutboxRelayTest {
         }
 
         @Test
-        @DisplayName("큐마다 가장 오래 기다린 행의 나이를 재고, 보내고 나면 그 큐가 사라진다 — 알람이 어느 큐가 막혔는지 말해야 한다")
+        @DisplayName("큐마다 가장 오래 기다린 행의 나이를 재고, 보내고 나면 그 큐가 사라진다: 알람이 어느 큐가 막혔는지 말해야 한다")
         void measuresTheOldestWaitingRowPerQueueThenDropsTheQueue() {
             recorder.record("queue-a", new OutboxTestEvent(UUID.randomUUID(), "old"));
             recorder.record("queue-a", new OutboxTestEvent(UUID.randomUUID(), "new"));
@@ -494,7 +494,7 @@ class OutboxRelayTest {
         }
 
         @Test
-        @DisplayName("전송이 막혀 있으면 행이 PENDING으로 남아 나이가 올라간다 — 무한 재시도라 FAILED가 안 생기므로 이게 유일한 신호다")
+        @DisplayName("전송이 막혀 있으면 행이 PENDING으로 남아 나이가 올라간다: 무한 재시도라 FAILED가 안 생기므로 이게 유일한 신호다")
         void keepsClimbingWhileSendingIsStuck() {
             givenBrokerDown();
             recorder.record("queue-a", new OutboxTestEvent(UUID.randomUUID(), "stuck"));
@@ -511,7 +511,7 @@ class OutboxRelayTest {
         }
 
         @Test
-        @DisplayName("사람이 처리해야 하는 FAILED 행을 큐·사유별로 센다 — 알람이 어느 이벤트가 왜 멈췄는지 말해야 한다")
+        @DisplayName("사람이 처리해야 하는 FAILED 행을 큐·사유별로 센다: 알람이 어느 이벤트가 왜 멈췄는지 말해야 한다")
         void countsRowsParkedForAHumanByQueueAndReason() {
             assertThat(metrics.failedGroups()).isEmpty();
             recorder.record("queue-a", new OutboxTestEvent(UUID.randomUUID(), "rejected"));
@@ -527,7 +527,7 @@ class OutboxRelayTest {
         }
 
         @Test
-        @DisplayName("AWS SDK가 메시지 끝에 붙이는 요청 정보는 사유에서 뗀다 — 행마다 다른 Request ID가 라벨에 들어가면 행마다 시계열이 생긴다")
+        @DisplayName("AWS SDK가 메시지 끝에 붙이는 요청 정보는 사유에서 뗀다: 행마다 다른 Request ID가 라벨에 들어가면 행마다 시계열이 생긴다")
         void dropsTheAwsSdkRequestDetailsFromTheReason() {
             recorder.record("queue-a", new OutboxTestEvent(UUID.randomUUID(), "rejected"));
             recorder.record("queue-a", new OutboxTestEvent(UUID.randomUUID(), "rejected"));

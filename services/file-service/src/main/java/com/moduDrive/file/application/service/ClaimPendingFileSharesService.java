@@ -40,9 +40,7 @@ class ClaimPendingFileSharesService implements ClaimPendingFileSharesUseCase {
         for (FileShare share : pending) {
             if (findFileSharePort.existsByFileIdAndSharedWithUserId(
                     new FileId(share.getFileId()), command.getMemberId())) {
-                // The owner shared the file with this member directly meanwhile. Drop the invite
-                // instead of failing the other claims: left unclaimed, its live token would survive
-                // a later revoke of the real grant.
+                // Already shared directly. Drop the invite, or its token would survive a revoke.
                 log.warn("Deleting pending share {}: member {} already has a grant on this file",
                         share.getId(), command.getMemberId());
                 deleteFileSharePort.deleteFileShare(new FileShareId(share.getId()));

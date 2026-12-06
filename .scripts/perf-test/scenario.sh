@@ -1,21 +1,21 @@
 #!/bin/bash
 # Query/latency benchmarks for .docs/perf-test/002 (scripts in 002-*/, helpers in bench.py). Run from
-# the repo root, with infra + services up. 003 (003-quota-concurrency/) has its own entry script.
-#   scenario.sh up                 — pg_stat_statements on (restarts postgres) + bench container on modudrive_network
-#   scenario.sh down               — bench container off, pg_stat_statements off (restarts postgres)
-#   scenario.sh deploy <label>     — build file-service from the working tree, tag it <label>, (re)start it
-#   scenario.sh cascade <label> [sizes...]   — 001: move/trash/restore/purge (env ROUNDS, SKIP_WAIT)
-#   scenario.sh contend <label> [sizes...]   — 001: slowest same-drive commit while a cascade runs (env ROUNDS)
-#   scenario.sh index <label> [sizes...]     — 001: folder purge in a drive with BACKGROUND other files (env ROUNDS, BACKGROUND)
-#   scenario.sh wait               — block until no file-service transaction is still running server-side
-#   scenario.sh cleanup            — delete the benchmark's drives and everything under them
+# the repo root, with infra + services up.
+#   scenario.sh up                : pg_stat_statements on (restarts postgres) + bench container on modudrive_network
+#   scenario.sh down              : bench container off, pg_stat_statements off (restarts postgres)
+#   scenario.sh deploy <label>    : build file-service from the working tree, tag it <label>, (re)start it
+#   scenario.sh cascade <label> [sizes...]  : 001: move/trash/restore/purge (env ROUNDS, SKIP_WAIT)
+#   scenario.sh contend <label> [sizes...]  : 001: slowest same-drive commit while a cascade runs (env ROUNDS)
+#   scenario.sh index <label> [sizes...]    : 001: folder purge in a drive with BACKGROUND other files (env ROUNDS, BACKGROUND)
+#   scenario.sh wait              : block until no file-service transaction is still running server-side
+#   scenario.sh cleanup           : delete the benchmark's drives and everything under them
 set -u
 DIR=$(cd "$(dirname "$0")" && pwd)
 SERVICE_COMPOSE=.docker/docker-compose.service.yml
 PG=modudrive-infra-postgres-1
 psql_su() { docker exec -i $PG psql -U modudrive -v ON_ERROR_STOP=1 "$@"; }
 pg_restart() { docker restart $PG >/dev/null; until docker exec $PG pg_isready -q -U modudrive -d postgres; do sleep 1; done; }
-# bench <dir> <script> [args...] — runs in /w/<dir>, so results/ lands next to the script.
+# bench <dir> <script> [args...]: runs in /w/<dir>, so results/ lands next to the script.
 bench() { d=$1; shift; docker exec -e ROUNDS="${ROUNDS:-3}" -e SKIP_WAIT="${SKIP_WAIT:-}" -e OPS="${OPS:-trash,purge}" -e BACKGROUND="${BACKGROUND:-1000000}" -e PYTHONPATH=/w bench sh -c "cd /w/$d && python $*"; }
 case ${1:-} in
   up)

@@ -52,11 +52,11 @@ class LocalStackQueueConfigTest {
     private static final String QUEUE = MemberQueues.SIGNED_UP;
     private static final String DLQ = "member-signed-up-dlq";
 
-    // Not stopped by hand: Spring's cached context still polls it until the JVM exits, and
+    // Not stopped by hand because Spring's cached context still polls it until the JVM exits, and
     // Testcontainers' reaper removes the container then.
     private static final GenericContainer<?> LOCALSTACK = new GenericContainer<>("localstack/localstack:2026.08.3")
             .withEnv("LOCALSTACK_AUTH_TOKEN", Objects.requireNonNull(System.getenv("LOCALSTACK_AUTH_TOKEN"),
-                    "LOCALSTACK_AUTH_TOKEN isn't set — export it (app.localstack.cloud → Auth Tokens)"))
+                    "LOCALSTACK_AUTH_TOKEN isn't set. Export it (app.localstack.cloud → Auth Tokens)"))
             .withEnv("SERVICES", "sqs")
             .withEnv("AWS_DEFAULT_REGION", "ap-northeast-2")
             .withCopyFileToContainer(
@@ -141,7 +141,7 @@ class LocalStackQueueConfigTest {
         }
 
         @Test
-        @DisplayName("없는 큐로 묶어 보내면 호출 전체가 실패한다 — 릴레이가 1건씩 다시 보내 행마다 분류하게")
+        @DisplayName("없는 큐로 묶어 보내면 호출 전체가 실패한다: 릴레이가 1건씩 다시 보내 행마다 분류하게")
         void failsTheWholeCallForAMissingQueue() {
             assertThatThrownBy(() -> messagePublisher.publishBatch("no-such-queue", List.of(
                     new MessagePublisher.Outgoing("outbox-12", new MemberSignedUp(UUID.randomUUID(), "x@modudrive.com"),
@@ -223,10 +223,7 @@ class LocalStackQueueConfigTest {
     @DisplayName("본문이 JSON으로 안 읽히는 메시지(포이즌 필)가 오면")
     class WhenThePayloadCannotBeRead {
 
-        // Spring Cloud AWS converts the body in the message source, before the listener pipeline, and
-        // on failure logs and drops it without calling the error handler. So a poison message can't
-        // take the immediate path: it comes back after the queue's visibility timeout and the redrive
-        // policy moves it after 4 receives (~40s), original body intact, without a reason attribute.
+        // A body that fails conversion never reaches the error handler, so the redrive policy moves it.
         @Test
         @DisplayName("리스너까지 가지 않고, 큐의 redrive로 원본 본문 그대로 DLQ에 옮겨진다")
         void movesTheRawBodyToTheDlqThroughRedrive() {

@@ -30,8 +30,7 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
         fileAccessGuard.requireOwner(file, command.getCallerId());
 
         if (command.getScope() == ShareScope.LINK) {
-            // The domain makes links viewer-only anyway; this answers an editor-link request with
-            // an error instead of silently downgrading it.
+            // Reject rather than silently downgrade an editor link.
             if (command.getRole() != Role.VIEWER) {
                 throw new BusinessException(FileExceptionCase.INVALID_LINK_ROLE);
             }
@@ -39,9 +38,7 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
         } else {
             boolean wasLinkShared = file.getAccessScope() == ShareScope.LINK;
             file.disableLinkSharing();
-            // A descendant can hold its own LINK scope; restricting a folder means nothing under
-            // it stays link-public. Email invites (FileShare rows) are a separate setting and are
-            // left alone.
+            // Nothing under a restricted folder stays link-public. Email invites are left alone.
             if (file.isDirectory() && wasLinkShared) {
                 restrictLinkedDescendants(file);
             }
@@ -52,12 +49,7 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
         return saveFilePort.saveFile(file);
     }
 
-    /** A restricted file must be unreachable by link, so the LINK ancestors above it are
-     * restricted too, with their subtrees (spec 2). Only the root-most one is swept: its subtree
-     * already contains the others.
-     * <p>
-     * Ownership isn't re-checked per ancestor: a namespace has one owner, so every ancestor is
-     * already the caller's. */
+    /** LINK ancestors are restricted too; only the root-most is swept, its subtree covers the rest. */
     private void restrictLinkedAncestors(File file) {
         for (File ancestor : fileAccessGuard.ancestorDirectories(file)) {
             if (ancestor.getAccessScope() != ShareScope.LINK) {

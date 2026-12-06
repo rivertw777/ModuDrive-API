@@ -1,11 +1,6 @@
-# Copies off this account (002-aws-migration.md 4-7). Everything else here — Aurora's 35 days, S3 versions,
-# MemoryDB snapshots — lives in the same account and region as the data, so an account takeover or a
-# region-wide loss takes the backups with it. These two send a copy to a separate backup account:
-#   - Aurora/RDS: a daily AWS Backup snapshot, copied to a vault there (backup_copy_vault_arn)
-#   - storage blocks: S3 replication to a bucket there (backup_bucket_arn), Glacier IR
-# Both need the backup account set up first (002-aws-migration.md 4-7). MemoryDB isn't covered: AWS Backup
-# doesn't take it, and what it holds (sessions, codes, upload sweep schedule) is re-creatable — a restore
-# logs everyone out.
+# Copies to a separate backup account, since Aurora's 35 days, S3 versions and MemoryDB snapshots die with
+# this account or region: a daily Aurora/RDS snapshot to backup_copy_vault_arn, block replication to backup_bucket_arn.
+# MemoryDB isn't covered: AWS Backup doesn't take it, and its sessions and codes can be re-created.
 locals {
   backup_copy   = var.backup_copy_vault_arn != null
   backup_bucket = var.backup_bucket_arn != null
@@ -47,8 +42,8 @@ resource "aws_iam_role_policy_attachment" "backup" {
   policy_arn = each.value
 }
 
-# Daily, after Aurora's own backup window (rds.tf). A week here — point-in-time restore within 35 days
-# is Aurora's job — and 90 days in the backup account.
+# Daily, after Aurora's own backup window (rds.tf). A week here, since point-in-time restore within 35 days
+# is Aurora's job, and 90 days in the backup account.
 resource "aws_backup_plan" "main" {
   count = local.backup_copy ? 1 : 0
 
@@ -87,8 +82,8 @@ resource "aws_backup_selection" "databases" {
 }
 
 # ---------------------------------------------------------------------------------------------------
-# Block replication. Deletes don't replicate (delete markers stay here), so a purge — by the app, a bug
-# or an intruder — leaves the copy whole; how long the copy keeps blocks is the backup account's
+# Block replication. Deletes don't replicate (delete markers stay here), so a purge by the app, a bug
+# or an intruder leaves the copy whole. How long the copy keeps blocks is the backup account's
 # lifecycle rule.
 resource "aws_iam_role" "replication" {
   count = local.backup_bucket ? 1 : 0
@@ -121,7 +116,7 @@ data "aws_iam_policy_document" "replication" {
   }
   statement {
     actions   = ["kms:Decrypt"]
-    resources = compact([local.kms_key_arn]) # null without hardened — the precondition below says why
+    resources = compact([local.kms_key_arn]) # null without hardened, the precondition below says why
   }
   statement {
     actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
@@ -172,7 +167,7 @@ resource "aws_s3_bucket_replication_configuration" "storage" {
     }
   }
 
-  # Replication needs versioning, and the KMS-only rule above the customer key — both come with hardened.
+  # Replication needs versioning, and the KMS-only rule above the customer key, and both come with hardened.
   lifecycle {
     precondition {
       condition     = var.hardened && var.backup_bucket_kms_key_arn != null

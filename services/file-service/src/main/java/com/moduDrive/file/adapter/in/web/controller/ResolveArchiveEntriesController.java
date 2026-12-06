@@ -14,9 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Service-to-service only: storage-service lays out a zip download through this route. Same
- * trust model as {@link GetLatestFileVersionsController} — {@code userId} is the original caller,
- * forwarded so the DOWNLOAD check still runs. POST only because a selection can be long. */
+/** Internal. POST only because a selection can be long. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

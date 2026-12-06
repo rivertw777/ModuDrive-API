@@ -1,6 +1,6 @@
-# Mirror of .docker/localstack/init-aws.sh — keep the two in step. Standard queues; a failed message
+# Mirror of .docker/localstack/init-aws.sh, so keep the two in step. Standard queues. A failed message
 # comes back after the visibility timeout and after 4 receives (1 try + 3 retries) moves to "-dlq",
-# where the DLQ alert picks it up and a person redrives it (005-messaging-spec).
+# where the DLQ alert picks it up and a person redrives it.
 locals {
   queues = toset([
     "member-signed-up",
@@ -18,7 +18,7 @@ resource "aws_sqs_queue" "dlq" {
 
   name              = "${each.key}-dlq"
   kms_master_key_id = local.kms_key_arn
-  # Max retention: a dead letter waits for a person, and a long weekend shouldn't lose it.
+  # Max retention, because a dead letter waits for a person and a long weekend shouldn't lose it.
   message_retention_seconds = 1209600
 }
 

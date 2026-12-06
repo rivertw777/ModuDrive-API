@@ -2,11 +2,20 @@ package com.moduDrive.file.adapter.out.persistence;
 
 import com.moduDrive.common.core.annotation.PersistenceAdapter;
 import com.moduDrive.common.core.exception.BusinessException;
+import com.moduDrive.common.infrastructure.jpa.exception.ConstraintViolations;
 import com.moduDrive.file.application.port.in.usecase.DirectoryPage;
-import com.moduDrive.file.application.port.out.*;
-import com.moduDrive.file.domain.model.*;
+import com.moduDrive.file.application.port.out.DeleteFileVersionsPort;
+import com.moduDrive.file.application.port.out.ExtendStatementTimeoutPort;
+import com.moduDrive.file.application.port.out.FindFilePort;
+import com.moduDrive.file.application.port.out.FindFileVersionsPort;
+import com.moduDrive.file.application.port.out.SaveFilePort;
+import com.moduDrive.file.application.port.out.SaveFileVersionPort;
+import com.moduDrive.file.domain.model.DirectorySort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +38,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Files, folders and their versions. A purge also clears the file's share and favorite rows
- * (see deleteAttachments). */
 @PersistenceAdapter
 @RequiredArgsConstructor
 class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVersionPort, FindFileVersionsPort,
@@ -52,8 +59,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     @Override
     public List<File> saveFiles(List<File> files) {
         List<FileJpaEntity> entities = files.stream().map(this::toEntity).toList();
-        // Callers' same-name pre-checks aren't atomic with the insert; the slot constraint is.
-        // Rename/move/restore can collide too (a restore onto a slot a later upload took).
+        // Callers' same-name pre-checks aren't atomic; the slot constraint is.
         return saveAndTranslateSlotConflict(entities).stream().map(fileMapper::mapFileToDomain).toList();
     }
 
@@ -89,16 +95,13 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
         FileJpaEntity entity = fileRepository.findById(file.getId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
 
-        // deletedAt isn't passed: only a purge (markPurged) stamps it.
         entity.applyChanges(file.getName(), file.getPath(), file.getCurrentVersionId(), file.getFileSize(),
                 file.getStatus(), file.getAccessScope(), file.getLinkRole(),
                 file.getTrashedAt());
         return entity;
     }
 
-    /** saveAllAndFlush, so a uk_file_namespace_path_active_name violation surfaces inside this catch
-     * rather than at a later flush. Only that constraint becomes FILE_ALREADY_EXISTS; any other
-     * integrity violation is a bug and surfaces as is. */
+    /** Only the slot constraint becomes FILE_ALREADY_EXISTS; anything else is a bug. */
     private List<FileJpaEntity> saveAndTranslateSlotConflict(List<FileJpaEntity> entities) {
         try {
             return fileRepository.saveAllAndFlush(entities);
@@ -111,9 +114,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     private static boolean isActiveSlotConflict(DataIntegrityViolationException e) {
-        Throwable cause = e.getMostSpecificCause();
-        return cause.getMessage() != null
-                && cause.getMessage().toLowerCase().contains("uk_file_namespace_path_active_name");
+        return ConstraintViolations.violates(e, "uk_file_namespace_path_active_name");
     }
 
     @Override
@@ -126,24 +127,20 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
         if (fileIds.isEmpty()) {
             return;
         }
-        // Only rows still TRASHED, and the rest only for those — a file restored meanwhile keeps its
-        // versions, shares and favorites, and a second purge of the same file frees nothing twice.
-        // The callers already lock and re-check what they pass; this keeps that true per row anyway.
+        // Only rows still TRASHED, so a file restored meanwhile keeps its data.
         UUID[] ids = fileRepository.lockTrashedIds(fileIds.stream().map(FileId::value).toArray(UUID[]::new))
                 .toArray(UUID[]::new);
         if (ids.length == 0) {
             return;
         }
-        // markPurged is a plain UPDATE, not a JPA save, so updatedAt isn't bumped.
+
         fileRepository.markPurged(ids, LocalDateTime.now(), deletedBy);
         deleteAttachments(ids);
-        // In the same transaction as the tombstones, last, like the commit's usage update: one
-        // UPDATE of the drive's row for the whole batch.
+        // Last, like the commit's usage update.
         namespaceRepository.releaseUsedBytesOf(ids);
     }
 
-    // No FK cascades: the versions (whose block references the caller already released), shares
-    // and favorites would otherwise linger. One bulk delete per table.
+    // No FK cascades, so one bulk delete per table.
     private void deleteAttachments(UUID[] fileIds) {
         fileVersionRepository.deleteBlocklistsByFileIds(fileIds);
         fileVersionRepository.deleteByFileIds(fileIds);
@@ -168,18 +165,17 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     @Override
     public void restoreSubtree(NamespaceId namespaceId, String prefix) {
         lockSubtree(namespaceId, prefix);
-        // Restoring re-occupies the rows' name slots, so it can collide like a single restore does.
+
         translateSlotConflict(() -> fileRepository.restoreSubtree(namespaceId.value(), prefix,
                 escapeLikePattern(prefix), LocalDateTime.now(), currentAuditor()));
     }
 
-    // Locked top-down before the bulk UPDATE: the UPDATE alone would lock rows in whatever order its
-    // scan finds them, and could then deadlock against a commit locking the same folders top-down.
+    // Locked top-down first, as a commit does: the UPDATE alone locks in scan order and could deadlock.
     private void lockSubtree(NamespaceId namespaceId, String prefix) {
         fileRepository.lockSubtreeIds(namespaceId.value(), prefix, escapeLikePattern(prefix));
     }
 
-    // A bulk UPDATE bypasses JPA auditing, so it stamps updated_by itself from the same source.
+    // A bulk UPDATE bypasses JPA auditing.
     private UUID currentAuditor() {
         return auditorAware.getCurrentAuditor().orElse(null);
     }
@@ -202,12 +198,12 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
-    public List<File> findByNamespaceIdAndPath(NamespaceId namespaceId, String path) {
+    public List<File> findActiveByNamespaceIdAndPath(NamespaceId namespaceId, String path) {
         return fileRepository
                 .findByNamespaceIdAndPathAndStatusNotIn(namespaceId.value(), path, FileStatus.REMOVED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -222,7 +218,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
 
         List<File> content = window.getContent().stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
 
         String nextCursor = !window.isEmpty() && window.hasNext()
                 ? DirectoryCursorCodec.encode(window.positionAt(window.size() - 1), sort)
@@ -238,9 +234,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 cb.not(root.get("status").in(FileStatus.REMOVED)));
     }
 
-    /** Directories first (regardless of the chosen field), then the field, then the entity id
-     * itself (appended by Spring Data) as the final keyset tie-breaker. Every column used here is
-     * non-null — a keyset scroll drops and repeats rows if it keysets on a null value. */
+    /** Directories first, then the field, then the id. All non-null: keyset scrolling breaks on nulls. */
     private static Sort directoryListingSort(DirectorySort sort) {
         Sort.Order directoriesFirst = Sort.Order.desc("directory");
         return switch (sort) {
@@ -311,9 +305,9 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
         for (String name : path.substring(1).split("/")) {
             paths.add(walked);
             names.add(name);
-            walked = "/".equals(walked) ? "/" + name : walked + "/" + name;
+            walked = FilePath.child(walked, name);
         }
-        // The query matches any path with any name; keep only the exact pairs, in path order.
+
         Map<List<String>, FileJpaEntity> bySlot = fileRepository.findActiveDirectoriesAt(namespaceId.value(), paths, names)
                 .stream()
                 .collect(Collectors.toMap(f -> List.of(f.getPath(), f.getName()), f -> f, (a, b) -> a));
@@ -342,11 +336,10 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findSubtreeByNamespaceIdAndPathPrefix(namespaceId.value(), pathPrefix, escapeLikePattern(pathPrefix))
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
-    /** Escapes LIKE metacharacters (\, %, _) so a directory name containing them can't widen
-     * the subtree-prefix match beyond its own descendants. Pair with the query's {@code escape '\'}. */
+    /** Escapes LIKE metacharacters so a directory name can't widen the subtree match. */
     private static String escapeLikePattern(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
@@ -357,7 +350,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByNamespaceIdAndStatus(namespaceId.value(), FileStatus.TRASHED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -366,7 +359,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByNamespaceIdAndNameContainingIgnoreCaseAndStatusNotIn(namespaceId.value(), query, FileStatus.REMOVED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -375,7 +368,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByNamespaceIdAndDirectoryFalseAndStatusNotIn(namespaceId.value(), FileStatus.REMOVED)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -384,7 +377,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByStatusAndTrashedAtBefore(FileStatus.TRASHED, cutoff)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -429,11 +422,10 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .findByFileIdOrderByCreatedAtDesc(fileId.value(), PageRequest.of(0, limit))
                 .stream()
                 .map(fileMapper::mapFileVersionToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
-    // Spec 006 2-5-1: when few files qualify, the group-by reads all of file_version — a scan that grows
-    // with the table, like a folder cascade's statements, so it gets the same 60s in its own transaction.
+    // The group-by can scan all of file_version, so it gets the cascade's longer timeout.
     @Override
     @Transactional
     public List<UUID> findFileIdsWithVersionsToPrune(LocalDateTime cutoff, int keep, UUID afterFileId, int limit) {
@@ -450,7 +442,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
 
     @Override
     public void deleteFileVersions(List<FileVersion> versions) {
-        // Entity deletes, not a bulk JPQL delete: the blocklist (file_version_block) goes with each row.
+        // Entity deletes so the blocklist goes with each row.
         fileVersionRepository.deleteAllById(versions.stream().map(FileVersion::getId).toList());
     }
 

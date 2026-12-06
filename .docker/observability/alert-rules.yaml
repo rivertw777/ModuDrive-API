@@ -1,21 +1,10 @@
-# 알림 규칙 전부 — 설계는 .docs/spec/009-discord-alert-spec.md. Prometheus가 1분마다 평가하고
-# Alertmanager(alertmanager.yml)로 넘긴다. AWS에선 같은 규칙이 .infra/monitoring/alert-rules.yaml(demo Grafana Cloud, prod AMP)로
-# 돈다 — 규칙을 고치면 그쪽도 같이 고친다. 다른 건 확인 명령어(docker ↔ ECS, prod는 CloudWatch·X-Ray)뿐이다.
-#
-# outbox: 전송 실패에 횟수 제한이 없어서 인프라 장애가 나도 FAILED 행이 안 생긴다. 테이블만 봐서는 멀쩡해
-# 보이므로 감지는 전적으로 이 규칙들에 달려 있다. consumer: 처리에 실패해 DLQ로 빠진 메시지를 본다 —
-# 옮겨진 뒤엔 원래 큐가 다시 비어 보인다. services: 그 지표가 아예 안 올 때를 본다.
-#
-# 알림 이름은 ASCII(AWS에선 SNS 제목이 된다), 메시지에 보이는 이름은 title이다.
-# service 라벨은 otel-collector-config.yaml이 스크레이프 주소에서 붙인다(AWS는 컨테이너 이름) — 템플릿이 그걸 찍는다.
-# 기준값은 괄호 안에 둔다: `and`가 `>`보다 느슨하게 묶여서 `A and B > x`면 비율이 아니라 B(건수)를 비교한다.
+# Same rules as .infra/monitoring/alert-rules.yaml, so change both together.
+# Alert names stay ASCII (they become the SNS subject); title is what the message shows.
+# Thresholds sit inside the parentheses: `A and B > x` would compare B, not the ratio.
 groups:
   - name: outbox
     rules:
-      # 정상값이 1초 근처(relay가 1초마다 돈다)라 120초면 명백히 비정상이다. 한편 한 틱에 100건씩
-      # 빠지므로 일시적인 몰림은 수십 초면 정리된다 — 그걸 장애로 오인하지 않을 만큼은 높다.
-      # 5분을 버텨야 알린다: SQS 짧은 장애는 저절로 복구되고 행도 알아서 나간다.
-      # 서비스를 내린 것뿐이면 시계열이 없어 울리지 않는다 — 그건 ServiceDown이 본다.
+      # Normally about 1s. A short burst drains within tens of seconds.
       - alert: OutboxLag
         expr: max by (service, queue) (modudrive_outbox_lag_seconds) > 120
         for: 5m
@@ -25,13 +14,10 @@ groups:
           title: 이벤트 전송 적체
           summary: '대기 중인 이벤트가 **{{ printf "%.0f" $value }}초**째 적체 중'
           action: 로그로 원인 확인 후 SQS 복구
-          # 적체 지표는 어느 큐가 얼마나 밀렸는지까지만 알지 왜 막혔는지는 모른다 — OutboxRelay는 일시적 실패를
-          # 로그로만 남기고 재시도한다. 그 한 줄로 바로 갈 수 있게 쿼리를 싣는다(Grafana → Explore → Loki).
-          # 조회 SQL은 싣지 않는다: PENDING 행은 사람이 손댈 게 없고, 밀린 시간은 이미 사유에 있다.
+          # The cause is only in OutboxRelay's retry log.
           logs: '{service_name="{{ $labels.service }}"} |= "Outbox send failed"'
 
-      # FAILED는 사람이 손대기 전까지 사라지지 않는다. 한 건이라도 있으면 그대로 방치된다는 뜻이라
-      # 지속 조건 없이 바로 알린다 — 인프라 장애로는 생기지 않으므로 한 번에 한두 건이다.
+      # A FAILED row stays until someone handles it, so alert at once.
       - alert: OutboxFailed
         expr: max by (service, queue, reason, detail) (modudrive_outbox_failed) > 0
         labels:
@@ -45,10 +31,7 @@ groups:
 
   - name: consumer
     rules:
-      # DLQ에 들어간 메시지는 사람이 원인을 고쳐 redrive하기 전까지 스스로 나오지 않는다. 옮겨질 때
-      # 로그 한 줄이 남을 뿐 원래 큐는 다시 비어 보이므로, 이 알림이 없으면 보관 기간이 지나 조용히
-      # 사라진다. 그래서 한 건이라도 보이면 지속 조건 없이 바로 알린다 — outbox FAILED와 같다.
-      # 사유는 메시지마다 다르고 지표로는 셀 수만 있어서, 건수만 말하고 DeadLetterReason을 직접 보라고 한다.
+      # A DLQ message stays until redriven and expires after the retention period, so alert at once.
       - alert: DlqMessages
         expr: max by (service, queue) (modudrive_dlq_messages) > 0
         labels:
@@ -57,13 +40,11 @@ groups:
           title: 이벤트 처리 실패
           summary: '`{{ $labels.queue }}`의 DLQ에 **{{ printf "%.0f" $value }}건** 쌓여 있음 (재시도 소진 · 재처리 불가)'
           action: 메시지의 DeadLetterReason으로 원인 확인 후 수정 → 원래 큐로 리드라이브
-          # 속성은 기본으로 안 실려 온다 — All을 줘야 DeadLetterReason이 보인다.
+          # Attributes aren't returned by default: All shows DeadLetterReason.
           inspect: 'awslocal sqs receive-message --queue-url $(awslocal sqs get-queue-url --queue-name {{ $labels.queue }}-dlq --query QueueUrl --output text) --message-attribute-names All'
           redrive: 'awslocal sqs start-message-move-task --source-arn <{{ $labels.queue }}-dlq의 ARN>'
 
-  # 알림 경로(규칙 평가 → Alertmanager → 바깥)가 살아 있는지 보는 heartbeat. 항상 울리고, Alertmanager가 5분마다
-  # 바깥 heartbeat 서비스(healthchecks.io)에 ping한다. ping이 끊기면 그쪽이 알린다. 규칙 평가나 Alertmanager가
-  # 멈추면 다른 알림도 전부 조용해지는데, 그걸 안쪽에서는 알 수 없어서 바깥에 맡긴다. 로컬은 ping을 버린다(alertmanager.yml).
+  # Always firing. If the alert path itself stops, the external heartbeat service alerts on the missing pings.
   - name: watchdog
     rules:
       - alert: Watchdog
@@ -75,16 +56,13 @@ groups:
 
   - name: services
     rules:
-      # up은 Prometheus가 스크레이프 성공 여부로 직접 넣는 값이다(성공 1, 실패 0) — 앱이 내보내는 게 아니라
-      # 프로세스가 죽거나 액추에이터가 막히면 바로 0이 된다. 지표가 안 오는 것 자체는 여기서만 알린다.
-      # 2분을 버텨야 알린다 — 재배포로 잠깐 내려가는 것까지 알릴 필요는 없다.
-      # (AWS엔 ServiceNoTasks가 하나 더 있다: ECS에선 죽은 태스크가 0이 아니라 대상 목록에서 사라진다.)
+      # 2m: a redeploy's brief downtime doesn't alert.
       - alert: ServiceDown
         expr: min by (service, instance) (up{job="services"}) < 1
         for: 2m
         labels:
           channel: service
-          # 이 서비스가 죽어서 같이 울리는 CircuitOpen·RouteErrorRate·RouteSlowRate를 누르는 데 쓴다(alertmanager.yml의 inhibit_rules).
+          # inhibit_rules use it to mute the alerts this service causes.
           target: '{{ $labels.service }}'
         annotations:
           title: 서비스 응답 없음
@@ -92,10 +70,7 @@ groups:
           action: 컨테이너 상태와 앱 로그 확인
           inspect: 'docker ps -a --filter name={{ $labels.service }} / docker logs --tail 100 modudrive-service-{{ $labels.service }}-1'
 
-      # collector가 죽으면 up 시계열이 서비스 전부 한꺼번에 사라진다. 그러면 ServiceDown(up < 1)은 조용해지고
-      # (AWS에선 ServiceNoTasks가 서비스마다 울린다), 다른 규칙도 지표가 없어 전부 조용하다 — 서비스가 아니라 수집이 끊긴 것이다.
-      # collector가 죽으면 끊겼다는 표시(staleness marker)도 못 보내서, 마지막 값이 조회 범위(5분) 동안 남는다 — 죽고 약 7분 뒤 울린다.
-      # 그건 ServiceNoTasks도 같아서 둘이 같이 울리고, inhibit_rules가 ServiceNoTasks를 누른다.
+      # A dead collector takes every up series with it, silencing every other rule.
       - alert: CollectorDown
         expr: absent(up{job="services"})
         for: 2m
@@ -107,20 +82,14 @@ groups:
           action: collector 상태와 로그 확인
           inspect: 'docker ps -a --filter name=otel-collector / docker logs --tail 100 modudrive-observability-otel-collector-1'
 
-      # 서비스는 떠 있는데 그 서비스로 가는 호출이 계속 실패하는 경우 — 5xx·타임아웃·Redis/DB 막힘. 스크레이프는
-      # 성공하니 위 규칙으로는 안 보인다. 한 번 잠깐 막힌 건 알리지 않는다: 재배포 중에도
-      # 잠깐 열린다(그건 WARN 로그로 충분). 2분은 위 규칙과 같은 기준이다.
-      # service(부르는 쪽)와 name(불리는 쪽 — 서킷 이름이 대상 서비스 기준)으로 묶는다. member-service 하나가
-      # 아프면 auth·file·gateway에서 각각 오지만, 어느 경로가 막혔는지 바로 보이는 쪽을 택했다.
-      # 상태(open·half_open)가 아니라 서킷이 막은 호출을 본다. 서킷은 요청이 와야 half_open으로 넘어가고 시험 호출
-      # 3건이 차야 닫혀서, 요청이 없으면 대상이 복구돼도 상태가 그대로 남는다 — 상태로 알리면 알림이 안 풀린다.
-      # storage-service의 S3 서킷(s3Lookup·s3Read·s3Delete)은 아래 S3Failing이 맡는다.
+      # Refused calls, not circuit state: without traffic a recovered circuit stays open.
+      # S3 circuits are covered by S3Failing below.
       - alert: CircuitOpen
         expr: sum by (service, name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{name!~"s3.+"}[2m])) > 0
         for: 2m
         labels:
           channel: service
-          # 서킷 이름의 대상(memberServiceCircuitBreaker → member-service, storageServiceUploadUrlsCircuitBreaker → storage-service). 그 서비스의 ServiceDown이 이 알림을 누른다.
+          # memberServiceCircuitBreaker → member-service
           target: '{{ reReplaceAll "Service.*CircuitBreaker$" "-service" $labels.name }}'
         annotations:
           title: 서킷 열림
@@ -128,12 +97,8 @@ groups:
           action: 서킷이 부르는 서비스의 상태와 로그로 실패 원인 확인
           inspect: '{service_name="{{ $labels.service }}"} |= "{{ $labels.name }}"'
 
-      # S3가 원인일 때 원인을 바로 말해 주는 알림. 위 서킷 열림·아래 요청 실패율은 증상(사용자가 실패를 겪음)을 알리지만
-      # 대상이 "storage-service"로 찍혀, S3가 원인이라는 것은 로그를 열어야 보인다. 요청이 적으면 S3 서킷은
-      # 거의 열리지 않아(최근 10초에 호출 10번) 막은 호출만으로는 잡히지 않는다(fault-test 002 "알림").
-      # 그래서 S3 경로 서킷이 실패로 센 호출과 막은 호출을 더해 본다 — 둘 다 S3가 제대로 답하지 않았다는 뜻이다.
-      # 403·404·412는 서킷이 실패로 세지 않아(S3Unavailable) 여기 들어오지 않는다. 벌크헤드가 찬 것(자리 없음)도
-      # 서킷 바깥이라 안 센다 — S3는 멀쩡한데 요청이 몰린 것이다.
+      # The other alerts name storage-service, so this one names S3 as the cause.
+      # With little traffic the circuit rarely opens, so failed and refused calls are added.
       - alert: S3Failing
         expr: >-
           sum by (service, name) (increase(resilience4j_circuitbreaker_calls_seconds_count{name=~"s3.+", kind="failed"}[2m]))
@@ -148,12 +113,7 @@ groups:
           action: AWS Health Dashboard에서 S3 장애를 확인하고, storage-service 로그의 S3 오류(상태 코드·예외)로 원인 확인
           inspect: '{service_name="storage-service"} |= "S3"'
 
-      # 사용자가 실제로 에러를 보고 있는지를 본다. 위 두 규칙은 원인 쪽만 본다 — 프로세스가 죽었나(up),
-      # 502/503/504나 연결 실패가 이어지나(서킷). DB·Redis 연결 실패는 GlobalExceptionHandler가 503으로 바꿔 서킷이
-      # 잡지만, 버그나 처리 못 한 예외는 500이라 서킷이 세지 않고 up도 1이다. 그래서 게이트웨이를 지난 요청의 5xx 비율을 본다.
-      # 5분 동안 5%를 넘고 5xx가 10건 이상일 때만 — 요청이 거의 없을 때 한두 건으로 울리지 않게 건수도 본다.
-      # 경로(routeId)는 대상 서비스 이름으로 시작한다. 한 서비스에 경로가 여럿이라(storage-service,
-      # storage-service-upload-urls) 앞부분을 upstream 라벨로 떼어 서비스별로 묶고, 메시지의 대상에 그대로 찍는다.
+      # Catches 500s (bugs) the circuits don't count. The count (10) guards low traffic.
       - alert: RouteErrorRate
         expr: >-
           (sum by (upstream) (label_replace(rate(spring_cloud_gateway_requests_seconds_count{outcome="SERVER_ERROR"}[5m]), "upstream", "$1", "routeId", "(.+-service).*"))
@@ -170,14 +130,8 @@ groups:
           action: 그 서비스의 에러 로그로 원인 확인
           inspect: '{service_name="{{ $labels.upstream }}"} | detected_level = "error"'
 
-      # 에러 없이 느려지는 경우 — DB 쿼리·커넥션 풀 고갈·하위 서비스 지연. 위 규칙들은 실패만 센다.
-      # 게이트웨이를 지난 요청 중 1초를 넘긴 비율을 경로별로 본다. 1초는 otel-collector의 slow-requests 정책과
-      # 같은 기준이라, 여기 걸린 요청의 trace는 샘플링에 버려지지 않고 전부 Tempo에 있다.
-      # le="1" 버킷은 application-observability.yml의 slo 버킷 — 거기서 1s를 빼면 이 규칙은 조용히 죽는다.
-      # "1.0"이 아니다: collector의 remote write는 le를 "1"로 보낸다 (Prometheus 직접 스크레이프만 "1.0").
-      # storage-service 경로는 뺀다: 다운로드·zip은 파일 크기만큼 오래 걸리는 게 정상이라 1초 기준이 의미가 없다.
-      # 업로드 URL 발급(storage-service-upload-urls)은 S3를 부르지 않아 빠르므로 본다.
-      # 5xx 규칙과 같은 이유로 건수(10건)도 본다.
+      # le="1" is the slo bucket in application-observability.yml. The collector's remote write sends "1", not "1.0".
+      # Downloads and zips take as long as the file is big, so storage-service routes are left out.
       - alert: RouteSlowRate
         expr: >-
           (1 - sum by (upstream) (label_replace(rate(spring_cloud_gateway_requests_seconds_bucket{le="1", routeId!="storage-service"}[5m]), "upstream", "$1", "routeId", "(.+-service).*"))
@@ -195,10 +149,7 @@ groups:
           action: Grafana → Explore → Tempo에 아래 쿼리로 느린 trace를 열어 가장 긴 span(DB 쿼리·하위 호출)을 확인
           inspect: '{ resource.service.name = "{{ $labels.upstream }}" && kind = server && duration > 1s }'
 
-      # 힙이 차서 GC가 따라가지 못하는 경우 — 요청이 느려지다 OutOfMemoryError로 죽는다. 힙 사용량 그대로는 안 본다:
-      # 아직 안 치운 쓰레기도 들어가고, 요청이 없으면 GC가 안 돌아 쓰레기로 찬 채 몇 시간이고 머문다.
-      # 그래서 old 영역의 "GC 직후 살아남은 양 / 최대"를 본다 — GC가 치워도 90%가 남았다면 진짜로 모자란 것이다.
-      # old GC가 한 번도 안 돌았으면 0이다. 컨테이너 메모리(힙 밖 포함)는 앱 지표로 안 보인다(AWS의 service-memory-*).
+      # Old-gen occupancy after GC, not heap usage: usage includes garbage not yet collected.
       - alert: HeapHigh
         expr: >-
           max by (service, instance) (jvm_gc_live_data_size_bytes)
@@ -212,10 +163,7 @@ groups:
           action: 그 시각의 요청(zip·다운로드 등)과 GC 로그 확인, 계속되면 메모리 상향
           inspect: '{service_name="{{ $labels.service }}"} |= "OutOfMemoryError"'
 
-      # 풀(maximum-pool-size)이 다 쓰여 3초(connection-timeout) 안에 커넥션을 못 받은 요청 — 그 요청은 503이 됐다.
-      # 오래 쥐고 있는 트랜잭션이나 느린 쿼리가 원인이다. 대기 수(hikaricp_connections_pending)는 안 본다: 수집하는
-      # 순간의 값이라, 몇 초씩 끊겨 오는 고갈은 검사 사이에 0이 끼어 for가 계속 처음부터 센다.
-      # 타임아웃은 이미 사용자가 에러를 본 것이라 for 없이 보낸다. 5분 창이라 마지막 타임아웃 5분 뒤 해제된다.
+      # Pending is a point-in-time value that misses short exhaustion. A timeout already returned 503, so no for.
       - alert: DbPoolExhausted
         expr: max by (service) (increase(hikaricp_connections_timeout_total[5m])) > 0
         labels:
@@ -226,9 +174,7 @@ groups:
           action: Grafana → Explore → Tempo에 아래 쿼리로 느린 trace를 열어 DB 구간(커넥션 대기·쿼리) 확인, 계속되면 풀 크기 상향
           inspect: '{ resource.service.name = "{{ $labels.service }}" && kind = server && duration > 1s }'
 
-      # Postgres가 시간 제한(쿼리 5초 · 잠금 대기 3초, 006 2-5-1)으로 끊은 쿼리 — 그 요청은 503이 됐다. 커넥션은 받았지만
-      # 쿼리가 너무 오래 돈 것이라 위 커넥션 부족과는 원인이 다르다. GlobalExceptionHandler가 원인(statement·lock)별로 센다.
-      # commit 배치 안의 잠금 실패는 파일별 결과로 처리돼 여기 안 들어온다. 이미 사용자가 에러를 봤으므로 for 없이 보낸다.
+      # Queries cut by statement_timeout (5s) or lock_timeout (3s). Already a 503, so no for.
       - alert: DbQueryCancelled
         expr: sum by (service, reason) (increase(modudrive_db_query_cancelled_total[5m])) > 0
         labels:

@@ -14,13 +14,10 @@ import org.springframework.beans.factory.annotation.Value;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Spec 001 2-4: the block bytes go from the WEB straight to S3; this only signs where they may land —
- * always the caller's own space, so a hash alone never reaches another owner's block. Every block
- * is checked before any URL is handed out. */
+/** Signs only into the caller's own space, so a hash alone never reaches another owner's block. */
 @UseCase
 class PresignBlockUploadsService implements PresignBlockUploadsUseCase {
 
-    /** One request's cap: a commit's needBlocks go out in requests of this many. */
     static final int MAX_BLOCKS_PER_REQUEST = 64;
 
     private final PresignBlockUploadPort presignBlockUploadPort;
@@ -45,7 +42,6 @@ class PresignBlockUploadsService implements PresignBlockUploadsUseCase {
             throw new BusinessException(StorageExceptionCase.INVALID_BLOCK);
         }
         for (Block block : blocks) {
-            // An empty file has no blocks, so an empty block is never needed.
             if (!Blocks.isHash(block.hash()) || block.size() < 1) {
                 throw new BusinessException(StorageExceptionCase.INVALID_BLOCK);
             }
@@ -53,11 +49,11 @@ class PresignBlockUploadsService implements PresignBlockUploadsUseCase {
                 throw new BusinessException(StorageExceptionCase.BLOCK_TOO_LARGE);
             }
         }
-        // The whole request counted at once: a refusal signs nothing, so it uses up nothing.
+
         if (!recordUploadedBlockPort.tryCountUploads(command.getUserId(), blocks.size(), uploadLimit)) {
             throw new BusinessException(StorageExceptionCase.UPLOAD_LIMIT_EXCEEDED);
         }
-        // Schedule → sign (spec 001 2-4-1): see RecordUploadedBlockPort for why.
+
         recordUploadedBlockPort.scheduleSweep(command.getUserId(), blocks.stream().map(Block::hash).toList());
         List<String> urls = new ArrayList<>(blocks.size());
         for (Block block : blocks) {

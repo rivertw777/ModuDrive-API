@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-/** Runs the Lua scripts against a real Redis — the compare-and-count rule lives there, not in Java. */
+/** Runs the Lua scripts against a real Redis: the compare-and-count rule lives there, not in Java. */
 class RedisLoginChallengeStoreTest {
 
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);

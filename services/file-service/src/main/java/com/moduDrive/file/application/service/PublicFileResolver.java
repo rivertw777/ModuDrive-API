@@ -16,15 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Turns a {@code (fileId, key)} pair into a file for the anonymous routes. Access comes from:
- * <ul>
- *   <li>{@code fileId} alone, when the entry or an ancestor folder is LINK-scoped (see
- *       {@link FileAccessGuard#linkRoleFallback});</li>
- *   <li>otherwise {@code key} matching a guest share's invite {@code token} (see
- *       {@link FileShare#createPending}) minted for the entry or a folder above it.</li>
- * </ul>
- * Every rejection is the same FILE_NOT_FOUND, so an anonymous caller can't tell which check
- * failed. Shared by every public route so metadata and download agree on which links are live.
+ * Anonymous routes get in with {@code fileId} alone under a LINK scope, or else with a guest invite {@code key}.
+ * Every rejection is the same FILE_NOT_FOUND, so a caller can't tell which check failed.
  */
 @Component
 @RequiredArgsConstructor
@@ -34,7 +27,6 @@ class PublicFileResolver {
     private final FindFileSharePort findFileSharePort;
     private final FileAccessGuard fileAccessGuard;
 
-    /** The entry at {@code fileId}, if the link or the invite reaches it. */
     File resolve(String fileId, String key) {
         File target = target(fileId);
         List<File> ancestors = fileAccessGuard.ancestorDirectories(target);
@@ -44,8 +36,6 @@ class PublicFileResolver {
         throw notFound();
     }
 
-    /** Live direct children of the directory at {@code fileId}, if the link or the invite
-     * reaches it. */
     List<File> resolveChildren(String fileId, String key) {
         File dir = target(fileId);
         if (!dir.isDirectory()) {
@@ -55,11 +45,7 @@ class PublicFileResolver {
         if (fileAccessGuard.linkRoleFallback(dir, ancestors) == null && !matchesGuestInvite(dir, key, ancestors)) {
             throw notFound();
         }
-        return findFilePort
-                .findByNamespaceIdAndPath(new NamespaceId(dir.getNamespaceId()), dir.fullPath())
-                .stream()
-                .filter(f -> !f.isRemoved())
-                .toList();
+        return findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(dir.getNamespaceId()), dir.fullPath());
     }
 
     private File target(String fileId) {
@@ -69,7 +55,6 @@ class PublicFileResolver {
                 .orElseThrow(this::notFound);
     }
 
-    /** True when {@code key} is a guest invite minted for this entry or a directory above it. */
     private boolean matchesGuestInvite(File target, String key, List<File> ancestors) {
         return parseUuid(key)
                 .flatMap(findFileSharePort::findByToken)

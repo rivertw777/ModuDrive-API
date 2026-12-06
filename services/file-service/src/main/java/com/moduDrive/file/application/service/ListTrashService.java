@@ -34,7 +34,6 @@ class ListTrashService implements ListTrashUseCase {
         List<File> deleted = favoriteEnricher.withFavorites(command.getUserId().value(),
                 findFilePort.findTrashedNotPurged(new NamespaceId(namespace.getId())));
 
-        // Trashing a directory trashes its descendants too; list only the roots.
         Set<String> deletedDirectoryFullPaths = deleted.stream()
                 .filter(File::isDirectory)
                 .map(File::fullPath)
@@ -42,6 +41,6 @@ class ListTrashService implements ListTrashUseCase {
 
         return deleted.stream()
                 .filter(file -> !deletedDirectoryFullPaths.contains(file.getPath()))
-                .collect(Collectors.toList());
+                .toList();
     }
 }

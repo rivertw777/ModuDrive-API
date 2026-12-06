@@ -19,9 +19,6 @@ class PublicDownloadFileController {
 
     private final PublicDownloadFileUseCase publicDownloadFileUseCase;
 
-    /** Gateway permitAll, so no X_USER_ID: {@code fileId} authorizes a LINK-scoped entry, {@code key} a
-     * guest invite, and file-service decides which applies. Otherwise like
-     * {@link DownloadFileController#viewFile}. */
     @GetMapping("/api/v1/storage/public/{fileId}/view")
     public ResponseEntity<byte[]> viewPublicFile(
             @PathVariable String fileId,

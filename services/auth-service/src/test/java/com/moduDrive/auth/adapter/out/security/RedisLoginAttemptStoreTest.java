@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the counting Lua script against a real Redis — the window rule lives there, not in Java. */
+/** Runs the counting Lua script against a real Redis: the window rule lives there, not in Java. */
 class RedisLoginAttemptStoreTest {
 
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);

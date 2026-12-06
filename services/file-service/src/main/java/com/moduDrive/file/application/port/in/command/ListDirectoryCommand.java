@@ -16,7 +16,7 @@ public class ListDirectoryCommand {
     private final NamespaceUserId userId;
     private final FilePath path;
     private final DirectorySort sort;
-    /** Opaque page token from the previous page's response; null for the first page. */
+
     private final String cursor;
     private final int limit;
 

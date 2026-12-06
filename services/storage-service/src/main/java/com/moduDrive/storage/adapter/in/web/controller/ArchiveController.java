@@ -26,9 +26,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-/** Download of one file, or a zip of several files and/or folders, in two steps: prepare (checked, answers JSON),
- * then a plain link to the returned token, so the browser downloads natively with progress and
- * without buffering the whole zip in a Blob. */
+/** Prepare (checked, JSON) then a plain link to a token, so the browser downloads natively. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor
@@ -45,8 +43,6 @@ class ArchiveController {
         return ApiResponse.success(new ArchiveTokenResponse(token));
     }
 
-    /** Gateway permitAll: no X_USER_ID, the picked ids (LINK scope) or {@code key} (guest invite)
-     * are the credential, judged by file-service. */
     @PostMapping("/api/v1/storage/public/archive")
     public ApiResponse<ArchiveTokenResponse> preparePublicArchive(
             @RequestParam(required = false) String key,
@@ -55,8 +51,7 @@ class ArchiveController {
         return ApiResponse.success(new ArchiveTokenResponse(token));
     }
 
-    /** Under the public prefix (gateway permitAll) for both flavors: the single-use token is the
-     * whole credential. */
+    /** Public for both flavors, because the single-use token is the credential. */
     @GetMapping("/api/v1/storage/public/archive/{token}")
     public ResponseEntity<StreamingResponseBody> downloadArchive(@PathVariable String token) {
         Archive archive = openArchiveUseCase.open(token);
@@ -66,8 +61,7 @@ class ArchiveController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(archive.fileName(), StandardCharsets.UTF_8).build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store");
-        // Lets the browser show time left, and mark a download cut short mid-stream as failed
-        // instead of saving the truncated bytes as the file.
+        // Lets the browser detect a truncated download.
         if (archive.contentLength() != null) {
             response.contentLength(archive.contentLength());
         }

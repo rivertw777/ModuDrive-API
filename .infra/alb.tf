@@ -1,4 +1,4 @@
-# The only public entry point: ALB → gateway (002-aws-migration.md 1-4). Everything behind it is in private subnets.
+# The only public entry point, the ALB in front of the gateway. Everything behind it is in private subnets.
 resource "aws_lb" "main" {
   name               = var.project
   load_balancer_type = "application"
@@ -10,7 +10,7 @@ resource "aws_lb" "main" {
   drop_invalid_header_fields = true
   enable_deletion_protection = var.deletion_protection
 
-  # Every request with client IP, status and latency (prod: hardened) — the record WAF and the app
+  # Every request with client IP, status and latency (prod: hardened). It's the record WAF and the app
   # logs don't have for requests that never reached the gateway.
   dynamic "access_logs" {
     for_each = var.hardened ? [1] : []
@@ -32,7 +32,7 @@ resource "aws_lb_target_group" "gateway" {
   vpc_id      = module.vpc.vpc_id
 
   # Actuator lives on the management port, not the app port (where /actuator/** is 404). Two passes
-  # 10s apart put a new task in service — the default (5 × 30s) held every deploy for minutes.
+  # 10s apart put a new task in service, since the default (5 × 30s) held every deploy for minutes.
   health_check {
     port              = "9464"
     path              = "/actuator/health"
@@ -45,7 +45,7 @@ resource "aws_lb_target_group" "gateway" {
   deregistration_delay = var.alb_deregistration_delay
 }
 
-# api.<domain> with a DNS-validated certificate. Without a domain there's only plain HTTP — enough to
+# api.<domain> with a DNS-validated certificate. Without a domain there's only plain HTTP, enough to
 # see the stack answer, not to log in (the __Host- session cookie is HTTPS-only).
 resource "aws_acm_certificate" "api" {
   count = local.domain_based ? 1 : 0

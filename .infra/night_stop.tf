@@ -1,10 +1,6 @@
-# demo sleeps 00:00–08:00 KST (night_stop): tasks scale to zero, then RDS stops; it starts 20 minutes
-# before the tasks come back, which open DB connections on start. ALB, ElastiCache and public IPv4
-# can't stop and keep billing. The NAT instance stays up: after a stop/start it came back without
-# masquerading, so the tasks couldn't reach SSM or ECR, and stopping it saved only ~$0.12 a day.
-# The alarms a sleeping stack trips are muted until the services have had time to start: the AWS ones
-# here, the Grafana Cloud ones by a mute interval (monitoring/alertmanager-grafana-cloud.yaml).
-# A terraform apply during the night puts the services' min/max back and starts their tasks (without a DB).
+# demo sleeps 00:00–08:00 KST: tasks scale to zero, then RDS stops, and RDS starts again before the tasks do.
+# The NAT instance stays up, because after a stop/start it came back without masquerading.
+# The alarms a sleeping stack trips are muted until the services have had time to start.
 locals {
   night_timezone = "Asia/Seoul"
   night_sleep    = "cron(0 0 * * ? *)"

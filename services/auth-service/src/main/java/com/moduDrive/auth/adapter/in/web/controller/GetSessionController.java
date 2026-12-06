@@ -7,10 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Lets the WEB ask "am I logged in?" on startup. The gateway only lets this through with a valid
- * session and has already resolved it into X_USER_ID, so there is nothing left to look up.
- */
+/** "Am I logged in?" check. The gateway already validated the session. */
 @WebAdapter
 @RestController
 class GetSessionController {

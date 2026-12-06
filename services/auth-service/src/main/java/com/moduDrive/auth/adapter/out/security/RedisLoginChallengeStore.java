@@ -18,10 +18,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Logins waiting for their emailed code as {@code login-challenge:{sha256(id)}} hashes (spec 004 2-1).
- * Wrong-code cap, request window and resend cooldown match member-service's sign-up email check.
- */
+/** Limits match member-service's sign-up email check. */
 @Component
 @RequiredArgsConstructor
 class RedisLoginChallengeStore implements LoginChallengePort {
@@ -29,13 +26,13 @@ class RedisLoginChallengeStore implements LoginChallengePort {
     private static final String KEY_PREFIX = "login-challenge:";
     private static final String REQUESTS_PREFIX = "login-code-requests:";
     private static final String COOLDOWN_PREFIX = "login-code-cooldown:";
-    /** How long a login waits for its code — from the login, then from each code sent; the code lives as long. */
+
     static final Duration TTL = Duration.ofMinutes(5);
     private static final int MAX_WRONG_CODES = 5;
-    /** Codes one address can be sent per window — without it, anyone with the password can flood the mailbox. */
+
     static final int MAX_REQUESTS = 5;
     static final Duration REQUEST_WINDOW = Duration.ofMinutes(15);
-    /** Gap between two codes for one address, so a double click or rapid resends don't each send a mail. */
+
     static final Duration RESEND_COOLDOWN = Duration.ofSeconds(30);
     private static final String MISMATCH = "mismatch";
     private static final String EXHAUSTED = "exhausted";
@@ -46,8 +43,6 @@ class RedisLoginChallengeStore implements LoginChallengePort {
             RedisRepository.loadScript("scripts/issue-login-challenge-code.lua", Long.class);
     private static final RedisScript<Long> COUNT_REQUEST_SCRIPT =
             RedisRepository.loadScript("scripts/count-login-code-request.lua", Long.class);
-    private static final RedisScript<String> FIND_EMAIL_SCRIPT =
-            RedisScript.of("return redis.call('HGET', KEYS[1], 'email')", String.class);
     @SuppressWarnings("rawtypes")
     private static final RedisScript<List> CONFIRM_SCRIPT =
             RedisRepository.loadScript("scripts/confirm-login-challenge.lua", List.class);
@@ -70,7 +65,7 @@ class RedisLoginChallengeStore implements LoginChallengePort {
 
     @Override
     public MemberEmail findEmail(LoginChallengeId challengeId) {
-        String email = redisRepository.executeScript(FIND_EMAIL_SCRIPT, List.of(key(challengeId)));
+        String email = redisRepository.hashGet(key(challengeId), "email");
         if (email == null) {
             throw new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_EXPIRED);
         }
@@ -109,7 +104,6 @@ class RedisLoginChallengeStore implements LoginChallengePort {
             throw new BusinessException(AuthExceptionCase.INVALID_LOGIN_VERIFICATION_CODE);
         }
         if (result.size() == 2 && EXHAUSTED.equals(result.get(0))) {
-            // The code can't be used any more, so a new one can be asked for at once.
             redisRepository.delete(cooldownKey(new MemberEmail((String) result.get(1))));
             throw new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_ATTEMPTS_EXCEEDED);
         }
@@ -125,7 +119,6 @@ class RedisLoginChallengeStore implements LoginChallengePort {
         return KEY_PREFIX + SecureTokens.sha256Hex(challengeId.value());
     }
 
-    /** Keyed like the request count, so a differently-cased address can't dodge the cooldown. */
     static String cooldownKey(MemberEmail memberEmail) {
         return COOLDOWN_PREFIX + tag(memberEmail);
     }
@@ -134,9 +127,7 @@ class RedisLoginChallengeStore implements LoginChallengePort {
         return REQUESTS_PREFIX + tag(memberEmail);
     }
 
-    /** The request count and cooldown share a Redis Cluster hash slot: the script that counts a request
-     * touches both, which MemoryDB (prod) only allows within one slot. The address is hashed — it may
-     * contain braces itself ("}a@x.com" is valid), which would end the tag early. */
+    /** Hash tag so the script's keys share one cluster slot. Hashed, since an address may contain braces. */
     private static String tag(MemberEmail memberEmail) {
         return "{" + SecureTokens.sha256Hex(memberEmail.normalized()) + "}";
     }

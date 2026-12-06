@@ -1,5 +1,5 @@
-# Grafana Cloud alertmanager (monitoring.tf): .docker/observability/alertmanager.yml with the webhook URLs
-# inline — routing, channels and the message (discord.tmpl) are the same. Rendered by Terraform (templatefile).
+# Grafana Cloud alertmanager (monitoring.tf). It is .docker/observability/alertmanager.yml with the webhook URLs
+# inline, and routing, channels and the message (discord.tmpl) are the same. Rendered by Terraform (templatefile).
 alertmanager_config: |
   route:
     receiver: service
@@ -25,7 +25,7 @@ alertmanager_config: |
         mute_time_intervals: [night]
 %{ endif ~}
 %{ if night_stop ~}
-  # night_stop.tf: the stack sleeps 00:00–08:00 and has until 08:20 to come back.
+  # The stack sleeps 00:00–08:00 (night_stop.tf) and has until 08:20 to come back.
   time_intervals:
     - name: night
       time_intervals:

@@ -1,10 +1,11 @@
 package com.moduDrive.file.adapter.out.persistence;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.file.domain.model.DirectorySort;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.ScrollPosition;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.Base64;
@@ -14,16 +15,12 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A keyset {@link ScrollPosition} as an opaque URL-safe token. Each key is stored as
- * {@code [typeTag, stringValue]}: a bare JSON value would lose the type Hibernate needs to rebuild
- * the keyset predicate (a UUID, a {@code LocalDateTime}).
- *
- * <p>The token carries the {@link DirectorySort} it was minted under: replayed under another sort
- * it would fail mid-query with a 500, so {@link #decode} rejects it as bad input.
+ * A keyset {@link ScrollPosition} as an opaque token. Keys keep a type tag so Hibernate can rebuild them.
+ * The token carries its {@link DirectorySort}; replayed under another sort it is rejected.
  */
 final class DirectoryCursorCodec {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonMapper JSON = new JsonMapper();
     private static final TypeReference<Map<String, List<String>>> SHAPE = new TypeReference<>() {};
     private static final String SORT_KEY = "_sort";
     private static final int MAX_CURSOR_LENGTH = 512;
@@ -41,7 +38,7 @@ final class DirectoryCursorCodec {
         Map<String, List<String>> raw;
         try {
             raw = JSON.readValue(Base64.getUrlDecoder().decode(cursor), SHAPE);
-        } catch (Exception e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             throw new IllegalArgumentException("invalid directory cursor", e);
         }
         List<String> taggedSort = raw.remove(SORT_KEY);
@@ -67,12 +64,7 @@ final class DirectoryCursorCodec {
         Map<String, List<String>> raw = new LinkedHashMap<>();
         keyset.getKeys().forEach((key, value) -> raw.put(key, tag(value)));
         raw.put(SORT_KEY, List.of("string", sort.name()));
-        try {
-            return Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(JSON.writeValueAsBytes(raw));
-        } catch (Exception e) {
-            throw new IllegalStateException("failed to encode directory cursor", e);
-        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(JSON.writeValueAsBytes(raw));
     }
 
     private static List<String> tag(Object value) {

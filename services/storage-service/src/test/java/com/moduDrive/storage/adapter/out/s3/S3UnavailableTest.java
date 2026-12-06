@@ -21,7 +21,7 @@ class S3UnavailableTest {
     }
 
     @Test
-    @DisplayName("실패한 조회가 스스로 끊은 HEAD는 세지 않는다 — 실패 하나가 서킷을 열지 않게")
+    @DisplayName("실패한 조회가 스스로 끊은 HEAD는 세지 않는다: 실패 하나가 서킷을 열지 않게")
     void doesNotCountACallWeAborted() {
         assertThat(unavailable.test(AbortedException.create("interrupted"))).isFalse();
     }

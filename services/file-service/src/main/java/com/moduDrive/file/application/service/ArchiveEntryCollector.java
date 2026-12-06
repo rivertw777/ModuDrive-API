@@ -23,12 +23,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Lays out already-authorized roots as zip entries, for both the signed-in and the public zip
- * routes. Access is checked on the roots only: access to a folder reaches everything under it and
- * every role has DOWNLOAD. The size caps live here so both the prepare and the download step
- * (which re-resolves) enforce them.
- */
+/** Lays out already-authorized roots as zip entries. The size caps live here so both steps enforce them. */
 @Component
 @RequiredArgsConstructor
 class ArchiveEntryCollector {
@@ -41,7 +36,6 @@ class ArchiveEntryCollector {
     private final FindFileVersionsPort findFileVersionsPort;
 
     List<ArchiveEntry> collect(List<File> roots) {
-        // zip path -> file, insertion-ordered so a folder's own entry precedes its contents.
         Map<String, File> laidOut = new LinkedHashMap<>();
         Set<String> rootNames = new HashSet<>();
         for (File root : withoutNested(roots)) {
@@ -57,7 +51,7 @@ class ArchiveEntryCollector {
                     .forEach(descendant -> laidOut.put(
                             name + descendant.fullPath().substring(rootPath.length()) + (descendant.isDirectory() ? "/" : ""),
                             descendant));
-            // Checked per root, so a huge pick stops before every other root is expanded too.
+
             requireWithinLimits(laidOut.values());
         }
 
@@ -74,7 +68,7 @@ class ArchiveEntryCollector {
                 entries.add(new ArchiveEntry(path, null));
                 return;
             }
-            // Purged since it was listed (its versions went with it) — nothing to put in the zip.
+            // Purged since it was listed.
             FileVersion version = versions.get(file.getCurrentVersionId());
             if (version != null) {
                 entries.add(new ArchiveEntry(path, version));
@@ -83,8 +77,7 @@ class ArchiveEntryCollector {
         return entries;
     }
 
-    /** Drops a pick that sits inside another picked folder — the folder already carries it, and
-     * keeping both would zip (and meter) the same bytes twice. */
+    /** Drops a pick inside another picked folder, so it isn't zipped twice. */
     private static List<File> withoutNested(List<File> roots) {
         return roots.stream()
                 .filter(root -> roots.stream().noneMatch(other -> other.isDirectory()
@@ -101,9 +94,7 @@ class ArchiveEntryCollector {
         }
     }
 
-    /** Roots can come from different folders (search, recent), so two may share a name —
-     * number the later ones "(1)", "(2)" before the extension, like a browser does. Names inside
-     * a folder are already unique. */
+    /** Roots from different folders may share a name: number the later ones "(1)", "(2)". */
     private static String uniqueName(File root, Set<String> taken) {
         String name = root.getName();
         int dot = root.isDirectory() ? -1 : name.lastIndexOf('.');

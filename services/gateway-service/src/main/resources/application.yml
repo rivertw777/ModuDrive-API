@@ -5,31 +5,24 @@ spring:
     import:
       - "classpath:application-core.yml"
       - "classpath:application-observability.yml"
-  # Reactive chains hop threads, so the MDC (traceId/spanId in every log line) would be empty
-  # without restoring it from the Reactor context on each hop.
+  # Restores the MDC (traceId/spanId) on each Reactor thread hop.
   reactor:
     context-propagation: auto
-  # Per-route request timer (spring_cloud_gateway_requests_seconds_*) — off by default since Gateway 5.
-  # The route error and slow-request alerts read it (spec 009 4).
+  # The route error and slow-request alerts read this timer.
   cloud:
     gateway:
       server:
         webflux:
           metrics:
             enabled: true
-          # Every backend is reached through this task's Service Connect Envoy, which closes connections
-          # idle past its timeout. Dropping ours first keeps a request off one it already closed (a 502).
+          # Shorter than Service Connect's idle timeout, or a reused closed connection is a 502.
           httpclient:
             pool:
               max-idle-time: 30s
               eviction-interval: 10s
 
 resilience4j:
-  # Spring Cloud CircuitBreaker puts a semaphore bulkhead on every route circuit, sized by this default —
-  # Resilience4j's own is 25 at once with no wait, so a route's 26th concurrent request (a long download, say)
-  # got a 503. A last guard against requests piling up when a service hangs, set like Envoy's per-cluster
-  # max_requests (1024): normal traffic never reaches it. What each service can take, it caps itself
-  # (storage-service's S3 bulkheads, spec 006 2-4-4).
+  # Resilience4j's default of 25 refused a route's 26th concurrent download. Only a last guard now.
   bulkhead:
     configs:
       default:
@@ -46,8 +39,7 @@ resilience4j:
     configs:
       default:
         registerHealthIndicator: true
-        # The failure rate over the last 10 seconds, not the last 10 calls: under heavy traffic 10 calls
-        # are a few milliseconds, and a blip that short would open the circuit (spec 006 1-1-2).
+        # Time-based, because under load 10 calls last milliseconds and a blip would open the circuit.
         slidingWindowType: TIME_BASED
         slidingWindowSize: 10
         minimumNumberOfCalls: 10
@@ -59,7 +51,7 @@ resilience4j:
         record-exceptions:
           - java.util.concurrent.TimeoutException
           - io.netty.channel.AbstractChannel$AnnotatedConnectException
-          # The target's IP is gone (stopped container, terminated task) — without this a route counts it as success.
+          # The target's IP is gone (stopped container, terminated task): without this a route counts it as success.
           - java.net.NoRouteToHostException
           - java.net.UnknownHostException
           # The session check's connect failure (AuthClient); routes never throw it.
@@ -86,8 +78,7 @@ resilience4j:
       notificationServiceCircuitBreaker:
         baseConfig: default
 
-# /readyz on the public port (actuator itself stays on 9464): what the Route 53 health check calls from
-# outside (monitoring.tf), so it walks the user's path — DNS, certificate, WAF, ALB, gateway.
+# /readyz on the public port, for the Route 53 health check.
 management:
   endpoint:
     health:

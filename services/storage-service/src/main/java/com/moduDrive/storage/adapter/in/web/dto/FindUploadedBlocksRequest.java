@@ -9,6 +9,6 @@ import java.util.UUID;
 
 public record FindUploadedBlocksRequest(
         @NotNull UUID ownerId,
-        // 1,280 = 5GB / 4MB, the most blocks a commit can name.
+        // 5GB / 4MB
         @NotNull @Size(max = 1280) List<@NotNull @Pattern(regexp = "[0-9a-f]{64}") String> hashes
 ) {}

@@ -70,7 +70,7 @@ class CsrfOriginGuardFilterTest {
     class WhenFromDisallowedOrigin {
 
         @Test
-        @DisplayName("경로와 상관없이 403 — 로그인도 막는다 (로그인 CSRF)")
+        @DisplayName("경로와 상관없이 403: 로그인도 막는다 (로그인 CSRF)")
         void rejectsOnAnyPathIncludingLogin() {
             assertForbidden(exchange(HttpMethod.POST, "/api/v1/auth/login", HttpHeaders.ORIGIN, "https://attacker.example"));
             assertForbidden(exchange(HttpMethod.DELETE, "/api/v1/files/some-id", HttpHeaders.ORIGIN, "https://attacker.example"));

@@ -32,7 +32,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The drive usage counter on real Postgres with real transactions — the slice's per-test rollback
+/** The drive usage counter on real Postgres with real transactions: the slice's per-test rollback
  * transaction is off, so each step commits and the rows are cleaned up. */
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

@@ -1,4 +1,4 @@
-"""Purges one 10k-file folder and prints the statements that took the most time — first step when a purge
+"""Purges one 10k-file folder and prints the statements that took the most time, the first step when a purge
 is slow. Needs pg_stat_statements on."""
 import psycopg, time
 from cascade import DB, seed, http, reset_stats

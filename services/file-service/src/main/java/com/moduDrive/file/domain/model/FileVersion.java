@@ -7,16 +7,15 @@ import lombok.Getter;
 import java.util.List;
 import java.util.UUID;
 
-/** One version of a file: the ordered SHA-256 hashes of its 4MB blocks (the blocklist). The blocks
- * themselves live at {@code blocks/{ownerId}/{hash}} and are shared by every version, of any of the
- * owner's files, that has the same bytes. */
+/** A version is its blocklist: the ordered SHA-256 hashes of its 4MB blocks, shared across the owner's files. */
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class FileVersion {
 
-    // Must equal storage-service's storage.block-size and WEB's CHUNK_SIZE: the blocklist's shape
-    // is checked against it.
+    // Must equal storage-service's storage.block-size and WEB's CHUNK_SIZE.
     public static final int BLOCK_SIZE = 4 * 1024 * 1024;
+    // Must equal WEB's MAX_FILE_SIZE.
+    public static final long MAX_FILE_SIZE_BYTES = 5L * 1024 * 1024 * 1024;
 
     private final UUID id;
     private final UUID fileId;
@@ -44,7 +43,6 @@ public class FileVersion {
                 List.copyOf(hashes.value()));
     }
 
-    /** How many blocks a file of {@code size} bytes splits into — 0 for an empty file. */
     public static long blockCountFor(long size) {
         return (size + BLOCK_SIZE - 1) / BLOCK_SIZE;
     }
@@ -53,8 +51,7 @@ public class FileVersion {
     public record FileVersionFileId(UUID value) {}
     public record FileVersionOwnerId(UUID value) {}
     public record FileVersionFileSize(Long value) {}
-    /** Picked by the client per upload attempt, so a commit whose response was lost can be sent
-     * again and get back the version it already made. */
+    /** Client-picked per upload, so a resent commit gets back the version it already made. */
     public record FileVersionUploadId(UUID value) {}
     public record FileVersionHashes(List<String> value) {}
 }

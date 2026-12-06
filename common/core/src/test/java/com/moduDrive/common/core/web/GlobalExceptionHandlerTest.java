@@ -1,34 +1,43 @@
 package com.moduDrive.common.core.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.core.exception.ExceptionCase;
+import feign.FeignException;
+import feign.Request;
+import feign.Response;
 import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.ErrorResponseException;
-import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTest {
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler(new ObjectMapper());
+    private final GlobalExceptionHandler handler = new GlobalExceptionHandler(new JsonMapper());
 
     @Nested
     @DisplayName("처리되지 않은 예외가 발생했을 때")
@@ -151,6 +160,105 @@ class GlobalExceptionHandlerTest {
                     handler.handleBusinessException(exception(HttpStatus.SERVICE_UNAVAILABLE));
 
             assertThat(response.getHeaders().containsHeader(GlobalExceptionHandler.DEPENDENCY_UNAVAILABLE_HEADER)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("다른 서비스 호출이 에러로 끝났을 때")
+    class WhenAFeignCallFails {
+
+        @Test
+        @DisplayName("상대의 상태와 메시지를 그대로 전한다")
+        void passesOnTheStatusAndMessage() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(404, "{\"status\":\"NOT_FOUND\",\"message\":\"회원이 없습니다.\"}"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(response.getBody().getMessage()).isEqualTo("회원이 없습니다.");
+        }
+
+        @Test
+        @DisplayName("본문이 JSON이 아니어도 ApiResponse로 답한다")
+        void answersWithAnApiResponseForANonJsonBody() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(502, "<html><body>Bad Gateway</body></html>"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+            assertThat(response.getBody().getMessage()).isEqualTo("외부 서비스 오류");
+        }
+
+        @Test
+        @DisplayName("message가 문자열이 아니면 기본 메시지로 답한다")
+        void usesTheDefaultMessageWhenItIsNotText() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(400, "{\"message\":{\"field\":\"email\"}}"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage()).isEqualTo("외부 서비스 오류");
+        }
+
+        @Test
+        @DisplayName("표준에 없는 상태 코드는 500으로 답한다")
+        void answers500ForAnUnknownStatus() {
+            ResponseEntity<ApiResponse<Object>> response =
+                    handler.handleFeignException(feignError(599, "{\"message\":\"x\"}"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+
+        @Test
+        @DisplayName("본문이 비어 있으면 500으로 답한다")
+        void answers500ForAnEmptyBody() {
+            ResponseEntity<ApiResponse<Object>> response = handler.handleFeignException(feignError(503, ""));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(response.getBody().getMessage()).isEqualTo("외부 서비스 오류");
+        }
+
+        private FeignException feignError(int status, String body) {
+            Request request = Request.create(Request.HttpMethod.GET, "http://member-service/internal",
+                    Map.of(), null, StandardCharsets.UTF_8, null);
+            Response response = Response.builder()
+                    .status(status)
+                    .request(request)
+                    .headers(Map.of())
+                    .body(body, StandardCharsets.UTF_8)
+                    .build();
+            return FeignException.errorStatus("MemberClient#find", response);
+        }
+    }
+
+    @Nested
+    @DisplayName("필수 헤더나 파라미터가 없을 때")
+    class WhenAHeaderOrParameterIsMissing {
+
+        @Test
+        @DisplayName("내부 헤더 이름을 드러내지 않는다")
+        void doesNotRevealTheHeaderName() throws NoSuchMethodException {
+            MethodParameter parameter = new MethodParameter(
+                    WhenAHeaderOrParameterIsMissing.class.getDeclaredMethod("handler", UUID.class), 0);
+
+            ResponseEntity<ApiResponse<Object>> response = handler.handleMissingRequestHeaderException(
+                    new MissingRequestHeaderException("X_USER_ID", parameter));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage())
+                    .isEqualTo("필수 요청 헤더가 없습니다.")
+                    .doesNotContain("X_USER_ID");
+        }
+
+        @Test
+        @DisplayName("빠진 파라미터 이름만 알려준다")
+        void namesOnlyTheMissingParameter() {
+            ResponseEntity<ApiResponse<Object>> response = handler.handleMissingServletRequestParameterException(
+                    new MissingServletRequestParameterException("path", "String"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage()).isEqualTo("필수 요청 파라미터가 없습니다: path");
+        }
+
+        @SuppressWarnings("unused")
+        private void handler(UUID userId) {
         }
     }
 

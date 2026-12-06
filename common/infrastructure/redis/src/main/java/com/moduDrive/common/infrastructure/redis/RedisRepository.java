@@ -28,13 +28,17 @@ public class RedisRepository {
         return redisTemplate.opsForValue().get(key);
     }
 
+    public String hashGet(String key, String field) {
+        return redisTemplate.<String, String>opsForHash().get(key, field);
+    }
+
     /** One round trip for many keys; a missing key comes back as null at its position. */
     public List<String> multiGet(List<String> keys) {
         List<String> values = redisTemplate.opsForValue().multiGet(keys);
         return values == null ? Collections.nCopies(keys.size(), null) : values;
     }
 
-    /** Atomic read-and-remove — for single-use tokens, so two concurrent redeems can't both win. */
+    /** Reads and removes atomically, so two concurrent redeems of a single-use token can't both win. */
     public String getAndDelete(String key) {
         return redisTemplate.opsForValue().getAndDelete(key);
     }
@@ -43,14 +47,14 @@ public class RedisRepository {
         redisTemplate.delete(key);
     }
 
-    /** Adds the members, or moves those already there to {@code score} — one ZADD. */
+    /** Adds the members, or moves those already there to {@code score}: one ZADD. */
     public void addToSortedSet(String key, Collection<String> members, double score) {
         redisTemplate.opsForZSet().add(key, members.stream()
                 .map(member -> ZSetOperations.TypedTuple.of(member, score))
                 .collect(Collectors.toSet()));
     }
 
-    /** Each member's score, in order — null where it isn't in the set (ZMSCORE). */
+    /** Each member's score, in order: null where it isn't in the set (ZMSCORE). */
     public List<Double> scoresInSortedSet(String key, List<String> members) {
         return redisTemplate.opsForZSet().score(key, members.toArray());
     }

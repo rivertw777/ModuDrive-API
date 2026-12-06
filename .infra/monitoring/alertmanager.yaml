@@ -1,4 +1,4 @@
-# AMP alertmanager (monitoring.tf): the same routing as local (.docker/observability/alertmanager.yml),
+# AMP alertmanager (monitoring.tf), with the same routing as local (.docker/observability/alertmanager.yml),
 # out through SNS to the Discord forwarder Lambda. The message is discord.tmpl, shared with local. The
 # channel attribute picks the webhook. Rendered by Terraform (templatefile).
 alertmanager_config: |
@@ -25,7 +25,7 @@ alertmanager_config: |
   templates:
     - discord
   receivers:
-    # The Lambda pings the heartbeat service instead of posting to Discord — so the ping proves SNS and
+    # The Lambda pings the heartbeat service instead of posting to Discord: so the ping proves SNS and
     # the Lambda alive too.
     - name: heartbeat
       sns_configs:

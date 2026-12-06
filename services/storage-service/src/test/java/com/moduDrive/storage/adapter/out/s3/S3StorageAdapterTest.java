@@ -184,7 +184,7 @@ class S3StorageAdapterTest {
                 return ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), key.equals(keyOf(HELLO)) ? HELLO : WORLD);
             }).given(s3Client).getObjectAsBytes(any(GetObjectRequest.class));
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            // Default circuit: this class's 2-call window would open on the one failure and refuse the retry.
+            // The default circuit, because this class's 2-call window would open on the one failure and refuse the retry.
             StorageProperties properties = new StorageProperties();
             properties.getS3().setBucket("test-bucket");
             S3StorageAdapter lenient = new S3StorageAdapter(s3Client, properties, CircuitBreakerRegistry.ofDefaults(), bulkheads);
@@ -231,7 +231,7 @@ class S3StorageAdapterTest {
     }
 
     @Nested
-    @DisplayName("commit 전에 올라온 블록을 확인할 때 (spec 001 2-3)")
+    @DisplayName("commit 전에 올라온 블록을 확인할 때")
     class WhenFindingUploaded {
 
         private void headReturns(String hash, Instant lastModified, String checksum, long size) {
@@ -263,7 +263,7 @@ class S3StorageAdapterTest {
         }
 
         @Test
-        @DisplayName("체크섬 없이 올라왔거나 다른 체크섬이면 뺀다 — URL 서명에만 기대지 않는다")
+        @DisplayName("체크섬 없이 올라왔거나 다른 체크섬이면 뺀다: URL 서명에만 기대지 않는다")
         void leavesOutABlockWithoutTheMatchingChecksum() {
             headReturns(HASH_A, Instant.now(), null, 4);
             headReturns(HASH_B, Instant.now(), Blocks.sha256Base64(HASH_A), 4);
@@ -292,7 +292,7 @@ class S3StorageAdapterTest {
     }
 
     @Nested
-    @DisplayName("올라온 블록을 많이 확인할 때 — 목록으로 (spec 001 2-3)")
+    @DisplayName("올라온 블록을 많이 확인할 때는 목록으로 확인한다")
     class WhenFindingManyUploaded {
 
         /** The bucket as a sorted key → object map, listed a page at a time like S3. */
@@ -479,7 +479,7 @@ class S3StorageAdapterTest {
     }
 
     @Nested
-    @DisplayName("S3가 응답하지 않을 때 (spec 006 2-4)")
+    @DisplayName("S3가 응답하지 않을 때")
     class WhenS3IsDown {
 
         @Test

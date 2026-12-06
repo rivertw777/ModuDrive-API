@@ -11,7 +11,7 @@ resource "aws_s3_bucket" "logs" {
   count = var.hardened ? 1 : 0
 
   bucket = "${var.project}-logs-${local.account_id}"
-  # Write once: not even an intruder holding s3:DeleteObject can erase their tracks in the first year.
+  # Write once, so not even an intruder holding s3:DeleteObject can erase their tracks in the first year.
   # Only settable at creation.
   object_lock_enabled = true
 
@@ -130,7 +130,7 @@ data "aws_iam_policy_document" "logs_bucket" {
     }
   }
 
-  # ALB access logs — Seoul predates the log-delivery service principal, so it's ELB's account.
+  # ALB access logs. Seoul predates the log-delivery service principal, so it's ELB's account.
   statement {
     actions   = ["s3:PutObject"]
     resources = ["${aws_s3_bucket.logs[0].arn}/alb/AWSLogs/${local.account_id}/*"]
@@ -141,7 +141,7 @@ data "aws_iam_policy_document" "logs_bucket" {
   }
 
   # CloudTrail, Config and VPC Flow Logs (delivery.logs) each check the bucket, then write under
-  # their own prefix — only on behalf of this account.
+  # their own prefix, only on behalf of this account.
   statement {
     actions   = ["s3:GetBucketAcl", "s3:ListBucket"]
     resources = [aws_s3_bucket.logs[0].arn]
@@ -304,7 +304,7 @@ resource "aws_config_configuration_recorder" "main" {
     include_global_resource_types = true
   }
 
-  # Every Fargate task start/stop changes an ENI — recorded continuously that's the bulk of the Config
+  # Every Fargate task start/stop changes an ENI. Recorded continuously, that's the bulk of the Config
   # bill, and no Security Hub control needs ENIs by the minute.
   recording_mode {
     recording_frequency = "CONTINUOUS"
@@ -351,7 +351,7 @@ resource "aws_securityhub_standards_subscription" "main" {
   depends_on = [aws_securityhub_account.main, aws_config_configuration_recorder_status.main]
 }
 
-# Account-wide defaults CIS/FSBP check first (S3.1, IAM.28, EC2.7) — free, one resource each.
+# Account-wide defaults CIS/FSBP check first (S3.1, IAM.28, EC2.7). They're free, one resource each.
 resource "aws_s3_account_public_access_block" "main" {
   count = var.hardened ? 1 : 0
 

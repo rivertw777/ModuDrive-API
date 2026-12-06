@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @PersistenceAdapter
 @RequiredArgsConstructor
@@ -36,8 +35,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
             try {
                 return fileMapper.mapFileShareToDomain(fileShareRepository.save(entity));
             } catch (DataIntegrityViolationException e) {
-                // A concurrent duplicate invite passes ShareFileService's existsBy check and hits
-                // the unique constraint here.
+                // A concurrent duplicate invite.
                 throw new BusinessException(FileExceptionCase.FILE_SHARE_ALREADY_EXISTS);
             }
         }
@@ -45,8 +43,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         FileShareJpaEntity entity = fileShareRepository.findById(fileShare.getId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_SHARE_NOT_FOUND));
         entity.applyGrantedRole(fileShare.getRole());
-        // Only a pending -> claimed transition touches sharedWithUserId.
-        // ClaimPendingFileSharesService pre-checks for a colliding grant first.
+
         if (entity.getSharedWithUserId() == null && fileShare.getSharedWithUserId() != null) {
             entity.applyClaim(fileShare.getSharedWithUserId());
         }
@@ -110,7 +107,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         return fileShareRepository.findByFileId(fileId.value())
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -123,7 +120,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         return fileShareRepository.findBySharedWithUserIdOrderByCreatedAtDesc(sharedWithUserId)
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override
@@ -131,6 +128,6 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         return fileShareRepository.findByGranteeEmailAndSharedWithUserIdIsNull(granteeEmail)
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
-                .collect(Collectors.toList());
+                .toList();
     }
 }

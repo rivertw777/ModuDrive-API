@@ -5,15 +5,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Clock-triggered inbound adapter. No ShedLock: the sweep claims each block atomically in Redis,
- * so instances running it at the same time split the work instead of repeating it. */
+/** No ShedLock needed. Each block is claimed atomically in Redis, so instances split the work. */
 @Component
 @RequiredArgsConstructor
 class UncommittedUploadScheduler {
 
     private final PurgeUncommittedUploadsUseCase purgeUncommittedUploadsUseCase;
 
-    @Scheduled(fixedDelay = 60 * 60 * 1000) // hourly
+    @Scheduled(fixedDelay = 60 * 60 * 1000)
     public void purgeUncommittedUploads() {
         purgeUncommittedUploadsUseCase.purgeUncommittedUploads();
     }

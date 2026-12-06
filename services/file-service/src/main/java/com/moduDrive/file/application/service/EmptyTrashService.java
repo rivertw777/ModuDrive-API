@@ -27,8 +27,7 @@ class EmptyTrashService implements EmptyTrashUseCase {
     private final FindFilePort findFilePort;
     private final FilePurger filePurger;
 
-    // Not @Transactional: FilePurger.purgeRoot runs each root in its own transaction, so one
-    // root's failure doesn't roll back the others.
+    // Each root is purged in its own transaction, so this method is not @Transactional.
     @Override
     public void emptyTrash(EmptyTrashCommand command) {
         Namespace namespace = findNamespacePort.findByUserId(command.getUserId())
@@ -37,7 +36,7 @@ class EmptyTrashService implements EmptyTrashUseCase {
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         List<File> deleted = findFilePort.findTrashedNotPurged(namespaceId);
 
-        // Only the roots: purging a trashed directory already cascades onto its descendants.
+        // Only the roots, because purging a directory cascades.
         Set<String> deletedDirectoryFullPaths = deleted.stream()
                 .filter(File::isDirectory)
                 .map(File::fullPath)

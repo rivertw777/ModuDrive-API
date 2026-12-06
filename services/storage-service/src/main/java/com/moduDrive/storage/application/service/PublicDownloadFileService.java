@@ -12,8 +12,6 @@ import org.springframework.beans.factory.annotation.Value;
 import java.util.List;
 import java.util.UUID;
 
-/** Anonymous counterpart of {@link DownloadFileService}: the file is resolved by {@code (fileId, key)}
- * and file-service decides whether that still grants access. */
 @UseCase
 class PublicDownloadFileService implements PublicDownloadFileUseCase {
 
@@ -54,11 +52,7 @@ class PublicDownloadFileService implements PublicDownloadFileUseCase {
         return getFileVersionPort.getPublicVersion(command.getFileId(), command.getKey());
     }
 
-    /** Always the file, never {@code key}: file-service ignores {@code key} for a LINK-scoped file, so
-     * metering by key would let anyone get a fresh bucket per request with a random {@code ?key=}.
-     * Every anonymous visitor of one file shares one window, and the owner's user-scoped quota is
-     * separate. {@code locate()} has already validated {@code fileId}; normalizing it through
-     * {@code UUID.fromString} keeps re-cased spellings from minting a second bucket. */
+    /** By file, not {@code key}: a random {@code ?key=} would otherwise get a fresh bucket each time. */
     private static String quotaScope(PublicDownloadFileCommand command) {
         return "public:" + UUID.fromString(command.getFileId());
     }

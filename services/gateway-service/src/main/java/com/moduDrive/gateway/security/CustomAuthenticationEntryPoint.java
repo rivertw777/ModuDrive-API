@@ -1,7 +1,5 @@
 package com.moduDrive.gateway.security;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.common.core.web.GlobalExceptionHandler;
 import lombok.RequiredArgsConstructor;
@@ -15,13 +13,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import reactor.util.function.Tuple2;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Answers with the same {@link ApiResponse} error body every other service returns. */
 @Component
 @RequiredArgsConstructor
 class CustomAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     @Override
     public Mono<Void> commence(ServerWebExchange exchange, AuthenticationException ex) {
@@ -36,9 +35,9 @@ class CustomAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {
             response.getHeaders().set(HttpHeaders.RETRY_AFTER, GlobalExceptionHandler.RETRY_AFTER_SECONDS);
         }
         try {
-            byte[] body = objectMapper.writeValueAsBytes(ApiResponse.error(status, authError.getT2()));
+            byte[] body = jsonMapper.writeValueAsBytes(ApiResponse.error(status, authError.getT2()));
             return response.writeWith(Mono.just(response.bufferFactory().wrap(body)));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return Mono.error(e);
         }
     }

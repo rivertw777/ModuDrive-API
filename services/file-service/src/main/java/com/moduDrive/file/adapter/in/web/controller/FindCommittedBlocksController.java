@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Internal route for storage-service's uncommitted-upload sweep; the gateway doesn't expose it. */
+/** Internal route; the gateway doesn't expose it. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

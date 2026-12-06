@@ -20,8 +20,7 @@ interface SpringDataFileVersionRepository extends JpaRepository<FileVersionJpaEn
 
     List<FileVersionJpaEntity> findByUploadIdIn(Collection<UUID> uploadIds);
 
-    // Bulk deletes for a purge — the blocklist (an element collection) first, since a JPQL/native
-    // delete of the version rows doesn't cascade to it.
+    // The blocklist goes first because a bulk delete doesn't cascade to the element collection.
     @Modifying
     @Query(value = "delete from file_version_block where version_id in "
             + "(select id from file_version where file_id = any(:fileIds))", nativeQuery = true)
@@ -31,10 +30,7 @@ interface SpringDataFileVersionRepository extends JpaRepository<FileVersionJpaEn
     @Query(value = "delete from file_version where file_id = any(:fileIds)", nativeQuery = true)
     void deleteByFileIds(@Param("fileIds") UUID[] fileIds);
 
-    // Files over the version cap, or with an old version besides the current one — the current is
-    // always the newest (a commit makes its new version current), so with more than one version the
-    // oldest isn't current. Keyset on file_id. A file listed here may still have nothing to drop
-    // once locked; findVersionsToPrune decides exactly.
+    // Candidates only; findVersionsToPrune decides exactly.
     @Query(value = "select v.file_id from file_version v where v.file_id > :after "
             + "group by v.file_id "
             + "having count(*) > :keep or (count(*) > 1 and min(v.created_at) < :cutoff) "
@@ -43,9 +39,7 @@ interface SpringDataFileVersionRepository extends JpaRepository<FileVersionJpaEn
     List<UUID> findFileIdsWithVersionsToPrune(@Param("cutoff") LocalDateTime cutoff, @Param("keep") int keep,
                                               @Param("after") UUID after, @Param("limit") int limit);
 
-    // The file's versions the retention rule drops: never the current one, otherwise any older
-    // than the cutoff or outside the newest :keep. Only a live file's — a trashed one's versions all go
-    // with its purge, and pruning it would lock blocks then the file against the purge's file-then-blocks.
+    // Never the current version. Live files only: a trashed file's versions go with its purge.
     @Query(value = "select v.* from file_version v join file f on f.id = v.file_id "
             + "where v.file_id = :fileId and f.status = 'UPLOADED' and v.id is distinct from f.current_version_id "
             + "and (v.created_at < :cutoff or v.id not in ("

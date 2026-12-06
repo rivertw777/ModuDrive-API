@@ -45,8 +45,8 @@ resource "aws_iam_role_policy" "execution_secrets" {
   policy = data.aws_iam_policy_document.execution_secrets.json
 }
 
-# What each service's code touches — least privilege, so a compromised service can't reach another's
-# queues (005-messaging-spec 1-2-2). LocalStack checks none of this: a missing permission shows up only
+# What each service's code touches, with least privilege so a compromised service can't reach another's
+# queues. LocalStack checks none of this, so a missing permission shows up only
 # on AWS, as AccessDenied. Keep in step with the *Queues constants and @SqsListener.
 locals {
   queue_producers = {
@@ -82,7 +82,7 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # @SqsListener: receive, delete on success, back off by changing visibility, read the redrive policy.
+  # @SqsListener needs to receive, delete on success, back off by changing visibility, read the redrive policy.
   dynamic "statement" {
     for_each = contains(keys(local.queue_consumers), each.key) ? [1] : []
     content {
@@ -103,8 +103,8 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # Blocks: put through the presigned URLs it signs, get on download and lookup, delete on purge.
-  # No CreateBucket (002-aws-migration.md 1-8).
+  # Blocks are put through the presigned URLs it signs, read on download and lookup, deleted on purge.
+  # No CreateBucket.
   dynamic "statement" {
     for_each = each.key == "storage" ? [1] : []
     content {
@@ -113,9 +113,9 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # Without ListBucket S3 answers a HEAD on a missing key with 403, not 404 — and a missing block is
-  # the usual answer: the commit's lookup and the sweep both HEAD blocks that were never PUT. No
-  # s3:prefix condition: a HEAD carries no prefix, so the condition would never match it.
+  # Without ListBucket S3 answers a HEAD on a missing key with 403, not 404, and a missing block is
+  # the usual answer, because the commit's lookup and the sweep both HEAD blocks that were never PUT. No
+  # s3:prefix condition, because a HEAD carries no prefix, so the condition would never match it.
   dynamic "statement" {
     for_each = each.key == "storage" ? [1] : []
     content {

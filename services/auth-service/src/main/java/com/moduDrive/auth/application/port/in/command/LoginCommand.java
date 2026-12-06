@@ -19,10 +19,8 @@ public class LoginCommand extends SelfValidating<LoginCommand> {
     @NotNull
     private final MemberPassword memberPassword;
 
-    // Session cookie the browser already carried, if any — dropped once the new session exists.
     private final SessionId previousSessionId;
 
-    // Device cookie, if any — a device the member already verified skips the emailed code.
     private final DeviceId deviceId;
 
     public LoginCommand(MemberEmail memberEmail, MemberPassword memberPassword, SessionId previousSessionId,

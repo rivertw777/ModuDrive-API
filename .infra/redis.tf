@@ -1,10 +1,5 @@
-# Valkey (Redis-compatible) clusters by purpose — var.redis_clusters says which, and which services use
-# each (006 2-4-6). demo runs one for everything (like local), prod one per purpose:
-#   auth    — sessions, login limits, new-device codes (auth-service)
-#   member  — sign-up verification codes (member-service)
-#   mail    — consumer idempotency (mail-service, no DB of its own)
-#   storage — uploaded-block records, upload counts, download quotas, zip tokens (storage-service)
-# TLS only — the app turns it on with REDIS_SSL_ENABLED=true.
+# Valkey (Redis-compatible) clusters by purpose (auth, member, mail, storage). var.redis_clusters says which,
+# and which services use each. demo runs one for everything. TLS only (REDIS_SSL_ENABLED=true).
 resource "aws_elasticache_subnet_group" "redis" {
   name       = var.project
   subnet_ids = module.vpc.private_subnets
@@ -22,17 +17,17 @@ moved {
   to   = aws_elasticache_replication_group.redis["storage"]
 }
 
-# demo: ElastiCache for Valkey.
+# On demo, ElastiCache for Valkey.
 resource "aws_elasticache_replication_group" "redis" {
   for_each = var.redis_engine == "elasticache" ? var.redis_clusters : {}
 
-  # "auth" keeps the stack's first id — changing it would replace the cluster that holds the sessions.
+  # "auth" keeps the stack's first id, because changing it would replace the cluster that holds the sessions.
   replication_group_id = each.key == "auth" ? var.project : "${var.project}-${each.key}"
   description          = "Valkey for ${join(", ", each.value.clients)}"
   engine               = "valkey"
   engine_version       = "8.1"
   node_type            = each.value.node_type
-  # Never evict: everything here has a TTL, so ElastiCache's default (volatile-lru) would silently drop
+  # Never evict. Everything here has a TTL, so ElastiCache's default (volatile-lru) would silently drop
   # live sessions, verification codes, download quotas or zip tokens. Full memory fails writes loudly.
   parameter_group_name = aws_elasticache_parameter_group.noeviction.name
 
@@ -76,10 +71,8 @@ locals {
   ]...)
 }
 
-# prod: MemoryDB for Valkey. A write is acknowledged only once it's in the Multi-AZ transaction log,
-# so a primary lost (or cut off) and replaced by a replica loses nothing: the sessions, verification
-# codes, upload sweep schedule and quotas here stay exactly as written. Cluster mode — the app keeps keys
-# used together in one hash slot (spec 006 2-4-6) and follows topology changes (application-redis.yml).
+# On prod, MemoryDB for Valkey. A write is acknowledged only once it's in the Multi-AZ transaction log, so a
+# failover loses nothing. The app keeps keys used together in one hash slot (application-redis.yml).
 resource "aws_memorydb_cluster" "redis" {
   for_each = var.redis_engine == "memorydb" ? var.redis_clusters : {}
 
@@ -128,7 +121,7 @@ resource "aws_memorydb_parameter_group" "noeviction" {
   }
 }
 
-# One ACL user per cluster, with that cluster's token as its password — like ElastiCache's AUTH
+# One ACL user per cluster, with that cluster's token as its password. As with ElastiCache's AUTH
 # token, a service holds only its own cluster's (secrets.tf).
 resource "aws_memorydb_user" "redis" {
   for_each = var.redis_engine == "memorydb" ? var.redis_clusters : {}

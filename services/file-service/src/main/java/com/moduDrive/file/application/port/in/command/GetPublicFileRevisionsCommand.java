@@ -2,7 +2,6 @@ package com.moduDrive.file.application.port.in.command;
 
 import lombok.Getter;
 
-/** Raw Strings for the same reason as {@link GetPublicFileCommand}. */
 @Getter
 public class GetPublicFileRevisionsCommand {
 

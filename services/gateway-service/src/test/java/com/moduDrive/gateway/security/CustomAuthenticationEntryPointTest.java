@@ -1,7 +1,6 @@
 package com.moduDrive.gateway.security;
 
 import com.moduDrive.common.infrastructure.resilience4j.CircuitBreakerExceptionCase;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moduDrive.gateway.exception.AuthExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -12,13 +11,14 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CustomAuthenticationEntryPointTest {
 
     private final CustomAuthenticationEntryPoint entryPoint =
-            new CustomAuthenticationEntryPoint(new ObjectMapper());
+            new CustomAuthenticationEntryPoint(new JsonMapper());
 
     @Nested
     @DisplayName("에러 속성이 설정된 상태일 때")
@@ -37,7 +37,7 @@ class CustomAuthenticationEntryPointTest {
             assertThat(exchange.getResponse().getHeaders().containsHeader(HttpHeaders.RETRY_AFTER)).isFalse();
             String body = exchange.getResponse().getBodyAsString().block();
             assertThat(body).isEqualTo(
-                    "{\"status\":\"UNAUTHORIZED\",\"message\":\"" + AuthExceptionCase.NO_SESSION.getMessage() + "\"}");
+                    "{\"message\":\"" + AuthExceptionCase.NO_SESSION.getMessage() + "\",\"status\":\"401 UNAUTHORIZED\"}");
         }
     }
 

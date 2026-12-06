@@ -12,12 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Per-queue outbox health: age of the oldest PENDING row (lag) and the FAILED row count. The relay retries
- * transient failures without limit, so a broker outage only shows up as growing lag, and a FAILED row stays
- * silent until someone looks; alerts read these. The relay refreshes them on its tick because the set of
- * queues changes as rows pile up and drain.
- */
+/** Per-queue outbox lag (oldest PENDING row) and FAILED row count, refreshed by the relay on each tick. */
 class OutboxMetrics {
 
     static final String LAG_METER_NAME = "modudrive.outbox.lag";
@@ -41,8 +36,7 @@ class OutboxMetrics {
         failedByQueue = MultiGauge.builder(FAILED_METER_NAME)
                 .description("Outbox rows parked for a human to deal with")
                 .register(registry);
-        // No query here: the relay refreshes every second from its first tick, and creating the bean
-        // shouldn't need the database (the image's AOT training run has none).
+        // No query here because the AOT training run has no database.
     }
 
     void refresh() {
@@ -60,7 +54,6 @@ class OutboxMetrics {
                 .toList(), true);
     }
 
-    /** How long the oldest row still waiting has waited, per queue. Empty when nothing is waiting. */
     List<LagGroup> pendingLag() {
         Instant now = Instant.now();
         return entityManager
@@ -83,8 +76,7 @@ class OutboxMetrics {
                 .toList(), true);
     }
 
-    /** FAILED rows counted per queue and failure. Grouped in Java because the reason must be cut down to
-     * the exception class first; the cap keeps a pathological pile from being read every second. */
+    /** Grouped in Java because the reason is cut to the exception class first. */
     List<FailedGroup> failedGroups() {
         List<Object[]> rows = entityManager
                 .createQuery("select e.queue, e.failureReason from OutboxEventJpaEntity e "

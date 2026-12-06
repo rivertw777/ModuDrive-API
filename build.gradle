@@ -12,6 +12,11 @@ subprojects {
 	apply plugin: 'java'
 	apply plugin: 'java-library'
 	apply plugin: 'org.springframework.boot'
+	apply plugin: 'checkstyle'
+
+	checkstyle {
+		configFile = rootProject.file('config/checkstyle/checkstyle.xml')
+	}
 
 	java {
 		toolchain {

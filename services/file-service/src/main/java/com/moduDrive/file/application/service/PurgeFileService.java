@@ -18,8 +18,7 @@ class PurgeFileService implements PurgeFileUseCase {
     private final FileAccessGuard fileAccessGuard;
     private final FilePurger filePurger;
 
-    // Not @Transactional: filePurger.purgeRoot opens its own (REQUIRES_NEW); an outer one would
-    // only hold a second connection.
+    // Not @Transactional because purgeRoot opens its own.
     @Override
     public void purgeFile(PurgeFileCommand command) {
         File file = findFilePort.findById(command.getFileId())

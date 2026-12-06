@@ -17,10 +17,8 @@ terraform {
     }
   }
 
-  # State lives in an S3 bucket made once by hand in each environment's account (it can't manage
-  # itself). Values come from envs/<env>.backend.hcl:
+  # State lives in an S3 bucket made once by hand per account, with use_lockfile locking in S3 itself:
   #   terraform init -reconfigure -backend-config=envs/<env>.backend.hcl
-  # use_lockfile locks in S3 itself — no DynamoDB table needed (Terraform 1.10+).
   backend "s3" {
     key          = "modudrive/terraform.tfstate"
     use_lockfile = true

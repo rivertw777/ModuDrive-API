@@ -37,8 +37,7 @@ class MailEventListener {
     static final String SES_EVENTS_QUEUE = "mail-ses-events";
     // Must match SesMailAdapter.DELIVERY_TAG; adapters don't reference each other.
     private static final String DELIVERY_TAG = "deliveryId";
-    /** How long a timed-out send waits for its Send event before it is retried. SES publishes the event
-     * within seconds of accepting a mail; this leaves room for a slow accept plus the SNS hop. */
+    /** How long a timed-out send waits for its SES Send event before it is retried. */
     static final Duration SEND_EVENT_WAIT = Duration.ofSeconds(60);
 
     private final ProcessedEvents processedEvents;
@@ -70,11 +69,7 @@ class MailEventListener {
                                 event.message(), event.inviteToken(), deliveryId)));
     }
 
-    /**
-     * A Send event means SES accepted the mail. Marking it processed makes a redelivery of a timed-out
-     * send skip it (see {@link #sendOnce}). Delivered raw (no SNS envelope); anything that isn't a tagged
-     * Send event is ignored, including SNS's "Successfully validated" text on subscribe.
-     */
+    /** SES accepted the mail. Mark it processed so a redelivery of a timed-out send skips it. */
     @SqsListener(SES_EVENTS_QUEUE)
     void onSesEvent(String body) {
         if (!body.startsWith("{")) {
@@ -92,20 +87,14 @@ class MailEventListener {
         processedEvents.markProcessed(deliveryId.substring(0, split), deliveryId.substring(split + 1));
     }
 
-    // Claim, send, then mark processed. The claim goes first because two copies of one message can be
-    // in flight at once and a mail can't be rolled back. The claim is a short lease, so if the process
-    // dies mid-send the retry can take it (a second mail is better than none). A failed send releases it.
-    //
-    // A timed-out send may still go out, so the claim is left to lapse and the message comes back after
-    // SEND_EVENT_WAIT. If the Send event arrived meanwhile, the retry skips it; otherwise it sends again.
-    // A mail SES refused is not retried.
+    // Claim, send, mark processed: a mail can't be rolled back. A timed-out send keeps its claim and
+    // comes back after SEND_EVENT_WAIT, skipped if the Send event arrived meanwhile.
     private void sendOnce(String queue, String deduplicationId, Consumer<String> send) {
         if (!processedEvents.claim(queue, deduplicationId)) {
             return;
         }
         try {
-            // SES echoes this tag in the Send event. Tag values allow only [A-Za-z0-9_-]; queue names and
-            // outbox ids use only [a-z0-9-], so '_' splits it back unambiguously.
+            // Tag values allow only [A-Za-z0-9_-], so '_' separates queue and id.
             send.accept(queue + "_" + deduplicationId);
         } catch (MailOutcomeUnknownException e) {
             throw new RetryLaterException(SEND_EVENT_WAIT, e);

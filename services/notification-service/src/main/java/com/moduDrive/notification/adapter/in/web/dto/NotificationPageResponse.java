@@ -4,7 +4,7 @@ import com.moduDrive.notification.application.port.in.usecase.NotificationPage;
 
 import java.util.List;
 
-/** The web client reads these field names; they match Spring Data's {@code Page} JSON. */
+/** Field names match Spring Data's {@code Page} JSON. */
 public record NotificationPageResponse(
         List<NotificationResponse> content,
         int number,

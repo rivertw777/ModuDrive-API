@@ -13,7 +13,7 @@ import org.testcontainers.containers.GenericContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs against real Redis: SETNX and the compare-and-delete script are the whole point, and neither
+/** Runs against real Redis because SETNX and the compare-and-delete script are the whole point, and neither
  * shows up against a mock. */
 @DisplayName("DB 없는 소비자의 처리 기록은")
 class RedisProcessedEventsTest {
@@ -61,7 +61,7 @@ class RedisProcessedEventsTest {
         }
 
         @Test
-        @DisplayName("같은 이벤트는 한 쪽만 선점한다 — 읽고 나서 쓰는 게 아니라 SETNX 한 번이다")
+        @DisplayName("같은 이벤트는 한 쪽만 선점한다: 읽고 나서 쓰는 게 아니라 SETNX 한 번이다")
         void refusesWhenSomeoneElseHasIt() {
             processedEvents.claim(QUEUE, "outbox-1");
 
@@ -94,7 +94,7 @@ class RedisProcessedEventsTest {
         }
 
         @Test
-        @DisplayName("그사이 처리 기록이 남았으면 실패로 끝나도 지우지 않는다 — 실패처럼 보였지만 실제론 나간 발송")
+        @DisplayName("그사이 처리 기록이 남았으면 실패로 끝나도 지우지 않는다: 실패처럼 보였지만 실제론 나간 발송")
         void keepsARecordWrittenInTheMeantime() {
             processedEvents.claim(QUEUE, "outbox-1");
             processedEvents.markProcessed(QUEUE, "outbox-1");

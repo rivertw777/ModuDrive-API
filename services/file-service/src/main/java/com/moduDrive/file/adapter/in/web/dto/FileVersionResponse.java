@@ -5,7 +5,6 @@ import com.moduDrive.file.domain.model.FileVersion;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code hashes} with {@code ownerId} locate the blocks: {@code blocks/{ownerId}/{hash}}, in order. */
 public record FileVersionResponse(
         UUID versionId,
         UUID fileId,

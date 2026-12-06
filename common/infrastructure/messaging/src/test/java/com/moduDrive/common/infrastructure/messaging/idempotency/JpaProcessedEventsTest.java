@@ -25,7 +25,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs against real Postgres: the unique constraint and "rolls back with the caller" are the whole
+/** Runs against real Postgres because the unique constraint and "rolls back with the caller" are the whole
  * point, and neither shows up against a mock. */
 class JpaProcessedEventsTest {
 

@@ -12,17 +12,12 @@ import com.moduDrive.member.domain.model.Member.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * An unknown email and a wrong password fail the same way — same code, same message, and (by
- * checking against a dummy hash) about the same time — so a login attempt never tells whether an
- * email is registered (#445).
- */
+/** An unknown email and a wrong password fail the same way and take about the same time. */
 @UseCase
 @RequiredArgsConstructor
 class AuthenticateMemberService implements AuthenticateMemberUseCase {
 
-    /** A BCrypt hash at the encoder's strength (10), checked when the email is unknown so that
-     * path costs the same as a real password check. Regenerate it if the strength changes. */
+    /** Checked when the email is unknown. Must match the encoder's strength (10). */
     private static final MemberPassword DUMMY_PASSWORD_HASH =
             new MemberPassword("$2a$10$igHpKm23MFmTG2nvSQVkduB2cqy/PMJh9l/bSi6Dwb2cH6O8RhnWu");
 

@@ -11,7 +11,6 @@ import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.List;
 
-/** Shared by the authenticated and the public download paths. */
 final class BlockAssembler {
 
     private static final long MAX_INLINE_PREVIEW_BYTES = 100L * 1024 * 1024;
@@ -25,21 +24,14 @@ final class BlockAssembler {
         return bos.toByteArray();
     }
 
-    /** An inline preview without a Range assembles the whole file in memory, on a route the gateway
-     * permits without auth. Checked before fetching; blockCount * blockSize overestimates, which is safe.
-     * Only for inline previews: a regular download has no size limit. */
+    /** A preview without a Range is assembled in memory, so its size is capped. */
     static void requireWithinInlinePreviewLimit(int blockCount, int blockSizeBytes) {
         if ((long) blockCount * blockSizeBytes > MAX_INLINE_PREVIEW_BYTES) {
             throw new BusinessException(StorageExceptionCase.PREVIEW_TOO_LARGE);
         }
     }
 
-    /** Reads only the blocks a {@code Range} covers: a {@code <video>} sends one per seek, and assembling
-     * the whole file for each exhausts the heap. The slice is capped at one block's worth of bytes (at
-     * most two blocks read), which RFC 9110 allows; media elements ask for the next range. Every block
-     * but the last is exactly {@code blockSize} (file-service's commit check), so offsets map straight
-     * to block indices. A start past the end (stale Range, or no recorded size) falls back to the
-     * whole file, under the preview cap. */
+    /** Reads only the covered blocks, capped at one block's worth of bytes (RFC 9110 allows a shorter slice). */
     static RangeContent readRange(RetrieveBlocksPort retrieveBlocksPort, DownloadQuotaPort downloadQuotaPort,
                                   String scope, VersionLocation version, int blockSize, long start, Long end) {
         long total = version.fileSize();

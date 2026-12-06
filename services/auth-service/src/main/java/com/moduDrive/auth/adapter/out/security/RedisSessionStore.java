@@ -17,10 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Sessions live in Redis as {@code session:{sha256(id)}} hashes. Only the hash is stored, so a
- * leaked dump or backup can't be turned back into a working cookie.
- */
+/** Stored under the id's SHA-256, so a leaked dump can't be turned into a working cookie. */
 @Component
 class RedisSessionStore implements CreateSessionPort, FindSessionPort, DeleteSessionPort {
 

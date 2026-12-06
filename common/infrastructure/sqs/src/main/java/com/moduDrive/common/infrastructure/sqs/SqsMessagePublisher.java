@@ -49,7 +49,7 @@ class SqsMessagePublisher implements MessagePublisher {
                 .toList();
         SendResult.Batch<Object> result;
         try {
-            // Read the result too: with SendBatchFailureHandlingStrategy.DO_NOT_THROW failures come back here.
+            // Read the result too, since with SendBatchFailureHandlingStrategy.DO_NOT_THROW failures come back here.
             result = sqsOperations.sendMany(queue, batch);
         } catch (SendBatchOperationFailedException e) {
             // A partial failure; the whole-call one is its parent type and propagates.

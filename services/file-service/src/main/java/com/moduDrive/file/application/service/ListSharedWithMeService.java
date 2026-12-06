@@ -25,12 +25,11 @@ class ListSharedWithMeService implements ListSharedWithMeUseCase {
     private final FindMemberByIdPort findMemberByIdPort;
     private final FileFavoritePort fileFavoritePort;
 
-    // Not @Transactional: no DB connection is held across the member-service lookups. One
-    // findById and one member lookup per share (N+1).
+    // Not @Transactional, so no DB connection is held across member-service calls.
     @Override
     public List<FileView> listSharedWithMe(ListSharedWithMeCommand command) {
         Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIds(command.getSharedWithUserId());
-        // Flat, like Drive: every item with a direct share, even one inside another shared folder.
+        // Flat. Every item with a direct share is listed, even inside another shared folder.
         return findFileSharePort.findBySharedWithUserId(command.getSharedWithUserId())
                 .stream()
                 .flatMap(share -> findFilePort.findById(new FileId(share.getFileId()))

@@ -12,11 +12,8 @@ import reactor.netty.resources.ConnectionProvider;
 @Configuration
 class WebClientConfig {
 
-    // Boot's WebClient.Builder already carries ObservationWebClientCustomizer, so gateway->auth
-    // calls propagate the trace. No client-level timeouts: AuthClient's TimeLimiter (3s) bounds
-    // the whole call, connect included, and starts first, so it always fires before they would.
-    // Its own pool, not the routes' (spring.cloud.gateway...httpclient), with the same idle limit:
-    // the task's Service Connect Envoy closes connections idle past its timeout.
+    // No client-level timeouts, because AuthClient's TimeLimiter bounds the whole call.
+    // Idle limit below Service Connect's, which closes idle connections.
     @Bean
     WebClient authWebClient(WebClient.Builder builder, @Value("${clients.auth-service.url}") String authServiceUrl) {
         ConnectionProvider pool = ConnectionProvider.builder("auth")

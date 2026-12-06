@@ -14,8 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Anonymous counterpart of {@link ResolveArchiveEntriesController}, same relationship as
- * {@link GetPublicFileRevisionsController} has to {@link GetLatestFileVersionsController}. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

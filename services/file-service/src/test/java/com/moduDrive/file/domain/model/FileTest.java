@@ -1,6 +1,7 @@
 package com.moduDrive.file.domain.model;
 
 import com.moduDrive.file.domain.model.File.FileName;
+import com.moduDrive.file.domain.model.File.FilePath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,7 @@ class FileTest {
         }
 
         @Test
-        @DisplayName("경로 구분자나 특수 경로 세그먼트가 들어가면 거부한다 (#210)")
+        @DisplayName("경로 구분자나 특수 경로 세그먼트가 들어가면 거부한다")
         void rejectsPathSeparatorsAndSpecialSegments() {
             for (String invalid : new String[]{"a/b", "a\\b", ".", "..", "", "   "}) {
                 assertThatThrownBy(() -> new FileName(invalid))
@@ -47,6 +48,33 @@ class FileTest {
 
             assertThat(new FileName(nfd).value()).isEqualTo("보고서.pdf");
             assertThat(new File.FilePath("/" + nfd).value()).isEqualTo("/보고서.pdf");
+        }
+    }
+
+    @Nested
+    @DisplayName("경로를 다룰 때")
+    class WhenHandlingAPath {
+
+        @Test
+        @DisplayName("루트 아래와 폴더 아래 자식 경로를 만든다")
+        void joinsAChildPath() {
+            assertThat(FilePath.child("/", "a")).isEqualTo("/a");
+            assertThat(FilePath.child("/a/b", "c")).isEqualTo("/a/b/c");
+        }
+
+        @Test
+        void acceptsCanonicalPaths() {
+            for (String canonical : new String[]{"/", "/a", "/a/b.txt"}) {
+                assertThat(FilePath.isCanonical(canonical)).as(canonical).isTrue();
+            }
+        }
+
+        @Test
+        @DisplayName("빈 세그먼트, 끝 슬래시, 상대 경로, 특수 세그먼트는 정규 경로가 아니다")
+        void rejectsNonCanonicalPaths() {
+            for (String invalid : new String[]{"", "a", "//a", "/a/", "/a//b", "/a/..", "/./a", null}) {
+                assertThat(FilePath.isCanonical(invalid)).as("path '%s'", invalid).isFalse();
+            }
         }
     }
 
@@ -82,7 +110,7 @@ class FileTest {
     class WhenEnablingLinkSharing {
 
         @Test
-        @DisplayName("역할은 언제나 뷰어로 고정된다 — 편집자 링크는 표현할 수 없다 (#318)")
+        @DisplayName("역할은 언제나 뷰어로 고정된다: 편집자 링크는 표현할 수 없다")
         void alwaysGrantsViewerOnly() {
             File file = File.create(
                     new File.FileNamespaceId(UUID.randomUUID()),

@@ -44,7 +44,7 @@ class PurgeBlocksServiceTest {
     }
 
     @Test
-    @DisplayName("24시간 안에 URL을 받은 블록은 결정 전에 쓰였어도 남긴다 — commit이 받아 줄 블록이다")
+    @DisplayName("24시간 안에 URL을 받은 블록은 결정 전에 쓰였어도 남긴다: commit이 받아 줄 블록이다")
     void keepsABlockSignedWithinTheCommitWindow() {
         given(findScheduledUploadsPort.findScheduledSince(eq(ownerId), eq(List.of("h1", "h2")), any())).willReturn(Set.of("h1"));
 

@@ -105,7 +105,7 @@ class SesMailAdapterTest {
         }
 
         @Test
-        @DisplayName("SES가 이 요청 자체를 거절하면(400) 다시 보내도 같으니 거절로 알린다 — 사유엔 수신자 주소를 담지 않는다")
+        @DisplayName("SES가 이 요청 자체를 거절하면(400) 다시 보내도 같으니 거절로 알린다: 사유엔 수신자 주소를 담지 않는다")
         @SuppressWarnings("unchecked")
         void reportsARefusalAsRejected() {
             willThrow(MessageRejectedException.builder().statusCode(400).message(

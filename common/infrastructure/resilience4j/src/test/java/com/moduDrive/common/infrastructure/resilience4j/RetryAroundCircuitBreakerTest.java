@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The shared config wraps Feign calls as Retry ( CircuitBreaker ( call ) ), fallback on @Retry (spec 006 1-2). */
+/** The shared config wraps Feign calls as Retry ( CircuitBreaker ( call ) ), fallback on @Retry. */
 @SpringBootTest(
         classes = RetryAroundCircuitBreakerTest.Config.class,
         properties = {
@@ -118,7 +118,7 @@ class RetryAroundCircuitBreakerTest {
 
     static class FlakyClient {
 
-        // Read through methods: the bean is a CGLIB proxy, whose own fields are never set.
+        // Read through methods, because the bean is a CGLIB proxy whose own fields are never set.
         private final AtomicInteger calls = new AtomicInteger();
 
         public int calls() {

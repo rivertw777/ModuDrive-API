@@ -22,12 +22,11 @@ class PrepareArchiveService implements PrepareArchiveUseCase {
 
     @Override
     public String prepare(PrepareArchiveCommand command) {
-        // file-service has already enforced the zip size caps (ArchiveEntryCollector).
         ArchiveRequest request = new ArchiveRequest(command.getUserId(), command.getKey(), command.getFileIds());
         List<ArchiveEntry> files = getArchiveEntriesPort.getArchiveEntries(request).stream()
                 .filter(entry -> !entry.isDirectory())
                 .toList();
-        // Same per-file counters a single download spends — a zip mustn't be a way around them.
+        // Same counters as single downloads, so a zip can't bypass them.
         files.forEach(file -> downloadQuotaPort.checkWithinQuota(request.quotaScope(file.fileId()), file.versionKey()));
         return archiveTokenPort.issue(request);
     }

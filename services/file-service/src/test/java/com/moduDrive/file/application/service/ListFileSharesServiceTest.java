@@ -139,7 +139,7 @@ class ListFileSharesServiceTest {
         }
 
         @Test
-        @DisplayName("같은 사람이 이 파일에 직접 공유도 있으면 direct/inherited 둘 다 돌려준다 (상위 grant까지 지워야 진짜 revoke — RevokeInheritedDialog가 이 정보로 판단함)")
+        @DisplayName("같은 사람이 이 파일에 직접 공유도 있으면 direct/inherited 둘 다 돌려준다 (상위 grant까지 지워야 진짜 revoke: RevokeInheritedDialog가 이 정보로 판단함)")
         void includesInheritedGrantEvenWhenSameMemberIsAlsoSharedDirectly() {
             UUID grantee = UUID.randomUUID();
             FileShare direct = memberShare(fileId, grantee, Role.EDITOR);
@@ -159,7 +159,7 @@ class ListFileSharesServiceTest {
         }
 
         @Test
-        @DisplayName("조상 둘이 같은 멤버에게 각자 공유했으면 둘 다 반환 (하나로 합치지 않음 — 완전히 revoke하려면 둘 다 지워야 함)")
+        @DisplayName("조상 둘이 같은 멤버에게 각자 공유했으면 둘 다 반환 (하나로 합치지 않음: 완전히 revoke하려면 둘 다 지워야 함)")
         void doesNotCollapseTwoIndependentAncestorGrantsOnTheSameMember() {
             UUID nearId = UUID.randomUUID();
             File nearDir = File.withId(new FileId(nearId), new FileNamespaceId(file.getNamespaceId()),
@@ -180,14 +180,14 @@ class ListFileSharesServiceTest {
             FileSharesView result = listFileSharesService.listFileShares(command);
 
             assertThat(result.inheritedShares()).hasSize(2);
-            // containsExactly: root-most-first is a contract the web layer relies on (FileAccessListResponse.shares).
+            // containsExactly, because the web layer relies on root-most-first order (FileAccessListResponse.shares).
             assertThat(result.inheritedShares())
                     .extracting(s -> s.source().getId(), s -> s.share().getRole())
                     .containsExactly(tuple(parentId, Role.VIEWER), tuple(nearId, Role.EDITOR));
         }
 
         @Test
-        @DisplayName("조상 폴더에 미가입 게스트 초대가 있으면 상속 목록에 포함한다 (issue #313 — 예전엔 조용히 누락됨)")
+        @DisplayName("조상 폴더에 미가입 게스트 초대가 있으면 상속 목록에 포함한다")
         void includesAPendingGuestAncestorInvite() {
             FileShare pendingGuestInvite = FileShare.withId(new FileShareId(UUID.randomUUID()),
                     new FileShareFileId(parentId), new FileShareOwnerId(ownerId), null,
@@ -202,7 +202,7 @@ class ListFileSharesServiceTest {
             assertThat(result.inheritedShares()).hasSize(1);
             assertThat(result.inheritedShares().get(0).share()).isEqualTo(pendingGuestInvite);
             assertThat(result.inheritedShares().get(0).source()).isEqualTo(parentDir);
-            // No sharedWithUserId to look up — member-service is never consulted for a guest row.
+            // No sharedWithUserId to look up: member-service is never consulted for a guest row.
             assertThat(result.memberSummaries()).isEmpty();
             then(findMemberByIdPort).shouldHaveNoInteractions();
         }

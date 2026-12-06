@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
 
@@ -68,10 +69,8 @@ class ListSharedDirectoryServiceTest {
                 null, null, status, new FileIsDirectory(directory));
     }
 
-    /** A child the caller owns — every file in a namespace shares one owner (see
-     * CommitFileUploadService), so this is the "owner browsing their own folder through the
-     * shared-directory route" shape {@link WhenAccessible#markFavoriteAppliesToAnOwnedChildToo}
-     * needs. */
+    /** A child the caller owns, since every file in a namespace shares one owner. It is the owner browsing
+     * their own folder through the shared-directory route, as {@link WhenAccessible#markFavoriteAppliesToAnOwnedChildToo} needs. */
     private File ownEntry(String name, String path, boolean directory, FileStatus status) {
         return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
                 new FileName(name), new FilePath(path), new FileOwnerId(callerId),
@@ -89,24 +88,11 @@ class ListSharedDirectoryServiceTest {
     class WhenAccessible {
 
         @Test
-        void returnsNonDeletedChildren() {
-            File child = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
-            File trashed = entry("b.txt", "/shared", false, FileStatus.TRASHED);
-            given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
-                    .willReturn(List.of(child, trashed));
-
-            List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
-
-            assertThat(result).extracting(FileView::file).containsExactly(child);
-        }
-
-        @Test
         @DisplayName("소유자가 이 라우트로 자기 폴더를 볼 때도 즐겨찾기 별이 표시된다")
         void markFavoriteAppliesToAnOwnedChildToo() {
             File ownChild = ownEntry("mine.txt", "/shared", false, FileStatus.UPLOADED);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(ownChild));
             given(fileFavoritePort.favoriteFileIds(callerId)).willReturn(Set.of(ownChild.getId()));
 
@@ -126,7 +112,7 @@ class ListSharedDirectoryServiceTest {
                     new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
                     sharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(child));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, grant));
@@ -151,7 +137,7 @@ class ListSharedDirectoryServiceTest {
                     new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.EDITOR),
                     directSharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(plainChild, individuallySharedChild));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
@@ -181,7 +167,7 @@ class ListSharedDirectoryServiceTest {
                     new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
                     directSharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
-            given(findFilePort.findByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(individuallySharedChild));
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.EDITOR, null));
@@ -193,6 +179,56 @@ class ListSharedDirectoryServiceTest {
             assertThat(result).hasSize(1);
             assertThat(result.get(0).callerRole()).isEqualTo(Role.VIEWER);
             assertThat(result.get(0).sharedAt()).isEqualTo(directSharedAt);
+        }
+    }
+
+    @Nested
+    @DisplayName("링크로만 들어온 방문자가 조회할 때")
+    class WhenLinkOnly {
+
+        @Test
+        @DisplayName("공유한 사용자와 공유된 날짜를 비우고 member도 조회하지 않는다")
+        void hidesTheOwner() {
+            File child = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
+            given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+                    .willReturn(List.of(child));
+            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+                    .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
+
+            List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
+
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0).callerRole()).isEqualTo(Role.VIEWER);
+            assertThat(result.get(0).sharedByName()).isNull();
+            assertThat(result.get(0).sharedByEmail()).isNull();
+            assertThat(result.get(0).sharedAt()).isNull();
+            then(findMemberByIdPort).shouldHaveNoInteractions();
+        }
+
+        @Test
+        @DisplayName("따로 직접 공유받은 자식만 공유한 사용자가 보인다")
+        void showsTheOwnerOnlyOnADirectlySharedChild() {
+            File plainChild = entry("b.txt", "/shared", false, FileStatus.UPLOADED);
+            File directChild = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
+            FileShare directGrant = FileShare.withId(new FileShare.FileShareId(UUID.randomUUID()),
+                    new FileShare.FileShareFileId(directChild.getId()), new FileShare.FileShareOwnerId(UUID.randomUUID()),
+                    new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
+                    LocalDateTime.of(2026, 9, 8, 9, 0));
+            given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
+            given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
+                    .willReturn(List.of(plainChild, directChild));
+            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+                    .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
+            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(eq(callerId), any()))
+                    .willReturn(List.of(directGrant));
+
+            List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
+
+            assertThat(result).filteredOn(v -> v.file().equals(plainChild))
+                    .singleElement().extracting(FileView::sharedByName).isNull();
+            assertThat(result).filteredOn(v -> v.file().equals(directChild))
+                    .singleElement().extracting(FileView::sharedByName).isEqualTo("홍길동");
         }
     }
 

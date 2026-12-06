@@ -9,7 +9,7 @@ from email.utils import getaddresses
 SES_STORE = "http://localstack:4566/_aws/ses"
 MAILPIT = ("mailpit", 1025)
 
-# In memory only: restarting this container alone replays what LocalStack still holds (duplicates in Mailpit).
+# Kept in memory only, so restarting this container alone replays what LocalStack still holds (duplicates in Mailpit).
 seen = set()
 
 

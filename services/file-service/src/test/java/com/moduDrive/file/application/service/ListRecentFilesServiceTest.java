@@ -154,7 +154,7 @@ class ListRecentFilesServiceTest {
                     .willReturn(List.of(makeAccess(otherUsersFileId)));
             given(findFilePort.findById(new FileId(otherUsersFileId)))
                     .willReturn(Optional.of(makeFile(otherUsersFileId, otherNamespaceId, FileStatus.UPLOADED)));
-            // defaults() already stubs effectiveRole to null — no access, direct or inherited.
+            // defaults() already stubs effectiveRole to null: no access, direct or inherited.
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
@@ -189,7 +189,7 @@ class ListRecentFilesServiceTest {
             given(findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, 20))
                     .willReturn(List.of(makeAccess(inheritedFileId)));
             given(findFilePort.findById(new FileId(inheritedFileId))).willReturn(Optional.of(inherited));
-            // No direct share on this file at all — access comes only from an ancestor folder's
+            // No direct share on this file at all: access comes only from an ancestor folder's
             // grant, exactly like opening it via GetFileService does.
             given(fileAccessGuard.effectiveRole(inherited, userId)).willReturn(Role.EDITOR);
 

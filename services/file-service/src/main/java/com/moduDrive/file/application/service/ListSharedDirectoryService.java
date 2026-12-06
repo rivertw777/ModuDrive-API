@@ -20,10 +20,8 @@ import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -51,23 +49,22 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
         }
 
         Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIds(callerId);
-        // Children inherit the directory's resolved role and its grant's "공유한 사용자/날짜"; the
-        // directory is every child's nearest ancestor.
+        // Children inherit the directory's resolved role and grant.
         Role inheritedRole = access.role();
-        Optional<FileShare> grant = Optional.ofNullable(access.grant());
-        MemberSummary sharedBy = findMemberByIdPort.findMemberByIdOrUnknown(directory.getOwnerId());
-        LocalDateTime sharedAt = grant.map(FileShare::getCreatedAt).orElse(null);
+        FileShare inheritedGrant = access.grant();
 
         List<File> children = findFilePort
-                .findByNamespaceIdAndPath(new NamespaceId(directory.getNamespaceId()), directory.fullPath())
-                .stream()
-                .filter(child -> !child.isRemoved())
-                .toList();
-        // A child's own direct grant to the caller, all children in one query.
+                .findActiveByNamespaceIdAndPath(new NamespaceId(directory.getNamespaceId()), directory.fullPath());
+
         Map<UUID, FileShare> directGrants = findFileSharePort
                 .findBySharedWithUserIdAndFileIdIn(callerId, children.stream().map(child -> new FileId(child.getId())).toList())
                 .stream()
                 .collect(Collectors.toMap(FileShare::getFileId, share -> share, (a, b) -> a));
+
+        // Looked up once, and only if some child is reached through a real grant.
+        MemberSummary owner = inheritedGrant != null || !directGrants.isEmpty()
+                ? findMemberByIdPort.findMemberByIdOrUnknown(directory.getOwnerId())
+                : FindMemberByIdPort.UNKNOWN_MEMBER;
 
         return children.stream()
                 .map(child -> {
@@ -76,10 +73,15 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
                         return FileView.owned(child);
                     }
                     // A direct grant wins outright, as in FileAccessGuard.access.
-                    Optional<FileShare> direct = Optional.ofNullable(directGrants.get(child.getId()));
-                    Role role = direct.map(FileShare::getRole).orElse(inheritedRole);
-                    LocalDateTime sharedOn = direct.map(FileShare::getCreatedAt).orElse(sharedAt);
-                    return new FileView(child, role, sharedBy.name(), sharedBy.email(), sharedOn, null, null);
+                    FileShare direct = directGrants.get(child.getId());
+                    FileShare grant = direct != null ? direct : inheritedGrant;
+                    Role role = direct != null ? direct.getRole() : inheritedRole;
+                    if (grant == null) {
+                        // A link-only visitor sees the files, not whose drive they came from.
+                        MemberSummary unknown = FindMemberByIdPort.UNKNOWN_MEMBER;
+                        return new FileView(child, role, unknown.name(), unknown.email(), null, null, null);
+                    }
+                    return new FileView(child, role, owner.name(), owner.email(), grant.getCreatedAt(), null, null);
                 })
                 .toList();
     }

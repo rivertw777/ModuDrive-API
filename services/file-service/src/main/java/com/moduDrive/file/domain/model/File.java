@@ -6,6 +6,7 @@ import lombok.Getter;
 
 import java.text.Normalizer;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.UUID;
 
 @Getter
@@ -24,12 +25,11 @@ public class File {
     private boolean favorite;
     private LocalDateTime updatedAt;
     private ShareScope accessScope;
-    /** Only meaningful while {@code accessScope == LINK}; null otherwise. */
+
     private Role linkRole;
-    /** Set with {@code status = TRASHED}, cleared on restore. */
+
     private LocalDateTime trashedAt;
-    /** Set once by a purge ({@code TRASHED -> DELETED}) and never cleared: the row is then a
-     * tombstone whose blocks/versions/shares/favorites are gone. */
+
     private LocalDateTime deletedAt;
 
     public static File create(FileNamespaceId namespaceId,
@@ -113,8 +113,7 @@ public class File {
         this.fileSize = size;
     }
 
-    /** {@code trashedAt} is passed in so a directory and every descendant trashed in the same
-     * cascade share one instant — {@code DirectoryCascader.purge} relies on that equality. */
+    /** A cascade shares one {@code trashedAt}: {@code DirectoryCascader.purge} relies on it. */
     public void softDelete(LocalDateTime trashedAt) {
         this.status = FileStatus.TRASHED;
         this.trashedAt = trashedAt;
@@ -125,7 +124,6 @@ public class File {
         this.trashedAt = null;
     }
 
-    /** Trashed or purged (see {@link FileStatus#REMOVED}). */
     public boolean isRemoved() {
         return FileStatus.REMOVED.contains(status);
     }
@@ -138,9 +136,8 @@ public class File {
         this.path = path.value();
     }
 
-    /** {@code path} joined with {@code name} — what child entries store as their {@code path}. */
     public String fullPath() {
-        return "/".equals(path) ? "/" + name : path + "/" + name;
+        return FilePath.child(path, name);
     }
 
     public void markFavorite(boolean favorite) {
@@ -159,9 +156,7 @@ public class File {
         this.deletedAt = deletedAt;
     }
 
-    /** A link is a bearer credential, so it only ever grants {@link Role#VIEWER}; the role isn't a
-     * parameter so no caller can make an editor link. There is no separate link token: the
-     * {@code fileId} is the capability (see {@code FileAccessGuard.linkRoleFallback}). */
+    /** A link is a bearer credential, so it only ever grants VIEWER. */
     public void enableLinkSharing() {
         this.accessScope = ShareScope.LINK;
         this.linkRole = Role.VIEWER;
@@ -172,8 +167,7 @@ public class File {
         this.linkRole = null;
     }
 
-    /** macOS hands over Hangul names decomposed (NFD), Windows composed (NFC): the same name would
-     * otherwise be two rows that never conflict. Every name and path is stored and looked up in NFC. */
+    /** NFC, since macOS sends Hangul names decomposed (NFD). */
     public static String nfc(String value) {
         return value == null ? null : Normalizer.normalize(value, Normalizer.Form.NFC);
     }
@@ -181,19 +175,24 @@ public class File {
     public record FileId(UUID value) {}
     public record FileNamespaceId(UUID value) {}
     public record FileName(String value) {
-        /** Rejects a path separator, which would corrupt {@link #fullPath()}, and "." / "..",
-         * which a path would read as a segment. */
+
+        // The name and path columns are varchar(255): a 400 instead of a 500 from the DB.
+        public static final int MAX_LENGTH = 255;
+
         public FileName {
-            if (value == null || value.isBlank()
-                    || value.contains("/") || value.contains("\\")
-                    || value.equals(".") || value.equals("..")) {
+            if (!isValid(value)) {
                 throw new IllegalArgumentException("파일/디렉토리 이름에 /, \\, ., .. 는 사용할 수 없습니다.");
             }
             value = nfc(value);
         }
 
-        /** "report.pdf" + 1 -> "report (1).pdf", the "keep both" name on a conflict. A directory
-         * or a dotfile has no extension, so the number goes last ("v1.2 (1)", ".env (1)"). */
+        public static boolean isValid(String value) {
+            return value != null && !value.isBlank()
+                    && !value.contains("/") && !value.contains("\\")
+                    && !value.equals(".") && !value.equals("..");
+        }
+
+        /** "report.pdf" + 1 -> "report (1).pdf". Directories and dotfiles: "v1.2 (1)", ".env (1)". */
         public FileName numbered(int n, boolean directory) {
             int dot = value.lastIndexOf('.');
             return !directory && dot > 0
@@ -202,8 +201,21 @@ public class File {
         }
     }
     public record FilePath(String value) {
+
+        public static final int MAX_LENGTH = FileName.MAX_LENGTH;
+
         public FilePath {
             value = nfc(value);
+        }
+
+        public static String child(String parent, String name) {
+            return "/".equals(parent) ? "/" + name : parent + "/" + name;
+        }
+
+        /** "//a" or "a/" would create rows no listing shows. */
+        public static boolean isCanonical(String path) {
+            return "/".equals(path) || (path != null && path.startsWith("/")
+                    && Arrays.stream(path.substring(1).split("/", -1)).allMatch(FileName::isValid));
         }
     }
     public record FileOwnerId(UUID value) {}

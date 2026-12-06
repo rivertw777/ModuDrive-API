@@ -7,8 +7,6 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
 
-/** The random ids that travel in auth cookies (session, device, login challenge) and the hash
- * Redis and the known_device table key them by — so a leaked dump can't be turned back into a working cookie. */
 public final class SecureTokens {
 
     private static final int BYTES = 32;
@@ -17,7 +15,6 @@ public final class SecureTokens {
     private SecureTokens() {
     }
 
-    /** 256 random bits, base64url without padding (43 characters). */
     public static String newToken() {
         byte[] bytes = new byte[BYTES];
         SECURE_RANDOM.nextBytes(bytes);

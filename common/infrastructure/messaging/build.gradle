@@ -6,7 +6,7 @@ repositories {
 
 dependencies {
     // Broker-agnostic: no SQS here. The adapter (common:infrastructure:sqs) implements MessagePublisher.
-    // Storage backends are optional — a service brings the one it has (its own DB, else Redis).
+    // Storage backends are optional: a service brings the one it has (its own DB, else Redis).
     compileOnly 'org.springframework.boot:spring-boot-starter-data-jpa'
     compileOnly 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-jackson'

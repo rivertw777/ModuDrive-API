@@ -1,7 +1,5 @@
-# Central collector (monitoring.tf) — the AWS twin of .docker/observability/otel-collector-config.yaml
-# plus the metrics side Prometheus does locally. Out to Grafana Cloud when grafana_cloud is set (the
-# upstream contrib image, as local), else X-Ray and AMP (ADOT).
-# Rendered by Terraform (templatefile): $${...} is Terraform's.
+# AWS counterpart of .docker/observability/otel-collector-config.yaml. Exports to Grafana Cloud when
+# grafana_cloud is set, else X-Ray and AMP. Rendered by Terraform: $${...} is Terraform's.
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
@@ -20,8 +18,7 @@ extensions:
     region: ${region}
     service: aps
 %{ endif ~}
-  # Finds every task in the cluster whose container carries ECS_PROMETHEUS_EXPORTER_PORT (ecs.tf) and
-  # writes them as Prometheus file_sd targets — task IPs change on every deploy, so no static list.
+  # Task IPs change on every deploy, so targets are discovered.
   ecs_observer:
     cluster_name: ${cluster}
     cluster_region: ${region}
@@ -45,18 +42,15 @@ receivers:
           file_sd_configs:
             - files: [/tmp/ecs_sd_targets.yaml]
           relabel_configs:
-            # "member-service" ... — what the alert rules and messages name a service by (instance is a task IP).
+            # "member-service" ...: what the alert rules and messages name a service by (instance is a task IP).
             - source_labels: [__meta_ecs_container_name]
               target_label: service
-          # Keep what the alerts and the usual dashboards read, drop the rest (AMP bills per sample,
-          # Grafana Cloud's free tier stops at 10k series). Alerting on a new metric → add it here first,
-          # or the rule sees nothing.
+          # Only what the alerts and dashboards read. A new alert's metric must be added here first.
           metric_relabel_configs:
             - source_labels: [__name__]
-              regex: 'modudrive_.*|resilience4j_circuitbreaker_state|resilience4j_circuitbreaker_not_permitted_calls_total|resilience4j_circuitbreaker_calls_seconds_count|resilience4j_retry_calls_total|resilience4j_timelimiter_calls_total|http_client_requests_seconds_.*|spring_cloud_gateway_requests_seconds_.*|http_server_requests_seconds_.*|jvm_memory_used_bytes|jvm_memory_max_bytes|jvm_gc_live_data_size_bytes|jvm_gc_max_data_size_bytes|jvm_gc_pause_seconds_.*|jvm_threads_live_threads|process_cpu_usage|hikaricp_connections_.*|lettuce_seconds_.*'
+              regex: 'modudrive_.*|resilience4j_circuitbreaker_state|resilience4j_circuitbreaker_not_permitted_calls_total|resilience4j_circuitbreaker_calls_seconds_count|resilience4j_retry_calls_total|resilience4j_timelimiter_calls_total|http_client_requests_seconds_.*|spring_cloud_gateway_requests_seconds_.*|http_server_requests_seconds_.*|jvm_memory_used_bytes|jvm_memory_max_bytes|jvm_gc_live_data_size_bytes|jvm_gc_max_data_size_bytes|jvm_gc_pause_seconds_.*|jvm_threads_live_threads|jvm_classes_loaded_classes|process_cpu_usage|hikaricp_connections_.*|lettuce_seconds_.*'
               action: keep
-            # Feign's http_url, http_status_code, http_method as uri, status, method — WebClient's and the
-            # server metrics' names. An empty value (every other metric) doesn't match (.+) and is left alone.
+            # Feign's labels renamed to the server metrics' uri, status, method.
             - source_labels: [http_url]
               regex: '(.+)'
               target_label: uri
@@ -71,18 +65,15 @@ receivers:
 
 processors:
   batch: {}
-  # AWS SDK spans (S3, SES) carry no peer.service, so Grafana can't draw "→ target" for them as it does for
-  # Redis and the DB. Same as local.
+  # AWS SDK spans carry no peer.service.
   transform/aws-peer-service:
     trace_statements:
       - set(span.attributes["peer.service"], span.attributes["rpc.service"]) where span.attributes["rpc.system"] == "aws-api" and span.attributes["peer.service"] == nil
-  # Same policies as local: errors, over 1s, and 5% of the rest. decision_wait outlasts the gateway's
-  # 15s time limiter so a slow request's late spans arrive before the decision.
+  # Errors, over 1s, and 5% of the rest. decision_wait outlasts the gateway's 15s time limiter.
   tail_sampling:
     decision_wait: 30s
     policies:
-      # Health checks and scrapes (ECS health check, Route 53 /readyz, the collector's /actuator/prometheus)
-      # are dropped, whole trace. A drop wins over every other policy.
+      # Health checks and scrapes are dropped.
       - name: health-checks
         type: drop
         drop:
@@ -93,8 +84,7 @@ processors:
                 key: uri
                 values: ['/actuator/.*', '/readyz']
                 enabled_regex_matching: true
-      # The health check's Redis INFO runs outside any server span, so it is a trace of its own. The app
-      # never sends INFO.
+      # The health check's Redis INFO is a trace of its own.
       - name: redis-health-checks
         type: drop
         drop:
@@ -108,8 +98,7 @@ processors:
         type: status_code
         status_code:
           status_codes: [ERROR]
-      # Spring leaves the span of a 5xx it answered (exception handler, gateway) unset, not ERROR — kept by
-      # the span's status tag (the HTTP status) instead.
+      # Spring doesn't mark a handled 5xx span as ERROR.
       - name: server-errors
         type: string_attribute
         string_attribute:
@@ -140,8 +129,7 @@ exporters:
 %{ else ~}
   awsxray:
     region: ${region}
-    # Attributes become unsearchable metadata unless listed here. "user.id" lands as annotation user_id:
-    # X-Ray filter `annotation.user_id = "<uuid>"` (Tempo's `{ span.user.id = "<uuid>" }` locally).
+    # Only listed attributes are searchable in X-Ray: `annotation.user_id = "<uuid>"`.
     indexed_attributes: [user.id]
   prometheus_remote_write:
     endpoint: ${amp_endpoint}api/v1/remote_write
@@ -165,9 +153,7 @@ service:
       processors: [batch]
       exporters: [prometheus_remote_write]
 %{ if grafana_cloud != null ~}
-    # Not sampled, like local: a request whose trace was dropped still has its logs, with the trace id.
-    # Without Grafana Cloud the logs reach CloudWatch from stdout only (awslogs), and the services
-    # don't export them (ecs.tf).
+    # Logs are not sampled.
     logs:
       receivers: [otlp]
       processors: [batch]

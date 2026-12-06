@@ -11,12 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetrySdkAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 
-/**
- * Sends every log line to the OTel collector as well as stdout. Boot builds the OTLP log exporter
- * ({@code management.opentelemetry.logging.export.otlp.endpoint}) but leaves bridging Logback to it to us.
- * Added to the root logger once the {@link OpenTelemetry} bean exists, so the few lines before that reach
- * stdout only. The record carries the current span's trace id, and {@code userId} from the MDC.
- */
+/** Bridges Logback to Boot's OTLP log exporter, so logs go to the collector as well as stdout. */
 @AutoConfiguration(after = OpenTelemetrySdkAutoConfiguration.class)
 @ConditionalOnBean(OpenTelemetry.class)
 public class LogExportAutoConfiguration {

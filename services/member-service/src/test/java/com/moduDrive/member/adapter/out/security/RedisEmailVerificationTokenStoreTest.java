@@ -23,7 +23,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the Lua script against a real Redis — the compare-and-count rule lives there, not in Java. */
+/** Runs the Lua script against a real Redis: the compare-and-count rule lives there, not in Java. */
 class RedisEmailVerificationTokenStoreTest {
 
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
@@ -206,7 +206,7 @@ class RedisEmailVerificationTokenStoreTest {
     }
 
     @Test
-    @DisplayName("중괄호가 든 주소도 키들이 한 슬롯에 있다 — 주소를 태그에 그대로 넣지 않는다")
+    @DisplayName("중괄호가 든 주소도 키들이 한 슬롯에 있다: 주소를 태그에 그대로 넣지 않는다")
     void anAddressWithBracesStillSharesOneSlot() {
         assertThat(SlotHash.getSlot(RedisEmailVerificationTokenStore.requestsKey("}a@x.com")))
                 .isEqualTo(SlotHash.getSlot(RedisEmailVerificationTokenStore.cooldownKey("}a@x.com")));

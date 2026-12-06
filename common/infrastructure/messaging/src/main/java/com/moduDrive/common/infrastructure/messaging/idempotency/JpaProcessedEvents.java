@@ -35,7 +35,7 @@ class JpaProcessedEvents implements ProcessedEvents {
                 .getResultList().isEmpty();
     }
 
-    /** No-op: the record rolls back with the caller's failed transaction. */
+    /** Does nothing, because the record rolls back with the caller's failed transaction. */
     @Override
     public void release(String queue, String deduplicationId) {
     }

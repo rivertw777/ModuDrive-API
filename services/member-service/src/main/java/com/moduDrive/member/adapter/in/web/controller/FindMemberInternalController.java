@@ -19,8 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** Member lookups for other services (file-service resolving share targets). The gateway doesn't
- * route /internal/**, so looking up an arbitrary member by id is never reachable from outside (#441). */
+/** Internal only. The gateway doesn't route /internal/**. */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

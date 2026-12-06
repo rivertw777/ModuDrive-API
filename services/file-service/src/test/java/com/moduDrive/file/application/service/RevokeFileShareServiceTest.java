@@ -106,7 +106,7 @@ class RevokeFileShareServiceTest {
 
         @Test
         void deletesTheAncestorGrantTooSoTheGranteeIsNotPromoted() {
-            // Issue #310: dropping only the direct VIEWER grant would uncover the parent's EDITOR one and give the grantee more access.
+            // Dropping only the direct VIEWER grant would uncover the parent's EDITOR one.
             File parent = directory("projects", "/");
             UUID parentShareId = UUID.randomUUID();
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
@@ -171,10 +171,7 @@ class RevokeFileShareServiceTest {
 
         @Test
         void fallsBackToTheEmailWhenTheAncestorInviteWasNeverClaimed() {
-            // The direct grant names a member (claim() clears the email column), but the ancestor's invite for the same
-            // person is still an unclaimed, email-only row (the claim never went through, e.g. a lost MemberSignedUp event or
-            // ClaimPendingFileSharesService.ownsEmail rejecting it). Lookup by member id finds nothing, so the fallback
-            // resolves the person's email via member-service.
+            // The ancestor's invite is still unclaimed, so the fallback resolves the email via member-service.
             File parent = directory("projects", "/");
             UUID parentShareId = UUID.randomUUID();
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
@@ -236,7 +233,7 @@ class RevokeFileShareServiceTest {
         }
     }
 
-    // Lenient: the grantee-blind listing a regression would reach for must be stubbed to be observable, and correct code never calls it.
+    // Lenient because correct code never calls it. It is stubbed so a regression that reaches for the grantee-blind listing shows up.
     @Nested
     @MockitoSettings(strictness = Strictness.LENIENT)
     @DisplayName("조상 폴더가 다른 사람에게만 공유되어 있을 때")
@@ -244,7 +241,7 @@ class RevokeFileShareServiceTest {
 
         @Test
         void leavesTheOtherGranteesAncestorGrantAlone() {
-            // Spec 5: rows are independent per grantee. Revoking one person must not clear every share on the folders above.
+            // Revoking one person must not clear every share on the folders above.
             File parent = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
                     new FileName("projects"), new FilePath("/"), new FileOwnerId(ownerId),
                     null, null, FileStatus.UPLOADED, new FileIsDirectory(true));

@@ -10,10 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Logs what a person reading the logs needs (spec 006 3): a circuit opening is WARN, everything else
- * quieter. Counting failures is the metrics' job (resilience4j-micrometer), not one log line per call.
- */
+/** A circuit opening is WARN, everything else quieter. Failure counts are left to metrics. */
 @Slf4j
 @Configuration
 @RequiredArgsConstructor
