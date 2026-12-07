@@ -46,8 +46,8 @@ locals {
       } : {},
       # Endpoint and keys are unset, so the SDK falls back to the task role.
       contains(local.sqs_clients, name) ? { SPRING_CLOUD_AWS_REGION_STATIC = var.region } : {},
-      # The startup warmup reads this account so its queries return rows; unset, that part is skipped.
-      contains(["member", "file", "notification"], name) && var.warmup_member_id != null ? { MODUDRIVE_WARMUP_MEMBER_ID = var.warmup_member_id } : {},
+      # The startup warmup works on this account so it goes through real rows and files; unset, that part is skipped.
+      contains(["member", "file", "storage", "notification"], name) && var.warmup_member_id != null ? { MODUDRIVE_WARMUP_MEMBER_ID = var.warmup_member_id } : {},
       lookup({
         gateway = { CLIENT_URL = local.client_url }
         file    = { MODUDRIVE_FILE_DEFAULT_QUOTA_BYTES = "21474836480" }
@@ -66,6 +66,10 @@ locals {
     for name, port in local.service_ports : name => merge(
       contains(keys(local.db_names), name) ? { SPRING_DATASOURCE_PASSWORD = aws_ssm_parameter.db_password[name].arn } : {},
       contains(local.redis_clients, name) ? { REDIS_PASSWORD = aws_ssm_parameter.redis_password[local.redis_cluster_of[name]].arn } : {},
+      name == "file" && var.warmup_member_id != null ? { MODUDRIVE_WARMUP_SHARE_EMAIL = aws_ssm_parameter.warmup["WARMUP_SHARE_EMAIL"].arn } : {},
+      name == "gateway" && var.warmup_member_id != null ? {
+        for k in ["WARMUP_EMAIL", "WARMUP_PASSWORD", "WARMUP_DEVICE_ID"] : "MODUDRIVE_${k}" => aws_ssm_parameter.warmup[k].arn
+      } : {},
     )
   }
 

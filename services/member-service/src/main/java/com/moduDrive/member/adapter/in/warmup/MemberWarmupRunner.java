@@ -17,7 +17,8 @@ import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Sends the login check and a member lookup to this service's own endpoints before readiness turns ready,
+ * Sends the login check, the share dialog's address check and a member lookup to this service's own endpoints
+ * before readiness turns ready,
  * so the first real login doesn't pay for class loading in the web layer, the query and the hash check.
  * The lookup reads the warmup account so a real row goes through the mapping and the JSON response too.
  */
@@ -55,6 +56,8 @@ class MemberWarmupRunner implements ApplicationRunner {
                     .build();
             for (int i = 0; i < ROUNDS; i++) {
                 send(self.post().uri("/internal/v1/member/authenticate").body(UNKNOWN_MEMBER));
+                // The share dialog's check of the address, answered with a 4xx for nobody.
+                send(self.get().uri("/api/v1/member/find-by-email?email={email}", UNKNOWN_MEMBER.email()));
                 if (warmupMemberId != null) {
                     send(self.get().uri("/api/v1/member/find").header("X_USER_ID", warmupMemberId.toString()));
                 }

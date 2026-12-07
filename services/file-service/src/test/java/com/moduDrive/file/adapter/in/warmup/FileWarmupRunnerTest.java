@@ -9,16 +9,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.ExpectedCount.never;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -27,16 +31,22 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class FileWarmupRunnerTest {
 
-    private static final String LIST = "http://localhost:8080/api/v1/directories?path=/";
-    private static final String USAGE = "http://localhost:8080/api/v1/files/usage";
-    private static final String COMMIT = "http://localhost:8080/api/v1/files/commit";
+    private static final String SELF = "http://localhost:8080";
+    private static final String STORAGE = "http://storage:10013";
+    private static final String S3 = "https://bucket.s3.test/block?X-Amz-Signature=abc";
+    private static final String[] LISTS = {"/api/v1/directories?path=/", "/api/v1/files/usage",
+            "/api/v1/files/recent", "/api/v1/files/favorites", "/api/v1/files/shared-with-me",
+            "/api/v1/files/trash", "/api/v1/files/search?query=warmup"};
     private static final String NEED_BLOCKS = """
             {"status":"OK","data":{"results":[{"needBlocks":["hash"]}],"directories":[]}}""";
     private static final String FAILED = """
             {"status":"OK","data":{"results":[{"error":{"status":503,"message":"down"}}],"directories":[]}}""";
 
     private final UUID warmupMemberId = UUID.randomUUID();
-    private final MockEnvironment environment = new MockEnvironment().withProperty("local.server.port", "8080");
+    private final UUID fileId = UUID.randomUUID();
+    private final MockEnvironment environment = new MockEnvironment()
+            .withProperty("local.server.port", "8080")
+            .withProperty("clients.storage-service.url", STORAGE);
     private RestClient.Builder builder;
     private MockRestServiceServer server;
 
@@ -51,29 +61,52 @@ class FileWarmupRunnerTest {
     class WhenAccountIsSet {
 
         @Test
-        void listsAndCommitsAnUnknownBlockEveryRound() {
-            server.expect(times(FileWarmupRunner.ROUNDS), requestTo(LIST))
-                    .andExpect(header("X_USER_ID", warmupMemberId.toString()))
-                    .andRespond(withSuccess());
-            server.expect(times(FileWarmupRunner.ROUNDS), requestTo(USAGE)).andRespond(withSuccess());
-            server.expect(times(FileWarmupRunner.ROUNDS), requestTo(COMMIT))
+        @DisplayName("목록을 읽고, 새 블록을 S3에 올려 파일을 만든 뒤 쓰고 영구 삭제한다")
+        void uploadsUsesAndPurgesFiles() {
+            expectLists();
+            expectUploads(FileWarmupRunner.UPLOADS);
+            server.expect(once(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
                     .andExpect(method(HttpMethod.POST))
-                    .andExpect(header("X_USER_ID", warmupMemberId.toString()))
-                    .andExpect(jsonPath("$.files[0].blocklist[0]").value(matchesPattern("[0-9a-f]{64}")))
-                    .andRespond(withSuccess(NEED_BLOCKS, MediaType.APPLICATION_JSON));
+                    .andExpect(jsonPath("$.email").value("share@example.com"))
+                    .andRespond(withSuccess("""
+                            {"status":"OK","data":{"shareId":"%s"}}""".formatted(UUID.randomUUID()),
+                            MediaType.APPLICATION_JSON));
+            server.expect(once(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
+                    .andExpect(method(HttpMethod.GET))
+                    .andRespond(withSuccess());
+            server.expect(once(), requestTo(startsWith(SELF + "/api/v1/files/" + fileId + "/shares/")))
+                    .andExpect(method(HttpMethod.DELETE))
+                    .andRespond(withSuccess());
 
-            new FileWarmupRunner(builder, environment, warmupMemberId).run(null);
+            new FileWarmupRunner(builder, environment, warmupMemberId, "share@example.com").run(null);
 
             server.verify();
         }
 
         @Test
-        void stopsWhenTheCommitFails() {
-            server.expect(once(), requestTo(LIST)).andRespond(withSuccess());
-            server.expect(once(), requestTo(USAGE)).andRespond(withSuccess());
-            server.expect(once(), requestTo(COMMIT)).andRespond(withSuccess(FAILED, MediaType.APPLICATION_JSON));
+        @DisplayName("공유 대상이 자리표시 값이면 공유는 건너뛴다")
+        void skipsSharingWithoutAnAddress() {
+            expectLists();
+            expectUploads(FileWarmupRunner.UPLOADS);
+            server.expect(never(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"));
 
-            assertThatCode(() -> new FileWarmupRunner(builder, environment, warmupMemberId).run(null))
+            new FileWarmupRunner(builder, environment, warmupMemberId, "set-by-hand").run(null);
+
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("커밋이 실패하면 블록을 올리지 않고 멈춘다")
+        void stopsWhenTheCommitFails() {
+            for (String list : LISTS) {
+                server.expect(times(FileWarmupRunner.ROUNDS), requestTo(SELF + list)).andRespond(withSuccess());
+            }
+            server.expect(once(), requestTo(SELF + "/api/v1/files/batch")).andRespond(withSuccess());
+            server.expect(once(), requestTo(SELF + "/api/v1/files/commit"))
+                    .andRespond(withSuccess(FAILED, MediaType.APPLICATION_JSON));
+            server.expect(never(), requestTo(STORAGE + "/api/v1/storage/blocks/upload-urls"));
+
+            assertThatCode(() -> new FileWarmupRunner(builder, environment, warmupMemberId, null).run(null))
                     .doesNotThrowAnyException();
 
             server.verify();
@@ -85,13 +118,70 @@ class FileWarmupRunnerTest {
     class WhenAccountIsNotSet {
 
         @Test
+        @DisplayName("없는 회원의 드라이브 목록만 읽는다")
         void onlyListsAnUnknownMember() {
-            server.expect(times(FileWarmupRunner.ROUNDS), requestTo(LIST)).andRespond(withStatus(HttpStatus.NOT_FOUND));
-            server.expect(never(), requestTo(COMMIT));
+            server.expect(times(FileWarmupRunner.ROUNDS), requestTo(SELF + "/api/v1/directories?path=/"))
+                    .andRespond(withStatus(HttpStatus.NOT_FOUND));
+            server.expect(never(), requestTo(SELF + "/api/v1/files/commit"));
 
-            new FileWarmupRunner(builder, environment, null).run(null);
+            new FileWarmupRunner(builder, environment, null, "share@example.com").run(null);
 
             server.verify();
         }
+    }
+
+    // Favorites and trash are read again around every upload.
+    private void expectLists() {
+        for (String list : LISTS) {
+            int count = switch (list) {
+                case "/api/v1/files/favorites", "/api/v1/files/trash" -> FileWarmupRunner.ROUNDS + FileWarmupRunner.UPLOADS;
+                default -> FileWarmupRunner.ROUNDS;
+            };
+            server.expect(times(count), requestTo(SELF + list))
+                    .andExpect(header("X_USER_ID", warmupMemberId.toString()))
+                    .andRespond(withSuccess());
+        }
+    }
+
+    private void expectUploads(int uploads) {
+        server.expect(times(uploads), requestTo(SELF + "/api/v1/files/batch"))
+                .andExpect(jsonPath("$.items[0].relativePath").value(startsWith("warmup-")))
+                .andRespond(withSuccess());
+        AtomicInteger commits = new AtomicInteger();
+        // The first commit of each file asks for the block, the second saves the file.
+        ResponseCreator commitAnswer = request -> withSuccess(commits.getAndIncrement() % 2 == 0 ? NEED_BLOCKS : """
+                {"status":"OK","data":{"results":[{"fileId":"%s"}],"directories":[]}}""".formatted(fileId),
+                MediaType.APPLICATION_JSON).createResponse(request);
+        server.expect(times(uploads * 2), requestTo(SELF + "/api/v1/files/commit"))
+                .andExpect(jsonPath("$.files[0].blocklist[0]").value(matchesPattern("[0-9a-f]{64}")))
+                .andRespond(commitAnswer);
+        server.expect(times(uploads), requestTo(STORAGE + "/api/v1/storage/blocks/upload-urls"))
+                .andRespond(withSuccess("""
+                        {"status":"OK","data":{"urls":["%s"]}}""".formatted(S3), MediaType.APPLICATION_JSON));
+        server.expect(times(uploads), requestTo(S3))
+                .andExpect(method(HttpMethod.PUT))
+                .andExpect(header("If-None-Match", "*"))
+                .andExpect(header("x-amz-checksum-sha256", matchesPattern("[A-Za-z0-9+/]{43}=")))
+                .andExpect(headerDoesNotExist("X_USER_ID"))
+                .andRespond(withSuccess());
+        server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess());
+        server.expect(times(uploads), requestTo(startsWith(
+                STORAGE + "/api/v1/storage/view/" + fileId + "?fileName=warmup-"))).andRespond(withSuccess());
+        server.expect(times(uploads), requestTo(STORAGE + "/api/v1/storage/archive"))
+                .andRespond(withSuccess("""
+                        {"status":"OK","data":{"token":"tok"}}""", MediaType.APPLICATION_JSON));
+        server.expect(times(uploads), requestTo(STORAGE + "/api/v1/storage/public/archive/tok"))
+                .andExpect(headerDoesNotExist("X_USER_ID"))
+                .andRespond(withSuccess());
+        server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId + "/name"))
+                .andRespond(withSuccess());
+        server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId + "/favorite"))
+                .andExpect(jsonPath("$.favorite").value(true))
+                .andRespond(withSuccess());
+        server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId)).andExpect(method(HttpMethod.DELETE))
+                .andRespond(withSuccess());
+        server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId + "/purge"))
+                .andRespond(withSuccess());
     }
 }

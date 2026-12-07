@@ -18,6 +18,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.client.ExpectedCount.never;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -28,6 +29,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class AuthWarmupRunnerTest {
 
     private static final String LOGIN = "http://localhost:8080/api/v1/auth/login";
+    private static final String VALIDATE = "http://localhost:8080/internal/v1/auth/sessions/validate";
 
     private final MockEnvironment environment = new MockEnvironment().withProperty("local.server.port", "8080");
     private RestClient.Builder builder;
@@ -36,7 +38,7 @@ class AuthWarmupRunnerTest {
     @BeforeEach
     void setUp() {
         builder = RestClient.builder();
-        server = MockRestServiceServer.bindTo(builder).build();
+        server = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
     }
 
     @Nested
@@ -50,6 +52,9 @@ class AuthWarmupRunnerTest {
                     .andExpect(method(HttpMethod.POST))
                     .andExpect(header("Cookie", startsWith(SessionCookie.DEVICE_NAME + "=")))
                     .andExpect(request -> emails.add(((MockClientHttpRequest) request).getBodyAsString()))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+            server.expect(times(AuthWarmupRunner.ROUNDS), requestTo(VALIDATE))
+                    .andExpect(method(HttpMethod.POST))
                     .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
             new AuthWarmupRunner(builder, environment).run(null);
@@ -66,6 +71,7 @@ class AuthWarmupRunnerTest {
         @Test
         void stopsAfterTheFirstFailure() {
             server.expect(once(), requestTo(LOGIN)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+            server.expect(never(), requestTo(VALIDATE));
 
             assertThatCode(() -> new AuthWarmupRunner(builder, environment).run(null)).doesNotThrowAnyException();
 

@@ -27,6 +27,8 @@ class MemberWarmupRunnerTest {
 
     private static final String AUTHENTICATE = "http://localhost:8080/internal/v1/member/authenticate";
     private static final String FIND = "http://localhost:8080/api/v1/member/find";
+    private static final String FIND_BY_EMAIL =
+            "http://localhost:8080/api/v1/member/find-by-email?email=warmup%40modudrive.invalid";
 
     private final UUID warmupMemberId = UUID.randomUUID();
     private final MockEnvironment environment = new MockEnvironment().withProperty("local.server.port", "8080");
@@ -52,6 +54,8 @@ class MemberWarmupRunnerTest {
             server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND))
                     .andExpect(header("X_USER_ID", warmupMemberId.toString()))
                     .andRespond(withSuccess());
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
+                    .andRespond(withStatus(HttpStatus.BAD_REQUEST));
 
             new MemberWarmupRunner(builder, environment, warmupMemberId).run(null);
 
@@ -78,6 +82,9 @@ class MemberWarmupRunnerTest {
         void onlyAuthenticates() {
             server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(AUTHENTICATE))
                     .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
+                    .andRespond(withStatus(HttpStatus.BAD_REQUEST));
+            server.expect(never(), requestTo(FIND));
 
             new MemberWarmupRunner(builder, environment, null).run(null);
 
