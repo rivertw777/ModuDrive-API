@@ -1,19 +1,23 @@
 package com.moduDrive.notification.adapter.in.warmup;
 
-import com.moduDrive.notification.application.port.in.command.ListNotificationsCommand;
-import com.moduDrive.notification.application.port.in.usecase.ListNotificationsUseCase;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Lists the warmup account's notifications before readiness turns ready, so the first real list doesn't pay
- * for the first query. Without the account an unknown member's empty list still runs the query.
+ * Lists the warmup account's notifications through this service's own endpoint before readiness turns ready,
+ * so the first real list doesn't pay for class loading in the web layer and the first query. Without the
+ * account an unknown member's empty list still runs the query.
  */
 @Slf4j
 @Component
@@ -22,12 +26,19 @@ class NotificationWarmupRunner implements ApplicationRunner {
 
     static final int ROUNDS = 10;
 
-    private final ListNotificationsUseCase listNotificationsUseCase;
+    private final RestClient.Builder restClientBuilder;
+    private final Environment environment;
     private final UUID recipientId;
 
-    NotificationWarmupRunner(ListNotificationsUseCase listNotificationsUseCase,
+    @Autowired
+    NotificationWarmupRunner(Environment environment,
                              @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId) {
-        this.listNotificationsUseCase = listNotificationsUseCase;
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId);
+    }
+
+    NotificationWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId) {
+        this.restClientBuilder = restClientBuilder;
+        this.environment = environment;
         this.recipientId = warmupMemberId != null ? warmupMemberId : UUID.randomUUID();
     }
 
@@ -35,13 +46,25 @@ class NotificationWarmupRunner implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         long start = System.currentTimeMillis();
         try {
+            RestClient self = restClientBuilder
+                    .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
+                    .build();
             for (int i = 0; i < ROUNDS; i++) {
-                listNotificationsUseCase.listNotifications(new ListNotificationsCommand(recipientId, false, 0, 20));
+                self.get().uri("/api/v1/notifications")
+                        .header("X_USER_ID", recipientId.toString())
+                        .retrieve()
+                        .toBodilessEntity();
             }
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
         } catch (RuntimeException e) {
             // A failed warmup only leaves the first requests slow, so the task still starts.
             log.warn("JVM warmup failed", e);
         }
+    }
+
+    private static JdkClientHttpRequestFactory timeoutRequestFactory() {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return factory;
     }
 }

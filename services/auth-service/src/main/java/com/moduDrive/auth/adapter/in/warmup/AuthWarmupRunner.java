@@ -1,50 +1,61 @@
 package com.moduDrive.auth.adapter.in.warmup;
 
-import com.moduDrive.auth.application.port.in.command.LoginCommand;
-import com.moduDrive.auth.application.port.in.usecase.LoginUseCase;
-import com.moduDrive.auth.domain.vo.DeviceId;
-import com.moduDrive.auth.domain.vo.MemberEmail;
-import com.moduDrive.auth.domain.vo.MemberPassword;
-import com.moduDrive.auth.exception.AuthExceptionCase;
-import com.moduDrive.common.core.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
+import com.moduDrive.auth.adapter.in.web.dto.LoginRequest;
+import com.moduDrive.common.api.auth.SessionCookie;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Runs the login path (device lookup, attempt counter, member-service call) before readiness turns ready,
- * so the first real login doesn't pay for class loading and the first Redis and Feign calls.
+ * Sends logins to this service's own endpoint before readiness turns ready, so the first real login doesn't
+ * pay for class loading in the web layer, the device lookup, the attempt counter and the member-service call.
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(name = "modudrive.warmup.enabled", matchIfMissing = true)
 class AuthWarmupRunner implements ApplicationRunner {
 
     static final int ROUNDS = 10;
 
-    private final LoginUseCase loginUseCase;
+    private final RestClient.Builder restClientBuilder;
+    private final Environment environment;
+
+    @Autowired
+    AuthWarmupRunner(Environment environment) {
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment);
+    }
+
+    AuthWarmupRunner(RestClient.Builder restClientBuilder, Environment environment) {
+        this.restClientBuilder = restClientBuilder;
+        this.environment = environment;
+    }
 
     @Override
     public void run(ApplicationArguments args) {
         long start = System.currentTimeMillis();
         try {
+            RestClient self = restClientBuilder
+                    .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
+                    .build();
             for (int i = 0; i < ROUNDS; i++) {
-                try {
-                    loginUseCase.login(new LoginCommand(unknownEmail(), new MemberPassword("warmup"), null,
-                            new DeviceId(UUID.randomUUID().toString())));
-                } catch (BusinessException e) {
-                    // Anything but the rejection, such as member-service being down, stops here so the
-                    // circuit breaker doesn't count a burst of failures.
-                    if (e.getExceptionCase() != AuthExceptionCase.INVALID_CREDENTIALS) {
-                        throw e;
-                    }
-                }
+                self.post().uri("/api/v1/auth/login")
+                        .cookie(SessionCookie.DEVICE_NAME, UUID.randomUUID().toString())
+                        .body(new LoginRequest(unknownEmail(), "warmup-password"))
+                        .retrieve()
+                        // The unknown email is answered with a 4xx. A 5xx throws, so member-service being down
+                        // stops here and the circuit breaker doesn't count a burst of failures.
+                        .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> { })
+                        .toBodilessEntity();
             }
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
         } catch (RuntimeException e) {
@@ -55,7 +66,13 @@ class AuthWarmupRunner implements ApplicationRunner {
 
     // A new address each time, because the attempt counter would lock one address out after a few
     // restarts. Its key expires with the counter's window, and .invalid can never be a real member.
-    private static MemberEmail unknownEmail() {
-        return new MemberEmail("warmup-" + UUID.randomUUID() + "@modudrive.invalid");
+    private static String unknownEmail() {
+        return "warmup-" + UUID.randomUUID() + "@modudrive.invalid";
+    }
+
+    private static JdkClientHttpRequestFactory timeoutRequestFactory() {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return factory;
     }
 }

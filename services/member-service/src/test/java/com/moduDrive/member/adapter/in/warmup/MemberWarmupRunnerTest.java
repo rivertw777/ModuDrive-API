@@ -1,70 +1,72 @@
 package com.moduDrive.member.adapter.in.warmup;
 
-import com.moduDrive.common.core.exception.BusinessException;
-import com.moduDrive.member.application.port.in.command.AuthenticateMemberCommand;
-import com.moduDrive.member.application.port.in.command.FindMemberCommand;
-import com.moduDrive.member.application.port.in.usecase.AuthenticateMemberUseCase;
-import com.moduDrive.member.application.port.in.usecase.FindMemberUseCase;
-import com.moduDrive.member.domain.model.Member.MemberId;
-import com.moduDrive.member.exception.MemberExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.times;
+import static org.springframework.test.web.client.ExpectedCount.never;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.ExpectedCount.times;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-@ExtendWith(MockitoExtension.class)
 class MemberWarmupRunnerTest {
 
-    private final UUID warmupMemberId = UUID.randomUUID();
+    private static final String AUTHENTICATE = "http://localhost:8080/internal/v1/member/authenticate";
+    private static final String FIND = "http://localhost:8080/api/v1/member/find";
 
-    @Mock
-    private AuthenticateMemberUseCase authenticateMemberUseCase;
-    @Mock
-    private FindMemberUseCase findMemberUseCase;
+    private final UUID warmupMemberId = UUID.randomUUID();
+    private final MockEnvironment environment = new MockEnvironment().withProperty("local.server.port", "8080");
+    private RestClient.Builder builder;
+    private MockRestServiceServer server;
+
+    @BeforeEach
+    void setUp() {
+        builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
+    }
 
     @Nested
     @DisplayName("웜업 계정이 설정돼 있을 때")
     class WhenAccountIsSet {
 
-        private MemberWarmupRunner runner;
-
-        @BeforeEach
-        void setUp() {
-            runner = new MemberWarmupRunner(authenticateMemberUseCase, findMemberUseCase, warmupMemberId);
-        }
-
         @Test
         void authenticatesAndReadsTheAccountEveryRound() {
-            given(authenticateMemberUseCase.authenticateMember(any(AuthenticateMemberCommand.class)))
-                    .willThrow(new BusinessException(MemberExceptionCase.INVALID_CREDENTIALS));
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(AUTHENTICATE))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(jsonPath("$.email").value("warmup@modudrive.invalid"))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND))
+                    .andExpect(header("X_USER_ID", warmupMemberId.toString()))
+                    .andRespond(withSuccess());
 
-            runner.run(null);
+            new MemberWarmupRunner(builder, environment, warmupMemberId).run(null);
 
-            then(authenticateMemberUseCase).should(times(MemberWarmupRunner.ROUNDS)).authenticateMember(any());
-            then(findMemberUseCase).should(times(MemberWarmupRunner.ROUNDS))
-                    .findMember(new FindMemberCommand(new MemberId(warmupMemberId)));
+            server.verify();
         }
 
         @Test
-        void stopsWithoutFailingStartupOnAnUnexpectedFailure() {
-            given(authenticateMemberUseCase.authenticateMember(any(AuthenticateMemberCommand.class)))
-                    .willThrow(new IllegalStateException("db down"));
+        void stopsWithoutFailingStartupOnAServerError() {
+            server.expect(once(), requestTo(AUTHENTICATE)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+            server.expect(never(), requestTo(FIND));
 
-            assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+            assertThatCode(() -> new MemberWarmupRunner(builder, environment, warmupMemberId).run(null))
+                    .doesNotThrowAnyException();
 
-            then(authenticateMemberUseCase).should(times(1)).authenticateMember(any());
-            then(findMemberUseCase).shouldHaveNoInteractions();
+            server.verify();
         }
     }
 
@@ -74,13 +76,12 @@ class MemberWarmupRunnerTest {
 
         @Test
         void onlyAuthenticates() {
-            given(authenticateMemberUseCase.authenticateMember(any(AuthenticateMemberCommand.class)))
-                    .willThrow(new BusinessException(MemberExceptionCase.INVALID_CREDENTIALS));
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(AUTHENTICATE))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
-            new MemberWarmupRunner(authenticateMemberUseCase, findMemberUseCase, null).run(null);
+            new MemberWarmupRunner(builder, environment, null).run(null);
 
-            then(authenticateMemberUseCase).should(times(MemberWarmupRunner.ROUNDS)).authenticateMember(any());
-            then(findMemberUseCase).shouldHaveNoInteractions();
+            server.verify();
         }
     }
 }

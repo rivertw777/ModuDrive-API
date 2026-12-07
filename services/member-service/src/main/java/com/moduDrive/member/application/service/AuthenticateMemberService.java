@@ -10,7 +10,6 @@ import com.moduDrive.member.exception.MemberExceptionCase;
 import com.moduDrive.member.domain.model.Member;
 import com.moduDrive.member.domain.model.Member.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.transaction.annotation.Transactional;
 
 /** An unknown email and a wrong password fail the same way and take about the same time. */
 @UseCase
@@ -24,8 +23,8 @@ class AuthenticateMemberService implements AuthenticateMemberUseCase {
     private final FindMemberPort findMemberPort;
     private final MatchesPasswordPort matchesPasswordPort;
 
+    // Not @Transactional, so the slow password check runs after the lookup has returned its connection.
     @Override
-    @Transactional(readOnly = true)
     public Member authenticateMember(AuthenticateMemberCommand authenticateMemberCommand) {
         MemberPassword rawPassword = authenticateMemberCommand.getMemberPassword();
         Member member;

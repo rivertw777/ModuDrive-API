@@ -1,27 +1,25 @@
 package com.moduDrive.member.adapter.in.warmup;
 
-import com.moduDrive.common.core.exception.BusinessException;
-import com.moduDrive.member.application.port.in.command.AuthenticateMemberCommand;
-import com.moduDrive.member.application.port.in.command.FindMemberCommand;
-import com.moduDrive.member.application.port.in.usecase.AuthenticateMemberUseCase;
-import com.moduDrive.member.application.port.in.usecase.FindMemberUseCase;
-import com.moduDrive.member.domain.model.Member.MemberEmail;
-import com.moduDrive.member.domain.model.Member.MemberId;
-import com.moduDrive.member.domain.model.Member.MemberPassword;
-import com.moduDrive.member.exception.MemberExceptionCase;
+import com.moduDrive.common.api.dto.member.AuthenticateMemberRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Runs the login check and a member lookup before readiness turns ready, so the first real login doesn't pay
- * for class loading and the first query while it holds a connection. The lookup reads the warmup account so
- * a real row goes through the mapping too.
+ * Sends the login check and a member lookup to this service's own endpoints before readiness turns ready,
+ * so the first real login doesn't pay for class loading in the web layer, the query and the hash check.
+ * The lookup reads the warmup account so a real row goes through the mapping and the JSON response too.
  */
 @Slf4j
 @Component
@@ -30,16 +28,21 @@ class MemberWarmupRunner implements ApplicationRunner {
 
     static final int ROUNDS = 10;
     // The .invalid domain can never receive the verification mail, so nobody can sign up with it.
-    private static final MemberEmail UNKNOWN_EMAIL = new MemberEmail("warmup@modudrive.invalid");
+    private static final AuthenticateMemberRequest UNKNOWN_MEMBER =
+            new AuthenticateMemberRequest("warmup@modudrive.invalid", "warmup-password");
 
-    private final AuthenticateMemberUseCase authenticateMemberUseCase;
-    private final FindMemberUseCase findMemberUseCase;
+    private final RestClient.Builder restClientBuilder;
+    private final Environment environment;
     private final UUID warmupMemberId;
 
-    MemberWarmupRunner(AuthenticateMemberUseCase authenticateMemberUseCase, FindMemberUseCase findMemberUseCase,
-                       @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId) {
-        this.authenticateMemberUseCase = authenticateMemberUseCase;
-        this.findMemberUseCase = findMemberUseCase;
+    @Autowired
+    MemberWarmupRunner(Environment environment, @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId) {
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId);
+    }
+
+    MemberWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId) {
+        this.restClientBuilder = restClientBuilder;
+        this.environment = environment;
         this.warmupMemberId = warmupMemberId;
     }
 
@@ -47,17 +50,13 @@ class MemberWarmupRunner implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         long start = System.currentTimeMillis();
         try {
+            RestClient self = restClientBuilder
+                    .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
+                    .build();
             for (int i = 0; i < ROUNDS; i++) {
-                try {
-                    authenticateMemberUseCase.authenticateMember(
-                            new AuthenticateMemberCommand(UNKNOWN_EMAIL, new MemberPassword("warmup")));
-                } catch (BusinessException e) {
-                    if (e.getExceptionCase() != MemberExceptionCase.INVALID_CREDENTIALS) {
-                        throw e;
-                    }
-                }
+                send(self.post().uri("/internal/v1/member/authenticate").body(UNKNOWN_MEMBER));
                 if (warmupMemberId != null) {
-                    findMemberUseCase.findMember(new FindMemberCommand(new MemberId(warmupMemberId)));
+                    send(self.get().uri("/api/v1/member/find").header("X_USER_ID", warmupMemberId.toString()));
                 }
             }
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
@@ -65,5 +64,17 @@ class MemberWarmupRunner implements ApplicationRunner {
             // A failed warmup only leaves the first requests slow, so the task still starts.
             log.warn("JVM warmup failed", e);
         }
+    }
+
+    // The unknown email is answered with a 4xx. A 5xx throws, so a database that isn't up yet stops the
+    // warmup at the first call.
+    private static void send(RestClient.RequestHeadersSpec<?> request) {
+        request.retrieve().onStatus(HttpStatusCode::is4xxClientError, (req, res) -> { }).toBodilessEntity();
+    }
+
+    private static JdkClientHttpRequestFactory timeoutRequestFactory() {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return factory;
     }
 }
