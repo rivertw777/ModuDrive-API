@@ -2,6 +2,7 @@ package com.moduDrive.auth.adapter.in.warmup;
 
 import com.moduDrive.auth.adapter.in.web.dto.LoginRequest;
 import com.moduDrive.common.api.auth.SessionCookie;
+import com.moduDrive.common.api.dto.auth.ValidateSessionRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
@@ -17,8 +18,9 @@ import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Sends logins to this service's own endpoint before readiness turns ready, so the first real login doesn't
- * pay for class loading in the web layer, the device lookup, the attempt counter and the member-service call.
+ * Sends logins and session checks to this service's own endpoints before readiness turns ready, so the first
+ * real login and request don't pay for class loading in the web layer, the device lookup, the attempt counter,
+ * the session store and the member-service call.
  */
 @Slf4j
 @Component
@@ -54,6 +56,12 @@ class AuthWarmupRunner implements ApplicationRunner {
                         .retrieve()
                         // The unknown email is answered with a 4xx. A 5xx throws, so member-service being down
                         // stops here and the circuit breaker doesn't count a burst of failures.
+                        .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> { })
+                        .toBodilessEntity();
+                // The check the gateway makes on every request, for a session that doesn't exist.
+                self.post().uri("/internal/v1/auth/sessions/validate")
+                        .body(new ValidateSessionRequest(UUID.randomUUID().toString(), true))
+                        .retrieve()
                         .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> { })
                         .toBodilessEntity();
             }

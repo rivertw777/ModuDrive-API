@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -12,9 +13,11 @@ import org.springframework.web.client.RestClient;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -31,7 +34,7 @@ class NotificationWarmupRunnerTest {
     @BeforeEach
     void setUp() {
         builder = RestClient.builder();
-        server = MockRestServiceServer.bindTo(builder).build();
+        server = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
     }
 
     @Nested
@@ -43,6 +46,9 @@ class NotificationWarmupRunnerTest {
             server.expect(times(NotificationWarmupRunner.ROUNDS), requestTo(LIST))
                     .andExpect(header("X_USER_ID", warmupMemberId.toString()))
                     .andRespond(withSuccess());
+            server.expect(times(NotificationWarmupRunner.ROUNDS), requestTo(startsWith(LIST + "/")))
+                    .andExpect(method(HttpMethod.PATCH))
+                    .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
             new NotificationWarmupRunner(builder, environment, warmupMemberId).run(null);
 

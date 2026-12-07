@@ -7,6 +7,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -53,6 +54,12 @@ class NotificationWarmupRunner implements ApplicationRunner {
                 self.get().uri("/api/v1/notifications")
                         .header("X_USER_ID", recipientId.toString())
                         .retrieve()
+                        .toBodilessEntity();
+                // Marking one read, for a notification that doesn't exist, so it is answered with a 4xx.
+                self.patch().uri("/api/v1/notifications/{id}/read", UUID.randomUUID())
+                        .header("X_USER_ID", recipientId.toString())
+                        .retrieve()
+                        .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> { })
                         .toBodilessEntity();
             }
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
