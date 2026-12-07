@@ -1,29 +1,38 @@
 package com.moduDrive.notification.adapter.in.warmup;
 
-import com.moduDrive.notification.application.port.in.command.ListNotificationsCommand;
-import com.moduDrive.notification.application.port.in.usecase.ListNotificationsUseCase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.times;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.ExpectedCount.times;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-@ExtendWith(MockitoExtension.class)
 class NotificationWarmupRunnerTest {
 
-    @Mock
-    private ListNotificationsUseCase listNotificationsUseCase;
+    private static final String LIST = "http://localhost:8080/api/v1/notifications";
+
+    private final UUID warmupMemberId = UUID.randomUUID();
+    private final MockEnvironment environment = new MockEnvironment().withProperty("local.server.port", "8080");
+    private RestClient.Builder builder;
+    private MockRestServiceServer server;
+
+    @BeforeEach
+    void setUp() {
+        builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+    }
 
     @Nested
     @DisplayName("웜업 계정이 설정돼 있을 때")
@@ -31,14 +40,13 @@ class NotificationWarmupRunnerTest {
 
         @Test
         void listsTheAccountsNotificationsEveryRound() {
-            UUID warmupMemberId = UUID.randomUUID();
+            server.expect(times(NotificationWarmupRunner.ROUNDS), requestTo(LIST))
+                    .andExpect(header("X_USER_ID", warmupMemberId.toString()))
+                    .andRespond(withSuccess());
 
-            new NotificationWarmupRunner(listNotificationsUseCase, warmupMemberId).run(null);
+            new NotificationWarmupRunner(builder, environment, warmupMemberId).run(null);
 
-            ArgumentCaptor<ListNotificationsCommand> commands = ArgumentCaptor.forClass(ListNotificationsCommand.class);
-            then(listNotificationsUseCase).should(times(NotificationWarmupRunner.ROUNDS)).listNotifications(commands.capture());
-            assertThat(commands.getAllValues())
-                    .allMatch(command -> command.getRecipientId().value().equals(warmupMemberId));
+            server.verify();
         }
     }
 
@@ -48,12 +56,12 @@ class NotificationWarmupRunnerTest {
 
         @Test
         void stopsWithoutFailingStartup() {
-            given(listNotificationsUseCase.listNotifications(any())).willThrow(new IllegalStateException("db down"));
+            server.expect(once(), requestTo(LIST)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 
-            assertThatCode(() -> new NotificationWarmupRunner(listNotificationsUseCase, null).run(null))
+            assertThatCode(() -> new NotificationWarmupRunner(builder, environment, warmupMemberId).run(null))
                     .doesNotThrowAnyException();
 
-            then(listNotificationsUseCase).should(times(1)).listNotifications(any());
+            server.verify();
         }
     }
 }

@@ -1,33 +1,43 @@
 package com.moduDrive.auth.adapter.in.warmup;
 
-import com.moduDrive.auth.application.port.in.command.LoginCommand;
-import com.moduDrive.auth.application.port.in.usecase.LoginUseCase;
-import com.moduDrive.auth.exception.AuthExceptionCase;
-import com.moduDrive.common.core.exception.BusinessException;
-import com.moduDrive.common.infrastructure.resilience4j.CircuitBreakerExceptionCase;
+import com.moduDrive.common.api.auth.SessionCookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.times;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.ExpectedCount.times;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
-@ExtendWith(MockitoExtension.class)
 class AuthWarmupRunnerTest {
 
-    @Mock
-    private LoginUseCase loginUseCase;
-    @InjectMocks
-    private AuthWarmupRunner authWarmupRunner;
+    private static final String LOGIN = "http://localhost:8080/api/v1/auth/login";
+
+    private final MockEnvironment environment = new MockEnvironment().withProperty("local.server.port", "8080");
+    private RestClient.Builder builder;
+    private MockRestServiceServer server;
+
+    @BeforeEach
+    void setUp() {
+        builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+    }
 
     @Nested
     @DisplayName("member-service가 없는 이메일을 거절할 때")
@@ -35,17 +45,17 @@ class AuthWarmupRunnerTest {
 
         @Test
         void runsEveryRoundWithANewAddress() {
-            given(loginUseCase.login(any(LoginCommand.class)))
-                    .willThrow(new BusinessException(AuthExceptionCase.INVALID_CREDENTIALS));
+            Set<String> emails = new HashSet<>();
+            server.expect(times(AuthWarmupRunner.ROUNDS), requestTo(LOGIN))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Cookie", startsWith(SessionCookie.DEVICE_NAME + "=")))
+                    .andExpect(request -> emails.add(((MockClientHttpRequest) request).getBodyAsString()))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
-            authWarmupRunner.run(null);
+            new AuthWarmupRunner(builder, environment).run(null);
 
-            ArgumentCaptor<LoginCommand> commands = ArgumentCaptor.forClass(LoginCommand.class);
-            then(loginUseCase).should(times(AuthWarmupRunner.ROUNDS)).login(commands.capture());
-            assertThat(commands.getAllValues())
-                    .extracting(command -> command.getMemberEmail().value())
-                    .doesNotHaveDuplicates()
-                    .allMatch(email -> email.endsWith("@modudrive.invalid"));
+            server.verify();
+            assertThat(emails).hasSize(AuthWarmupRunner.ROUNDS).allMatch(body -> body.contains("@modudrive.invalid"));
         }
     }
 
@@ -55,12 +65,11 @@ class AuthWarmupRunnerTest {
 
         @Test
         void stopsAfterTheFirstFailure() {
-            given(loginUseCase.login(any(LoginCommand.class)))
-                    .willThrow(new BusinessException(CircuitBreakerExceptionCase.SERVICE_UNAVAILABLE));
+            server.expect(once(), requestTo(LOGIN)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
-            assertThatCode(() -> authWarmupRunner.run(null)).doesNotThrowAnyException();
+            assertThatCode(() -> new AuthWarmupRunner(builder, environment).run(null)).doesNotThrowAnyException();
 
-            then(loginUseCase).should(times(1)).login(any());
+            server.verify();
         }
     }
 }
