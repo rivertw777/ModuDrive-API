@@ -81,7 +81,7 @@ resource "aws_ssm_parameter" "heartbeat_url" {
   }
 }
 
-# The startup warmup's sign-in as its account (gateway) and that account's address (file). An address and a
+# The startup warmup's sign-in as its account (gateway, member) and that account's address (file). An address and a
 # password, so they stay out of this public repo and are set by hand like the webhooks; the warmup skips those
 # parts while they hold the placeholder.
 resource "aws_ssm_parameter" "warmup" {

@@ -57,7 +57,7 @@ class MemberWarmupRunnerTest {
             server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
                     .andRespond(withStatus(HttpStatus.BAD_REQUEST));
 
-            new MemberWarmupRunner(builder, environment, warmupMemberId).run(null);
+            new MemberWarmupRunner(builder, environment, warmupMemberId, null, null).run(null);
 
             server.verify();
         }
@@ -67,8 +67,62 @@ class MemberWarmupRunnerTest {
             server.expect(once(), requestTo(AUTHENTICATE)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
             server.expect(never(), requestTo(FIND));
 
-            assertThatCode(() -> new MemberWarmupRunner(builder, environment, warmupMemberId).run(null))
+            assertThatCode(() -> new MemberWarmupRunner(builder, environment, warmupMemberId, null, null).run(null))
                     .doesNotThrowAnyException();
+
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("웜업 계정의 비밀번호가 설정돼 있을 때")
+    class WhenPasswordIsSet {
+
+        @Test
+        void alsoAuthenticatesTheAccountEveryRound() {
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(AUTHENTICATE))
+                    .andExpect(jsonPath("$.email").value("warmup@modudrive.invalid"))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(AUTHENTICATE))
+                    .andExpect(jsonPath("$.email").value("me@example.com"))
+                    .andExpect(jsonPath("$.password").value("secret"))
+                    .andRespond(withSuccess());
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND)).andRespond(withSuccess());
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
+                    .andRespond(withStatus(HttpStatus.BAD_REQUEST));
+
+            new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com", "secret").run(null);
+
+            server.verify();
+        }
+
+        @Test
+        void stopsWithoutFailingStartupWhenThePasswordIsWrong() {
+            server.expect(once(), requestTo(AUTHENTICATE))
+                    .andExpect(jsonPath("$.email").value("warmup@modudrive.invalid"))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+            server.expect(once(), requestTo(FIND)).andRespond(withSuccess());
+            server.expect(once(), requestTo(FIND_BY_EMAIL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+            server.expect(once(), requestTo(AUTHENTICATE))
+                    .andExpect(jsonPath("$.email").value("me@example.com"))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            assertThatCode(() -> new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com",
+                    "secret").run(null)).doesNotThrowAnyException();
+
+            server.verify();
+        }
+
+        @Test
+        void skipsTheAccountWhileThePasswordIsThePlaceholder() {
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(AUTHENTICATE))
+                    .andExpect(jsonPath("$.email").value("warmup@modudrive.invalid"))
+                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND)).andRespond(withSuccess());
+            server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
+                    .andRespond(withStatus(HttpStatus.BAD_REQUEST));
+
+            new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com", "set-by-hand").run(null);
 
             server.verify();
         }
@@ -86,7 +140,7 @@ class MemberWarmupRunnerTest {
                     .andRespond(withStatus(HttpStatus.BAD_REQUEST));
             server.expect(never(), requestTo(FIND));
 
-            new MemberWarmupRunner(builder, environment, null).run(null);
+            new MemberWarmupRunner(builder, environment, null, null, null).run(null);
 
             server.verify();
         }

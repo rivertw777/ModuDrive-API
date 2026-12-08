@@ -67,6 +67,9 @@ locals {
       contains(keys(local.db_names), name) ? { SPRING_DATASOURCE_PASSWORD = aws_ssm_parameter.db_password[name].arn } : {},
       contains(local.redis_clients, name) ? { REDIS_PASSWORD = aws_ssm_parameter.redis_password[local.redis_cluster_of[name]].arn } : {},
       name == "file" && var.warmup_member_id != null ? { MODUDRIVE_WARMUP_EMAIL = aws_ssm_parameter.warmup["WARMUP_EMAIL"].arn } : {},
+      name == "member" && var.warmup_member_id != null ? {
+        for k in ["WARMUP_EMAIL", "WARMUP_PASSWORD"] : "MODUDRIVE_${k}" => aws_ssm_parameter.warmup[k].arn
+      } : {},
       name == "gateway" && var.warmup_member_id != null ? {
         for k in ["WARMUP_EMAIL", "WARMUP_PASSWORD", "WARMUP_DEVICE_ID"] : "MODUDRIVE_${k}" => aws_ssm_parameter.warmup[k].arn
       } : {},
