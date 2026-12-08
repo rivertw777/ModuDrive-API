@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.retry.RetryPolicy;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -30,6 +31,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class FileWarmupRunnerTest {
+
+    private static final RetryPolicy NO_RETRY = RetryPolicy.withMaxRetries(0);
 
     private static final String SELF = "http://localhost:8080";
     private static final String STORAGE = "http://storage:10013";
@@ -73,7 +76,7 @@ class FileWarmupRunnerTest {
                     .andExpect(method(HttpMethod.GET))
                     .andRespond(withSuccess());
 
-            new FileWarmupRunner(builder, environment, warmupMemberId, "warmup@example.com").run(null);
+            new FileWarmupRunner(builder, environment, warmupMemberId, "warmup@example.com", NO_RETRY).run(null);
 
             server.verify();
         }
@@ -88,7 +91,7 @@ class FileWarmupRunnerTest {
                     .andExpect(method(HttpMethod.GET))
                     .andRespond(withSuccess());
 
-            new FileWarmupRunner(builder, environment, warmupMemberId, "set-by-hand").run(null);
+            new FileWarmupRunner(builder, environment, warmupMemberId, "set-by-hand", NO_RETRY).run(null);
 
             server.verify();
         }
@@ -104,7 +107,7 @@ class FileWarmupRunnerTest {
                     .andRespond(withSuccess(FAILED, MediaType.APPLICATION_JSON));
             server.expect(never(), requestTo(STORAGE + "/api/v1/storage/blocks/upload-urls"));
 
-            assertThatCode(() -> new FileWarmupRunner(builder, environment, warmupMemberId, null).run(null))
+            assertThatCode(() -> new FileWarmupRunner(builder, environment, warmupMemberId, null, NO_RETRY).run(null))
                     .doesNotThrowAnyException();
 
             server.verify();
@@ -122,7 +125,7 @@ class FileWarmupRunnerTest {
                     .andRespond(withStatus(HttpStatus.NOT_FOUND));
             server.expect(never(), requestTo(SELF + "/api/v1/files/commit"));
 
-            new FileWarmupRunner(builder, environment, null, "warmup@example.com").run(null);
+            new FileWarmupRunner(builder, environment, null, "warmup@example.com", NO_RETRY).run(null);
 
             server.verify();
         }

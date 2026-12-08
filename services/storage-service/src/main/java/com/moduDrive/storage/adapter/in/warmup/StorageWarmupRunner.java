@@ -7,6 +7,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -35,21 +37,27 @@ class StorageWarmupRunner implements ApplicationRunner {
 
     static final int ROUNDS = 10;
     static final int UPLOADS = 3;
+    // While services deploy together, file-service can be between tasks for a few seconds, so a failed
+    // pass runs again. One failure per pass stays far under the circuit breaker's minimum number of calls.
+    static final RetryPolicy RETRY = RetryPolicy.builder().maxRetries(3).delay(Duration.ofSeconds(3)).build();
     private static final int BLOCK_BYTES = 1024;
 
     private final RestClient.Builder restClientBuilder;
     private final Environment environment;
+    private final RetryPolicy retryPolicy;
     private final UUID warmupMemberId;
     private final SecureRandom random = new SecureRandom();
 
     @Autowired
     StorageWarmupRunner(Environment environment, @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId) {
-        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId);
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId, RETRY);
     }
 
-    StorageWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId) {
+    StorageWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId,
+                        RetryPolicy retryPolicy) {
         this.restClientBuilder = restClientBuilder;
         this.environment = environment;
+        this.retryPolicy = retryPolicy;
         this.warmupMemberId = warmupMemberId;
     }
 
@@ -61,26 +69,30 @@ class StorageWarmupRunner implements ApplicationRunner {
         }
         long start = System.currentTimeMillis();
         try {
-            RestClient anonymous = restClientBuilder
-                    .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
-                    .build();
-            RestClient me = anonymous.mutate().defaultHeader("X_USER_ID", warmupMemberId.toString()).build();
-            for (int i = 0; i < UPLOADS; i++) {
-                upload(me, anonymous);
-            }
-            JsonNode file = anyFile(me);
-            for (int i = 0; i < ROUNDS && file != null; i++) {
-                String fileId = file.path("fileId").asString();
-                me.get().uri("/api/v1/storage/view/{id}?fileName={name}", fileId, file.path("name").asString())
-                        .retrieve().toBodilessEntity();
-                String token = me.post().uri("/api/v1/storage/archive").body(Map.of("fileIds", List.of(fileId)))
-                        .retrieve().body(JsonNode.class).path("data").path("token").asString();
-                anonymous.get().uri("/api/v1/storage/public/archive/{token}", token).retrieve().toBodilessEntity();
-            }
+            new RetryTemplate(retryPolicy).invoke(this::warmUp);
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
         } catch (RuntimeException e) {
             // A failed warmup only leaves the first requests slow, so the task still starts.
             log.warn("JVM warmup failed", e);
+        }
+    }
+
+    private void warmUp() {
+        RestClient anonymous = restClientBuilder
+                .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
+                .build();
+        RestClient me = anonymous.mutate().defaultHeader("X_USER_ID", warmupMemberId.toString()).build();
+        for (int i = 0; i < UPLOADS; i++) {
+            upload(me, anonymous);
+        }
+        JsonNode file = anyFile(me);
+        for (int i = 0; i < ROUNDS && file != null; i++) {
+            String fileId = file.path("fileId").asString();
+            me.get().uri("/api/v1/storage/view/{id}?fileName={name}", fileId, file.path("name").asString())
+                    .retrieve().toBodilessEntity();
+            String token = me.post().uri("/api/v1/storage/archive").body(Map.of("fileIds", List.of(fileId)))
+                    .retrieve().body(JsonNode.class).path("data").path("token").asString();
+            anonymous.get().uri("/api/v1/storage/public/archive/{token}", token).retrieve().toBodilessEntity();
         }
     }
 

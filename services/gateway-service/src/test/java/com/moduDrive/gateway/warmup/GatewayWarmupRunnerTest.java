@@ -4,6 +4,7 @@ import com.moduDrive.common.api.auth.SessionCookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.retry.RetryPolicy;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -13,8 +14,10 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -88,14 +91,34 @@ class GatewayWarmupRunnerTest {
 
             assertThat(requests).hasSize(1);
         }
+
+        @Test
+        @DisplayName("로그인이 잠깐 503이면 처음부터 다시 돌아 로그인 후 요청까지 보낸다")
+        void runsAgainWhenSignInBrieflyFails() {
+            AtomicInteger logins = new AtomicInteger();
+            run(request -> !request.url().getPath().equals("/api/v1/auth/login")
+                    ? ClientResponse.create(HttpStatus.OK).build()
+                    : logins.getAndIncrement() == 0
+                            ? ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build()
+                            : ClientResponse.create(HttpStatus.OK).cookie(SessionCookie.NAME, "sess").build(),
+                    "set", RetryPolicy.builder().maxRetries(1).delay(Duration.ZERO).build());
+
+            assertThat(logins).hasValue(2);
+            assertThat(requests).filteredOn(r -> r.url().getPath().equals("/api/v1/auth/logout")).hasSize(1);
+        }
     }
 
     private void run(Function<ClientRequest, ClientResponse> answer, String password) {
+        run(answer, password, RetryPolicy.withMaxRetries(0));
+    }
+
+    private void run(Function<ClientRequest, ClientResponse> answer, String password, RetryPolicy retryPolicy) {
         WebClient.Builder builder = WebClient.builder().exchangeFunction(request -> {
             requests.add(request);
             return Mono.just(answer.apply(request));
         });
-        new GatewayWarmupRunner(builder, environment, CLIENT_URL, "warmup@example.com", password, "device").run(null);
+        new GatewayWarmupRunner(builder, environment, CLIENT_URL, "warmup@example.com", password, "device",
+                retryPolicy).run(null);
     }
 
     private ClientRequest only(String path) {

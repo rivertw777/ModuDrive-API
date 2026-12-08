@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.retry.RetryPolicy;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.env.MockEnvironment;
@@ -27,6 +28,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class StorageWarmupRunnerTest {
+
+    private static final RetryPolicy NO_RETRY = RetryPolicy.withMaxRetries(0);
 
     private static final String SELF = "http://localhost:8080";
     private static final String FILE = "http://file:10012";
@@ -72,7 +75,7 @@ class StorageWarmupRunnerTest {
             server.expect(times(StorageWarmupRunner.ROUNDS), requestTo(SELF + "/api/v1/storage/public/archive/tok"))
                     .andRespond(withSuccess());
 
-            new StorageWarmupRunner(builder, environment, warmupMemberId).run(null);
+            new StorageWarmupRunner(builder, environment, warmupMemberId, NO_RETRY).run(null);
 
             server.verify();
         }
@@ -86,7 +89,7 @@ class StorageWarmupRunnerTest {
                             {"status":"OK","data":{"content":[]}}""", MediaType.APPLICATION_JSON));
             server.expect(never(), requestTo(SELF + "/api/v1/storage/archive"));
 
-            new StorageWarmupRunner(builder, environment, warmupMemberId).run(null);
+            new StorageWarmupRunner(builder, environment, warmupMemberId, NO_RETRY).run(null);
 
             server.verify();
         }
@@ -97,7 +100,7 @@ class StorageWarmupRunnerTest {
             server.expect(once(), requestTo(SELF + "/api/v1/storage/blocks/upload-urls")).andRespond(withServerError());
             server.expect(never(), requestTo(S3));
 
-            assertThatCode(() -> new StorageWarmupRunner(builder, environment, warmupMemberId).run(null))
+            assertThatCode(() -> new StorageWarmupRunner(builder, environment, warmupMemberId, NO_RETRY).run(null))
                     .doesNotThrowAnyException();
 
             server.verify();
@@ -109,7 +112,7 @@ class StorageWarmupRunnerTest {
     void doesNothingWithoutAnAccount() {
         server.expect(never(), anything());
 
-        new StorageWarmupRunner(builder, environment, null).run(null);
+        new StorageWarmupRunner(builder, environment, null, NO_RETRY).run(null);
 
         server.verify();
     }

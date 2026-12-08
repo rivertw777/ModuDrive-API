@@ -2,11 +2,14 @@ package com.moduDrive.gateway.warmup;
 
 import com.moduDrive.common.api.auth.SessionCookie;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -35,18 +38,29 @@ class GatewayWarmupRunner implements ApplicationRunner {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     // What the infrastructure holds until someone sets the real value.
     private static final String PLACEHOLDER = "set-by-hand";
+    // While services deploy together, the ones behind can be between tasks for a few seconds, so a failed
+    // pass runs again. One failure per pass stays far under the circuit breaker's minimum number of calls.
+    private static final RetryPolicy RETRY = RetryPolicy.builder().maxRetries(3).delay(Duration.ofSeconds(3)).build();
 
     private final WebClient.Builder webClientBuilder;
     private final Environment environment;
     private final String clientUrl;
     private final Map<String, String> login;
     private final String deviceId;
+    private final RetryPolicy retryPolicy;
 
+    @Autowired
     GatewayWarmupRunner(WebClient.Builder webClientBuilder, Environment environment,
                         @Value("${client.url}") String clientUrl,
                         @Value("${modudrive.warmup.email:#{null}}") String email,
                         @Value("${modudrive.warmup.password:#{null}}") String password,
                         @Value("${modudrive.warmup.device-id:#{null}}") String deviceId) {
+        this(webClientBuilder, environment, clientUrl, email, password, deviceId, RETRY);
+    }
+
+    GatewayWarmupRunner(WebClient.Builder webClientBuilder, Environment environment, String clientUrl, String email,
+                        String password, String deviceId, RetryPolicy retryPolicy) {
+        this.retryPolicy = retryPolicy;
         this.webClientBuilder = webClientBuilder;
         this.environment = environment;
         this.clientUrl = clientUrl;
@@ -59,29 +73,33 @@ class GatewayWarmupRunner implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         long start = System.currentTimeMillis();
         try {
-            WebClient self = webClientBuilder
-                    .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
-                    .build();
-            for (int i = 0; i < ROUNDS; i++) {
-                send(self.get().uri("/api/v1/files/public/{fileId}", UUID.randomUUID()));
-                send(self.get().uri("/api/v1/notifications").cookie(SessionCookie.NAME, UUID.randomUUID().toString()));
-            }
-            Optional<String> session = login == null ? Optional.empty() : signIn(self);
-            session.ifPresent(id -> {
-                try {
-                    for (int i = 0; i < ROUNDS; i++) {
-                        signedIn(self, id);
-                    }
-                } finally {
-                    send(self.post().uri("/api/v1/auth/logout").header(HttpHeaders.ORIGIN, clientUrl)
-                            .cookie(SessionCookie.NAME, id));
-                }
-            });
+            new RetryTemplate(retryPolicy).invoke(this::warmUp);
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
         } catch (RuntimeException e) {
             // A failed warmup only leaves the first requests slow, so the task still starts.
             log.warn("JVM warmup failed", e);
         }
+    }
+
+    private void warmUp() {
+        WebClient self = webClientBuilder
+                .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
+                .build();
+        for (int i = 0; i < ROUNDS; i++) {
+            send(self.get().uri("/api/v1/files/public/{fileId}", UUID.randomUUID()));
+            send(self.get().uri("/api/v1/notifications").cookie(SessionCookie.NAME, UUID.randomUUID().toString()));
+        }
+        Optional<String> session = login == null ? Optional.empty() : signIn(self);
+        session.ifPresent(id -> {
+            try {
+                for (int i = 0; i < ROUNDS; i++) {
+                    signedIn(self, id);
+                }
+            } finally {
+                send(self.post().uri("/api/v1/auth/logout").header(HttpHeaders.ORIGIN, clientUrl)
+                        .cookie(SessionCookie.NAME, id));
+            }
+        });
     }
 
     // Empty when the device has to be verified again, which happens once its cookie expires.
@@ -90,8 +108,10 @@ class GatewayWarmupRunner implements ApplicationRunner {
                 .header(HttpHeaders.ORIGIN, clientUrl)
                 .cookie(SessionCookie.DEVICE_NAME, deviceId)
                 .bodyValue(login)
-                .exchangeToMono(response -> response.releaseBody().then(Mono.justOrEmpty(
-                        response.statusCode().is2xxSuccessful()
+                // A 5xx fails the pass so it runs again, while a 4xx means the device has to be verified.
+                .exchangeToMono(response -> response.statusCode().is5xxServerError()
+                        ? Mono.error(new IllegalStateException("Warmup sign-in answered " + response.statusCode()))
+                        : response.releaseBody().then(Mono.justOrEmpty(response.statusCode().is2xxSuccessful()
                                 ? response.cookies().getFirst(SessionCookie.NAME) : null)))
                 .map(ResponseCookie::getValue)
                 .blockOptional(TIMEOUT);
