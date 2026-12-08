@@ -42,23 +42,23 @@ class FileWarmupRunner implements ApplicationRunner {
     private final RestClient.Builder restClientBuilder;
     private final Environment environment;
     private final UUID warmupMemberId;
-    private final String shareEmail;
+    private final String email;
     private final SecureRandom random = new SecureRandom();
 
     @Autowired
     FileWarmupRunner(Environment environment,
                      @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId,
-                     @Value("${modudrive.warmup.share-email:#{null}}") String shareEmail) {
-        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId, shareEmail);
+                     @Value("${modudrive.warmup.email:#{null}}") String email) {
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId, email);
     }
 
     FileWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId,
-                     String shareEmail) {
+                     String email) {
         this.restClientBuilder = restClientBuilder;
         this.environment = environment;
         this.warmupMemberId = warmupMemberId;
         // The infrastructure keeps a placeholder until someone sets a real address.
-        this.shareEmail = shareEmail != null && shareEmail.contains("@") ? shareEmail : null;
+        this.email = email != null && email.contains("@") ? email : null;
     }
 
     @Override
@@ -80,8 +80,7 @@ class FileWarmupRunner implements ApplicationRunner {
                 }
                 String storage = environment.getRequiredProperty("clients.storage-service.url");
                 for (int i = 0; i < UPLOADS; i++) {
-                    // One invite mail per start is enough to load the sharing path.
-                    uploadAndRemove(me, self, storage, i == 0 && shareEmail != null);
+                    uploadAndRemove(me, self, storage);
                 }
             }
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
@@ -99,7 +98,7 @@ class FileWarmupRunner implements ApplicationRunner {
         }
     }
 
-    private void uploadAndRemove(RestClient me, RestClient anonymous, String storage, boolean share) {
+    private void uploadAndRemove(RestClient me, RestClient anonymous, String storage) {
         String name = "warmup-" + UUID.randomUUID() + ".txt";
         byte[] block = new byte[BLOCK_BYTES];
         random.nextBytes(block);
@@ -115,7 +114,7 @@ class FileWarmupRunner implements ApplicationRunner {
         putBlock(me, anonymous, storage, hash, block);
         UUID fileId = UUID.fromString(commitResult(me, commit).path("fileId").asString());
         try {
-            useFile(me, anonymous, storage, fileId, name, share);
+            useFile(me, anonymous, fileId, name);
         } finally {
             send(me.delete().uri("/api/v1/files/{id}", fileId));
             send(me.get().uri("/api/v1/files/trash"));
@@ -123,24 +122,24 @@ class FileWarmupRunner implements ApplicationRunner {
         }
     }
 
-    private void useFile(RestClient me, RestClient anonymous, String storage, UUID fileId, String name,
-                         boolean share) {
+    private void useFile(RestClient me, RestClient anonymous, UUID fileId, String name) {
         send(me.get().uri("/api/v1/files/{id}", fileId));
-        send(me.get().uri(storage + "/api/v1/storage/view/{id}?fileName={name}", fileId, name));
-        String token = me.post().uri(storage + "/api/v1/storage/archive")
-                .body(Map.of("fileIds", List.of(fileId)))
-                .retrieve().body(JsonNode.class).path("data").path("token").asString();
-        send(anonymous.get().uri(storage + "/api/v1/storage/public/archive/{token}", token));
+        // Opening and downloading go through storage-service, which asks these back of file-service. Calling
+        // them here warms this task, and storage can't reach a task that isn't ready yet.
+        send(anonymous.get().uri("/internal/files/{id}/revisions?userId={userId}&limit=1&markAccessed=true",
+                fileId, warmupMemberId));
+        for (int i = 0; i < 2; i++) {
+            send(anonymous.post().uri("/internal/files/archive")
+                    .body(Map.of("userId", warmupMemberId, "fileIds", List.of(fileId))));
+        }
         send(me.patch().uri("/api/v1/files/{id}/name", fileId).body(Map.of("name", "renamed-" + name)));
         send(me.patch().uri("/api/v1/files/{id}/favorite", fileId).body(Map.of("favorite", true)));
         send(me.get().uri("/api/v1/files/favorites"));
-        if (share) {
-            String shareId = me.post().uri("/api/v1/files/{id}/shares", fileId)
-                    .body(Map.of("email", shareEmail, "role", "VIEWER"))
-                    .retrieve().body(JsonNode.class).path("data").path("shareId").asString();
-            send(me.get().uri("/api/v1/files/{id}/shares", fileId));
-            send(me.delete().uri("/api/v1/files/{id}/shares/{shareId}", fileId, shareId));
+        if (email != null) {
+            // Sharing with the account itself looks the address up and is then refused, so no share or mail is left.
+            send(me.post().uri("/api/v1/files/{id}/shares", fileId).body(Map.of("email", email, "role", "VIEWER")));
         }
+        send(me.get().uri("/api/v1/files/{id}/shares", fileId));
     }
 
     // The first commit asks for the block and the second, after it is in S3, saves the file.
