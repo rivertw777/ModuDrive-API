@@ -8,6 +8,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -37,10 +39,14 @@ class FileWarmupRunner implements ApplicationRunner {
 
     static final int ROUNDS = 10;
     static final int UPLOADS = 3;
+    // While services deploy together, storage-service or member-service can be between tasks for a few seconds, so a failed
+    // pass runs again. One failure per pass stays far under the circuit breaker's minimum number of calls.
+    static final RetryPolicy RETRY = RetryPolicy.builder().maxRetries(3).delay(Duration.ofSeconds(3)).build();
     private static final int BLOCK_BYTES = 1024;
 
     private final RestClient.Builder restClientBuilder;
     private final Environment environment;
+    private final RetryPolicy retryPolicy;
     private final UUID warmupMemberId;
     private final String email;
     private final SecureRandom random = new SecureRandom();
@@ -49,13 +55,14 @@ class FileWarmupRunner implements ApplicationRunner {
     FileWarmupRunner(Environment environment,
                      @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId,
                      @Value("${modudrive.warmup.email:#{null}}") String email) {
-        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId, email);
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId, email, RETRY);
     }
 
     FileWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId,
-                     String email) {
+                     String email, RetryPolicy retryPolicy) {
         this.restClientBuilder = restClientBuilder;
         this.environment = environment;
+        this.retryPolicy = retryPolicy;
         this.warmupMemberId = warmupMemberId;
         // The infrastructure keeps a placeholder until someone sets a real address.
         this.email = email != null && email.contains("@") ? email : null;
@@ -65,28 +72,32 @@ class FileWarmupRunner implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         long start = System.currentTimeMillis();
         try {
-            RestClient self = restClientBuilder
-                    .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
-                    .build();
-            if (warmupMemberId == null) {
-                for (int i = 0; i < ROUNDS; i++) {
-                    // An unknown member's drive is answered with a 4xx, after the same lookup.
-                    send(self.get().uri("/api/v1/directories?path=/").header("X_USER_ID", UUID.randomUUID().toString()));
-                }
-            } else {
-                RestClient me = self.mutate().defaultHeader("X_USER_ID", warmupMemberId.toString()).build();
-                for (int i = 0; i < ROUNDS; i++) {
-                    readLists(me);
-                }
-                String storage = environment.getRequiredProperty("clients.storage-service.url");
-                for (int i = 0; i < UPLOADS; i++) {
-                    uploadAndRemove(me, self, storage);
-                }
-            }
+            new RetryTemplate(retryPolicy).invoke(this::warmUp);
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
         } catch (RuntimeException e) {
             // A failed warmup only leaves the first requests slow, so the task still starts.
             log.warn("JVM warmup failed", e);
+        }
+    }
+
+    private void warmUp() {
+        RestClient self = restClientBuilder
+                .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
+                .build();
+        if (warmupMemberId == null) {
+            for (int i = 0; i < ROUNDS; i++) {
+                // An unknown member's drive is answered with a 4xx, after the same lookup.
+                send(self.get().uri("/api/v1/directories?path=/").header("X_USER_ID", UUID.randomUUID().toString()));
+            }
+        } else {
+            RestClient me = self.mutate().defaultHeader("X_USER_ID", warmupMemberId.toString()).build();
+            for (int i = 0; i < ROUNDS; i++) {
+                readLists(me);
+            }
+            String storage = environment.getRequiredProperty("clients.storage-service.url");
+            for (int i = 0; i < UPLOADS; i++) {
+                uploadAndRemove(me, self, storage);
+            }
         }
     }
 
