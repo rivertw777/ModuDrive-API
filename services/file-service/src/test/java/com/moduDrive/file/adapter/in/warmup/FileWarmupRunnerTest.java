@@ -65,30 +65,28 @@ class FileWarmupRunnerTest {
         void uploadsUsesAndPurgesFiles() {
             expectLists();
             expectUploads(FileWarmupRunner.UPLOADS);
-            server.expect(once(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
+            server.expect(times(FileWarmupRunner.UPLOADS), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
                     .andExpect(method(HttpMethod.POST))
-                    .andExpect(jsonPath("$.email").value("share@example.com"))
-                    .andRespond(withSuccess("""
-                            {"status":"OK","data":{"shareId":"%s"}}""".formatted(UUID.randomUUID()),
-                            MediaType.APPLICATION_JSON));
-            server.expect(once(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
+                    .andExpect(jsonPath("$.email").value("warmup@example.com"))
+                    .andRespond(withStatus(HttpStatus.BAD_REQUEST));
+            server.expect(times(FileWarmupRunner.UPLOADS), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
                     .andExpect(method(HttpMethod.GET))
                     .andRespond(withSuccess());
-            server.expect(once(), requestTo(startsWith(SELF + "/api/v1/files/" + fileId + "/shares/")))
-                    .andExpect(method(HttpMethod.DELETE))
-                    .andRespond(withSuccess());
 
-            new FileWarmupRunner(builder, environment, warmupMemberId, "share@example.com").run(null);
+            new FileWarmupRunner(builder, environment, warmupMemberId, "warmup@example.com").run(null);
 
             server.verify();
         }
 
         @Test
-        @DisplayName("공유 대상이 자리표시 값이면 공유는 건너뛴다")
+        @DisplayName("계정 이메일이 자리표시 값이면 공유 요청은 건너뛴다")
         void skipsSharingWithoutAnAddress() {
             expectLists();
             expectUploads(FileWarmupRunner.UPLOADS);
-            server.expect(never(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"));
+            server.expect(never(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares")).andExpect(method(HttpMethod.POST));
+            server.expect(times(FileWarmupRunner.UPLOADS), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
+                    .andExpect(method(HttpMethod.GET))
+                    .andRespond(withSuccess());
 
             new FileWarmupRunner(builder, environment, warmupMemberId, "set-by-hand").run(null);
 
@@ -124,7 +122,7 @@ class FileWarmupRunnerTest {
                     .andRespond(withStatus(HttpStatus.NOT_FOUND));
             server.expect(never(), requestTo(SELF + "/api/v1/files/commit"));
 
-            new FileWarmupRunner(builder, environment, null, "share@example.com").run(null);
+            new FileWarmupRunner(builder, environment, null, "warmup@example.com").run(null);
 
             server.verify();
         }
@@ -166,14 +164,15 @@ class FileWarmupRunnerTest {
                 .andRespond(withSuccess());
         server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId)).andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess());
-        server.expect(times(uploads), requestTo(startsWith(
-                STORAGE + "/api/v1/storage/view/" + fileId + "?fileName=warmup-"))).andRespond(withSuccess());
-        server.expect(times(uploads), requestTo(STORAGE + "/api/v1/storage/archive"))
-                .andRespond(withSuccess("""
-                        {"status":"OK","data":{"token":"tok"}}""", MediaType.APPLICATION_JSON));
-        server.expect(times(uploads), requestTo(STORAGE + "/api/v1/storage/public/archive/tok"))
+        server.expect(times(uploads), requestTo(SELF + "/internal/files/" + fileId + "/revisions?userId=" + warmupMemberId
+                + "&limit=1&markAccessed=true"))
                 .andExpect(headerDoesNotExist("X_USER_ID"))
                 .andRespond(withSuccess());
+        server.expect(times(uploads * 2), requestTo(SELF + "/internal/files/archive"))
+                .andExpect(jsonPath("$.userId").value(warmupMemberId.toString()))
+                .andExpect(jsonPath("$.fileIds[0]").value(fileId.toString()))
+                .andRespond(withSuccess());
+        server.expect(never(), requestTo(startsWith(STORAGE + "/api/v1/storage/view/")));
         server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId + "/name"))
                 .andRespond(withSuccess());
         server.expect(times(uploads), requestTo(SELF + "/api/v1/files/" + fileId + "/favorite"))

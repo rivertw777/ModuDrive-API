@@ -577,7 +577,7 @@ Grafana Cloud 기본 데이터소스(`grafanacloud-<스택>-*`)는 읽기 전용
 | 00:00 | 서비스와 collector 태스크를 0개로 줄이고, 재우는 동안 울릴 CloudWatch 경보(`gateway-unhealthy`, `alb-5xx`, `api-unreachable`)의 알림을 끈다 |
 | 00:10 | RDS를 멈춘다 |
 | 07:40 | RDS를 켠다. 태스크가 뜨자마자 DB에 붙으므로 20분 먼저 켠다 |
-| 08:00 | 태스크 수를 원래 min/max로 돌린다 |
+| 08:00–08:05 | 태스크 수를 원래 min/max로 돌린다. 웜업이 부르는 서비스가 먼저 떠 있도록 file·auth는 08:02, gateway는 08:05 |
 | 08:20 | 경보 알림을 다시 켠다 |
 
 - Grafana Cloud 알림은 Alertmanager의 mute interval(00:00–08:20, `monitoring/alertmanager-grafana-cloud.yaml`)로 같은 시간 동안 막는다.
