@@ -20,7 +20,8 @@ import java.util.UUID;
  * Sends the login check, the share dialog's address check and a member lookup to this service's own endpoints
  * before readiness turns ready,
  * so the first real login doesn't pay for class loading in the web layer, the query and the hash check.
- * The lookup reads the warmup account so a real row goes through the mapping and the JSON response too.
+ * The lookup reads the warmup account so a real row goes through the mapping and the JSON response too, and
+ * with its password the login check also takes the path of a real login, which an unknown address never reaches.
  */
 @Slf4j
 @Component
@@ -31,20 +32,29 @@ class MemberWarmupRunner implements ApplicationRunner {
     // The .invalid domain can never receive the verification mail, so nobody can sign up with it.
     private static final AuthenticateMemberRequest UNKNOWN_MEMBER =
             new AuthenticateMemberRequest("warmup@modudrive.invalid", "warmup-password");
+    // What the infrastructure holds until someone sets the real value.
+    private static final String PLACEHOLDER = "set-by-hand";
 
     private final RestClient.Builder restClientBuilder;
     private final Environment environment;
     private final UUID warmupMemberId;
+    private final AuthenticateMemberRequest account;
 
     @Autowired
-    MemberWarmupRunner(Environment environment, @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId) {
-        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId);
+    MemberWarmupRunner(Environment environment, @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId,
+                       @Value("${modudrive.warmup.email:#{null}}") String email,
+                       @Value("${modudrive.warmup.password:#{null}}") String password) {
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId, email, password);
     }
 
-    MemberWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId) {
+    MemberWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId,
+                       String email, String password) {
         this.restClientBuilder = restClientBuilder;
         this.environment = environment;
         this.warmupMemberId = warmupMemberId;
+        boolean set = email != null && email.contains("@") && password != null && !password.isBlank()
+                && !PLACEHOLDER.equals(password);
+        this.account = set ? new AuthenticateMemberRequest(email, password) : null;
     }
 
     @Override
@@ -60,6 +70,10 @@ class MemberWarmupRunner implements ApplicationRunner {
                 send(self.get().uri("/api/v1/member/find-by-email?email={email}", UNKNOWN_MEMBER.email()));
                 if (warmupMemberId != null) {
                     send(self.get().uri("/api/v1/member/find").header("X_USER_ID", warmupMemberId.toString()));
+                }
+                if (account != null) {
+                    // Must succeed, so a wrong password shows up as a failed warmup instead of warming the wrong path.
+                    self.post().uri("/internal/v1/member/authenticate").body(account).retrieve().toBodilessEntity();
                 }
             }
             log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
