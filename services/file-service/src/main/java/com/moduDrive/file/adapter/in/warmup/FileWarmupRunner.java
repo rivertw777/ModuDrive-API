@@ -1,18 +1,13 @@
 package com.moduDrive.file.adapter.in.warmup;
 
+import com.moduDrive.common.infrastructure.warmup.Warmup;
+import com.moduDrive.common.infrastructure.warmup.WarmupRunner;
 import com.moduDrive.file.adapter.in.web.dto.CommitFileUploadRequest;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.core.retry.RetryPolicy;
-import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
@@ -20,33 +15,31 @@ import java.net.URI;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
- * Goes through what users do with their drive, on the warmup account, before readiness turns ready: the
- * lists, then a real upload of a new block, opening, downloading, renaming, starring, sharing and deleting
- * that file. The file is purged at the end, so the account keeps only what it had.
+ * Goes through what users do with their drive, on the warmup account: the lists, then a real upload of a new
+ * block, opening, downloading, renaming, starring, sharing and deleting that file. The file is purged at the
+ * end, so the account keeps only what it had.
  */
-@Slf4j
-@Component
-@ConditionalOnProperty(name = "modudrive.warmup.enabled", matchIfMissing = true)
-class FileWarmupRunner implements ApplicationRunner {
+@Warmup
+class FileWarmupRunner extends WarmupRunner {
 
-    static final int ROUNDS = 10;
     static final int UPLOADS = 3;
-    // While services deploy together, storage-service or member-service can be between tasks for a few seconds, so a failed
-    // pass runs again. One failure per pass stays far under the circuit breaker's minimum number of calls.
-    static final RetryPolicy RETRY = RetryPolicy.builder().maxRetries(3).delay(Duration.ofSeconds(3)).build();
     private static final int BLOCK_BYTES = 1024;
+    // Only names this runner gives its files, so nothing else on the account is ever removed.
+    private static final Pattern LEFTOVER = Pattern.compile("(renamed-)?warmup-[0-9a-f-]{36}\\.txt");
+    // Far longer than a pass, so a file another task starting at the same time is still using is left alone.
+    private static final long LEFTOVER_AGE_MINUTES = 10;
 
     private final RestClient.Builder restClientBuilder;
     private final Environment environment;
-    private final RetryPolicy retryPolicy;
     private final UUID warmupMemberId;
     private final String email;
     private final SecureRandom random = new SecureRandom();
@@ -55,35 +48,21 @@ class FileWarmupRunner implements ApplicationRunner {
     FileWarmupRunner(Environment environment,
                      @Value("${modudrive.warmup.member-id:#{null}}") UUID warmupMemberId,
                      @Value("${modudrive.warmup.email:#{null}}") String email) {
-        this(RestClient.builder().requestFactory(timeoutRequestFactory()), environment, warmupMemberId, email, RETRY);
+        this(restClientBuilder(), environment, warmupMemberId, email, RETRY);
     }
 
     FileWarmupRunner(RestClient.Builder restClientBuilder, Environment environment, UUID warmupMemberId,
                      String email, RetryPolicy retryPolicy) {
+        super(retryPolicy);
         this.restClientBuilder = restClientBuilder;
         this.environment = environment;
-        this.retryPolicy = retryPolicy;
         this.warmupMemberId = warmupMemberId;
-        // The infrastructure keeps a placeholder until someone sets a real address.
-        this.email = email != null && email.contains("@") ? email : null;
+        this.email = isSet(email) && email.contains("@") ? email : null;
     }
 
     @Override
-    public void run(ApplicationArguments args) {
-        long start = System.currentTimeMillis();
-        try {
-            new RetryTemplate(retryPolicy).invoke(this::warmUp);
-            log.info("JVM warmup finished in {}ms", System.currentTimeMillis() - start);
-        } catch (RuntimeException e) {
-            // A failed warmup only leaves the first requests slow, so the task still starts.
-            log.warn("JVM warmup failed", e);
-        }
-    }
-
-    private void warmUp() {
-        RestClient self = restClientBuilder
-                .baseUrl("http://localhost:" + environment.getRequiredProperty("local.server.port"))
-                .build();
+    protected void warmUp() {
+        RestClient self = self(restClientBuilder, environment);
         if (warmupMemberId == null) {
             for (int i = 0; i < ROUNDS; i++) {
                 // An unknown member's drive is answered with a 4xx, after the same lookup.
@@ -91,12 +70,33 @@ class FileWarmupRunner implements ApplicationRunner {
             }
         } else {
             RestClient me = self.mutate().defaultHeader("X_USER_ID", warmupMemberId.toString()).build();
+            removeLeftovers(me);
             for (int i = 0; i < ROUNDS; i++) {
                 readLists(me);
             }
             String storage = environment.getRequiredProperty("clients.storage-service.url");
             for (int i = 0; i < UPLOADS; i++) {
                 uploadAndRemove(me, self, storage);
+            }
+        }
+    }
+
+    // A pass cut short before its purge leaves its file on the drive, where nothing expires it, so the next
+    // startup removes it. A leftover already in the trash goes with the trash's own expiry.
+    private static void removeLeftovers(RestClient me) {
+        JsonNode found = me.get().uri("/api/v1/files/search?query=warmup-").retrieve()
+                .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> { })
+                .body(JsonNode.class);
+        if (found == null) {
+            return;
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(LEFTOVER_AGE_MINUTES);
+        for (JsonNode file : found.path("data")) {
+            if (!file.path("directory").asBoolean() && LEFTOVER.matcher(file.path("name").asString()).matches()
+                    && LocalDateTime.parse(file.path("updatedAt").asString()).isBefore(cutoff)) {
+                String fileId = file.path("fileId").asString();
+                send(me.delete().uri("/api/v1/files/{id}", fileId));
+                send(me.delete().uri("/api/v1/files/{id}/purge", fileId));
             }
         }
     }
@@ -177,23 +177,11 @@ class FileWarmupRunner implements ApplicationRunner {
                 .toBodilessEntity();
     }
 
-    // A 4xx is an answer the warmup can live with. A 5xx throws, so a service that isn't up yet stops the
-    // warmup at the first call and the circuit breakers don't count a burst of failures.
-    private static void send(RestClient.RequestHeadersSpec<?> request) {
-        request.retrieve().onStatus(HttpStatusCode::is4xxClientError, (req, res) -> { }).toBodilessEntity();
-    }
-
     private static byte[] sha256(byte[] bytes) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(bytes);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private static JdkClientHttpRequestFactory timeoutRequestFactory() {
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
-        factory.setReadTimeout(Duration.ofSeconds(10));
-        return factory;
     }
 }

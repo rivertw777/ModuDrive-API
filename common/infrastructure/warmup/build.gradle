@@ -1,0 +1,10 @@
+group = 'com.modudrive.common.infrastructure.warmup'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    api 'org.springframework.boot:spring-boot-starter'
+    api 'org.springframework:spring-web'
+}

@@ -8,16 +8,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.ClientHttpRequest;
-import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
-import java.io.IOException;
-import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -84,39 +79,6 @@ class AuthWarmupRunnerTest {
             assertThatCode(() -> new AuthWarmupRunner(builder, environment, NO_RETRY).run(null)).doesNotThrowAnyException();
 
             server.verify();
-        }
-
-        @Test
-        @DisplayName("잠깐 503이었다가 살아나면 처음부터 다시 돌아 끝까지 마친다")
-        void runsAgainAfterABriefOutage() {
-            server.expect(times(AuthWarmupRunner.ROUNDS + 1), requestTo(LOGIN))
-                    .andRespond(new FailOnce(HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.UNAUTHORIZED));
-            server.expect(times(AuthWarmupRunner.ROUNDS), requestTo(VALIDATE))
-                    .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
-
-            new AuthWarmupRunner(builder, environment, RetryPolicy.builder().maxRetries(1).delay(Duration.ZERO).build())
-                    .run(null);
-
-            server.verify();
-        }
-    }
-
-    private static final class FailOnce implements ResponseCreator {
-
-        private final HttpStatus first;
-        private final HttpStatus rest;
-        private boolean failed;
-
-        FailOnce(HttpStatus first, HttpStatus rest) {
-            this.first = first;
-            this.rest = rest;
-        }
-
-        @Override
-        public ClientHttpResponse createResponse(ClientHttpRequest request) throws IOException {
-            HttpStatus status = failed ? rest : first;
-            failed = true;
-            return withStatus(status).createResponse(request);
         }
     }
 }

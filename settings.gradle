@@ -15,6 +15,7 @@ include ("common:infrastructure:redis")
 include ("common:infrastructure:resilience4j")
 include ("common:infrastructure:spring-cloud")
 include ("common:infrastructure:swagger")
+include ("common:infrastructure:warmup")
 
 include ("services:gateway-service")
 include ("services:member-service")
