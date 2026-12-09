@@ -13,6 +13,8 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -66,6 +68,7 @@ class FileWarmupRunnerTest {
         @Test
         @DisplayName("목록을 읽고, 새 블록을 S3에 올려 파일을 만든 뒤 쓰고 영구 삭제한다")
         void uploadsUsesAndPurgesFiles() {
+            expectLeftovers("[]");
             expectLists();
             expectUploads(FileWarmupRunner.UPLOADS);
             server.expect(times(FileWarmupRunner.UPLOADS), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
@@ -84,6 +87,7 @@ class FileWarmupRunnerTest {
         @Test
         @DisplayName("계정 이메일이 자리표시 값이면 공유 요청은 건너뛴다")
         void skipsSharingWithoutAnAddress() {
+            expectLeftovers("[]");
             expectLists();
             expectUploads(FileWarmupRunner.UPLOADS);
             server.expect(never(), requestTo(SELF + "/api/v1/files/" + fileId + "/shares")).andExpect(method(HttpMethod.POST));
@@ -97,8 +101,43 @@ class FileWarmupRunnerTest {
         }
 
         @Test
+        @DisplayName("이전 웜업이 남긴 파일만 지우고 영구 삭제한다")
+        void removesOnlyItsOwnLeftovers() {
+            UUID plain = UUID.randomUUID();
+            UUID renamed = UUID.randomUUID();
+            UUID otherName = UUID.randomUUID();
+            UUID directory = UUID.randomUUID();
+            UUID recent = UUID.randomUUID();
+            String old = LocalDateTime.now().minusHours(1).toString();
+            String now = LocalDateTime.now().toString();
+            expectLeftovers("[%s,%s,%s,%s,%s]".formatted(
+                    leftover(plain, "warmup-" + UUID.randomUUID() + ".txt", false, old),
+                    leftover(renamed, "renamed-warmup-" + UUID.randomUUID() + ".txt", false, old),
+                    leftover(otherName, "warmup-notes.txt", false, old),
+                    leftover(directory, "warmup-" + UUID.randomUUID() + ".txt", true, old),
+                    leftover(recent, "warmup-" + UUID.randomUUID() + ".txt", false, now)));
+            for (UUID removed : List.of(plain, renamed)) {
+                server.expect(once(), requestTo(SELF + "/api/v1/files/" + removed)).andExpect(method(HttpMethod.DELETE))
+                        .andRespond(withSuccess());
+                server.expect(once(), requestTo(SELF + "/api/v1/files/" + removed + "/purge")).andRespond(withSuccess());
+            }
+            for (UUID kept : List.of(otherName, directory, recent)) {
+                server.expect(never(), requestTo(startsWith(SELF + "/api/v1/files/" + kept)));
+            }
+            expectLists();
+            expectUploads(FileWarmupRunner.UPLOADS);
+            server.expect(times(FileWarmupRunner.UPLOADS), requestTo(SELF + "/api/v1/files/" + fileId + "/shares"))
+                    .andRespond(withSuccess());
+
+            new FileWarmupRunner(builder, environment, warmupMemberId, null, NO_RETRY).run(null);
+
+            server.verify();
+        }
+
+        @Test
         @DisplayName("커밋이 실패하면 블록을 올리지 않고 멈춘다")
         void stopsWhenTheCommitFails() {
+            expectLeftovers("[]");
             for (String list : LISTS) {
                 server.expect(times(FileWarmupRunner.ROUNDS), requestTo(SELF + list)).andRespond(withSuccess());
             }
@@ -129,6 +168,18 @@ class FileWarmupRunnerTest {
 
             server.verify();
         }
+    }
+
+    private static String leftover(UUID id, String name, boolean directory, String updatedAt) {
+        return """
+                {"fileId":"%s","name":"%s","directory":%s,"updatedAt":"%s"}""".formatted(id, name, directory, updatedAt);
+    }
+
+    private void expectLeftovers(String files) {
+        server.expect(once(), requestTo(SELF + "/api/v1/files/search?query=warmup-"))
+                .andExpect(header("X_USER_ID", warmupMemberId.toString()))
+                .andRespond(withSuccess("""
+                        {"status":"OK","data":%s}""".formatted(files), MediaType.APPLICATION_JSON));
     }
 
     // Favorites and trash are read again around every upload.

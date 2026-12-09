@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.retry.RetryPolicy;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.env.MockEnvironment;
@@ -23,6 +24,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class NotificationWarmupRunnerTest {
+
+    private static final RetryPolicy NO_RETRY = RetryPolicy.withMaxRetries(0);
 
     private static final String LIST = "http://localhost:8080/api/v1/notifications";
 
@@ -50,7 +53,7 @@ class NotificationWarmupRunnerTest {
                     .andExpect(method(HttpMethod.PATCH))
                     .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-            new NotificationWarmupRunner(builder, environment, warmupMemberId).run(null);
+            new NotificationWarmupRunner(builder, environment, warmupMemberId, NO_RETRY).run(null);
 
             server.verify();
         }
@@ -64,7 +67,7 @@ class NotificationWarmupRunnerTest {
         void stopsWithoutFailingStartup() {
             server.expect(once(), requestTo(LIST)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 
-            assertThatCode(() -> new NotificationWarmupRunner(builder, environment, warmupMemberId).run(null))
+            assertThatCode(() -> new NotificationWarmupRunner(builder, environment, warmupMemberId, NO_RETRY).run(null))
                     .doesNotThrowAnyException();
 
             server.verify();
