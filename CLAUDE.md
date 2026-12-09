@@ -76,6 +76,7 @@ For the full layer breakdown, naming conventions, dependency-direction rules, an
 | `common:infrastructure:spring-cloud`| `spring-cloud-starter-openfeign` — all services that use Feign depend on this module |
 | `common:infrastructure:swagger`     | Aggregated OpenAPI/Swagger UI config (dev profile)           |
 | `common:infrastructure:observability` | Actuator on management port 9464, Prometheus registry, OTLP traces and logs to `otel-collector:4318`, `UserIdObservationFilter` — used by every service |
+| `common:infrastructure:warmup`       | `@Warmup` + `WarmupRunner`: each service's startup warmup sends requests to itself before readiness turns ready. Rules: `warmup` skill |
 
 Every service depends on `common:core` and `common:infrastructure:observability`. JPA services (member, file, notification, auth) also depend on `common:infrastructure:jpa`.
 

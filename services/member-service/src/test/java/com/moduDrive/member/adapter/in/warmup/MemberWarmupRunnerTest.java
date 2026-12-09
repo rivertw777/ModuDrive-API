@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.retry.RetryPolicy;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.env.MockEnvironment;
@@ -24,6 +25,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class MemberWarmupRunnerTest {
+
+    private static final RetryPolicy NO_RETRY = RetryPolicy.withMaxRetries(0);
 
     private static final String AUTHENTICATE = "http://localhost:8080/internal/v1/member/authenticate";
     private static final String FIND = "http://localhost:8080/api/v1/member/find";
@@ -57,7 +60,7 @@ class MemberWarmupRunnerTest {
             server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
                     .andRespond(withStatus(HttpStatus.BAD_REQUEST));
 
-            new MemberWarmupRunner(builder, environment, warmupMemberId, null, null).run(null);
+            new MemberWarmupRunner(builder, environment, warmupMemberId, null, null, NO_RETRY).run(null);
 
             server.verify();
         }
@@ -67,7 +70,7 @@ class MemberWarmupRunnerTest {
             server.expect(once(), requestTo(AUTHENTICATE)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
             server.expect(never(), requestTo(FIND));
 
-            assertThatCode(() -> new MemberWarmupRunner(builder, environment, warmupMemberId, null, null).run(null))
+            assertThatCode(() -> new MemberWarmupRunner(builder, environment, warmupMemberId, null, null, NO_RETRY).run(null))
                     .doesNotThrowAnyException();
 
             server.verify();
@@ -91,7 +94,7 @@ class MemberWarmupRunnerTest {
             server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
                     .andRespond(withStatus(HttpStatus.BAD_REQUEST));
 
-            new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com", "secret").run(null);
+            new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com", "secret", NO_RETRY).run(null);
 
             server.verify();
         }
@@ -108,7 +111,7 @@ class MemberWarmupRunnerTest {
                     .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
             assertThatCode(() -> new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com",
-                    "secret").run(null)).doesNotThrowAnyException();
+                    "secret", NO_RETRY).run(null)).doesNotThrowAnyException();
 
             server.verify();
         }
@@ -122,7 +125,7 @@ class MemberWarmupRunnerTest {
             server.expect(times(MemberWarmupRunner.ROUNDS), requestTo(FIND_BY_EMAIL))
                     .andRespond(withStatus(HttpStatus.BAD_REQUEST));
 
-            new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com", "set-by-hand").run(null);
+            new MemberWarmupRunner(builder, environment, warmupMemberId, "me@example.com", "set-by-hand", NO_RETRY).run(null);
 
             server.verify();
         }
@@ -140,7 +143,7 @@ class MemberWarmupRunnerTest {
                     .andRespond(withStatus(HttpStatus.BAD_REQUEST));
             server.expect(never(), requestTo(FIND));
 
-            new MemberWarmupRunner(builder, environment, null, null, null).run(null);
+            new MemberWarmupRunner(builder, environment, null, null, null, NO_RETRY).run(null);
 
             server.verify();
         }
