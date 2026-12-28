@@ -8,10 +8,6 @@ locals {
   night_start_at = "cron(40 7 * * ? *)"
   night_alarm_on = "cron(20 8 * * ? *)"
 
-  # Each service warms up through the ones it calls, and a task that is still warming up gets no traffic, so
-  # they wake in that order: file after storage's block API, auth after member, gateway after everything.
-  night_wake_minute = { file = 2, auth = 2, gateway = 5 }
-
   night_tasks = merge(
     { for k, t in aws_appautoscaling_target.service : k => t if var.night_stop },
     { for t in aws_appautoscaling_target.otel_collector : "otel-collector" => t },
@@ -57,7 +53,7 @@ resource "aws_appautoscaling_scheduled_action" "wake" {
   service_namespace  = each.value.service_namespace
   resource_id        = each.value.resource_id
   scalable_dimension = each.value.scalable_dimension
-  schedule           = "cron(${lookup(local.night_wake_minute, each.key, 0)} 8 * * ? *)"
+  schedule           = "cron(0 8 * * ? *)"
   timezone           = local.night_timezone
 
   scalable_target_action {
