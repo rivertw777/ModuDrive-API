@@ -80,19 +80,3 @@ resource "aws_ssm_parameter" "heartbeat_url" {
     ignore_changes = [value]
   }
 }
-
-# The startup warmup's sign-in as its account (gateway, member) and that account's address (file). An address and a
-# password, so they stay out of this public repo and are set by hand like the webhooks; the warmup skips those
-# parts while they hold the placeholder.
-resource "aws_ssm_parameter" "warmup" {
-  for_each = var.warmup_member_id != null ? toset(["WARMUP_EMAIL", "WARMUP_PASSWORD", "WARMUP_DEVICE_ID"]) : toset([])
-
-  name   = "/${var.project}/${each.key}"
-  type   = "SecureString"
-  key_id = local.kms_key_arn
-  value  = "set-by-hand"
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
