@@ -21,8 +21,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 import java.util.List;
 import java.util.Optional;
@@ -31,11 +29,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.assertArg;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 @ExtendWith(MockitoExtension.class)
@@ -72,6 +70,16 @@ class RevokeFileShareServiceTest {
                 new FileShareRole(role));
     }
 
+    private FileShare guestInviteOn(UUID onFileId, UUID inviteId, String email) {
+        return FileShare.withId(new FileShareId(inviteId), new FileShareFileId(onFileId),
+                new FileShareOwnerId(ownerId), null, new FileShareRole(Role.EDITOR), UUID.randomUUID(), email, null);
+    }
+
+    private void thenDeletes(UUID... shareIds) {
+        then(deleteFileSharePort).should().deleteFileShares(assertArg(ids -> assertThat(ids)
+                .extracting(FileShareId::value).containsExactlyInAnyOrder(shareIds)));
+    }
+
     @Nested
     @DisplayName("소유자가 자기 파일의 공유를 해제할 때")
     class WhenOwnerRevokesOwnFileShare {
@@ -84,7 +92,7 @@ class RevokeFileShareServiceTest {
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(shareId));
+            then(deleteFileSharePort).should().deleteFileShares(List.of(new FileShareId(shareId)));
         }
     }
 
@@ -113,13 +121,12 @@ class RevokeFileShareServiceTest {
             given(findFileSharePort.findByShareId(command.getShareId()))
                     .willReturn(Optional.of(share(fileId, Role.VIEWER)));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(parent.getId()), granteeId))
-                    .willReturn(Optional.of(grantOn(parent.getId(), parentShareId, Role.EDITOR)));
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parent.getId()))))
+                    .willReturn(List.of(grantOn(parent.getId(), parentShareId, Role.EDITOR)));
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(shareId));
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(parentShareId));
+            thenDeletes(parentShareId, shareId);
             // Every ancestor was found by id, so the email fallback never has anything to resolve.
             then(findMemberByIdPort).shouldHaveNoInteractions();
         }
@@ -134,15 +141,12 @@ class RevokeFileShareServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(share(fileId)));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(grandParent, parent));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(grandParent.getId()), granteeId))
-                    .willReturn(Optional.of(grantOn(grandParent.getId(), grandParentShareId, Role.VIEWER)));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(parent.getId()), granteeId))
-                    .willReturn(Optional.of(grantOn(parent.getId(), parentShareId, Role.EDITOR)));
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(grandParent.getId()), new FileId(parent.getId()))))
+                    .willReturn(List.of(grantOn(grandParent.getId(), grandParentShareId, Role.VIEWER), grantOn(parent.getId(), parentShareId, Role.EDITOR)));
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(grandParentShareId));
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(parentShareId));
+            thenDeletes(grandParentShareId, parentShareId, shareId);
             then(findMemberByIdPort).shouldHaveNoInteractions();
         }
 
@@ -157,14 +161,12 @@ class RevokeFileShareServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(pendingGuestShare));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
-            given(findFileSharePort.findByFileIdAndGranteeEmail(new FileId(parent.getId()), "guest@example.com"))
-                    .willReturn(Optional.of(FileShare.withId(new FileShareId(parentShareId),
-                            new FileShareFileId(parent.getId()), new FileShareOwnerId(ownerId), null,
-                            new FileShareRole(Role.EDITOR), UUID.randomUUID(), "guest@example.com", null)));
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parent.getId()))))
+                    .willReturn(List.of(guestInviteOn(parent.getId(), parentShareId, "guest@example.com")));
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(parentShareId));
+            thenDeletes(parentShareId, shareId);
             // A pending-row revoke has no member id; the member-service fallback is only reached from a member-id row.
             then(findMemberByIdPort).shouldHaveNoInteractions();
         }
@@ -177,18 +179,14 @@ class RevokeFileShareServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(share(fileId)));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(parent.getId()), granteeId))
-                    .willReturn(Optional.empty());
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parent.getId()))))
+                    .willReturn(List.of(guestInviteOn(parent.getId(), parentShareId, "guest@example.com")));
             given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId))
                     .willReturn(new MemberSummary("guest", "guest@example.com"));
-            given(findFileSharePort.findByFileIdAndGranteeEmail(new FileId(parent.getId()), "guest@example.com"))
-                    .willReturn(Optional.of(FileShare.withId(new FileShareId(parentShareId),
-                            new FileShareFileId(parent.getId()), new FileShareOwnerId(ownerId), null,
-                            new FileShareRole(Role.EDITOR), UUID.randomUUID(), "guest@example.com", null)));
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(parentShareId));
+            thenDeletes(parentShareId, shareId);
         }
 
         @Test
@@ -198,13 +196,13 @@ class RevokeFileShareServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(share(fileId)));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(parent.getId()), granteeId))
-                    .willReturn(Optional.empty());
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parent.getId()))))
+                    .willReturn(List.of(guestInviteOn(parent.getId(), UUID.randomUUID(), "guest@example.com")));
             given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId)).willReturn(FindMemberByIdPort.UNKNOWN_MEMBER);
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should(times(1)).deleteFileShare(any(FileShareId.class));
+            thenDeletes(shareId);
         }
 
         @Test
@@ -215,27 +213,21 @@ class RevokeFileShareServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(share(fileId)));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(grandParent, parent));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(grandParent.getId()), granteeId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(parent.getId()), granteeId))
-                    .willReturn(Optional.empty());
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(grandParent.getId()), new FileId(parent.getId()))))
+                    .willReturn(List.of(
+                            guestInviteOn(grandParent.getId(), UUID.randomUUID(), "someone@example.com"),
+                            guestInviteOn(parent.getId(), UUID.randomUUID(), "other@example.com")));
             given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId))
                     .willReturn(new MemberSummary("river", "river@example.com"));
-            given(findFileSharePort.findByFileIdAndGranteeEmail(new FileId(grandParent.getId()), "river@example.com"))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndGranteeEmail(new FileId(parent.getId()), "river@example.com"))
-                    .willReturn(Optional.empty());
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should(times(1)).deleteFileShare(any(FileShareId.class));
+            thenDeletes(shareId);
             then(findMemberByIdPort).should(times(1)).findMemberByIdOrUnknown(granteeId);
         }
     }
 
-    // Lenient because correct code never calls it. It is stubbed so a regression that reaches for the grantee-blind listing shows up.
     @Nested
-    @MockitoSettings(strictness = Strictness.LENIENT)
     @DisplayName("조상 폴더가 다른 사람에게만 공유되어 있을 때")
     class WhenAnAncestorGrantsSomeoneElse {
 
@@ -252,19 +244,12 @@ class RevokeFileShareServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(share(fileId)));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(parent.getId()), granteeId))
-                    .willReturn(Optional.empty());
-            given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId))
-                    .willReturn(new MemberSummary("river", "river@example.com"));
-            given(findFileSharePort.findByFileIdAndGranteeEmail(new FileId(parent.getId()), "river@example.com"))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileId(new FileId(parent.getId())))
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parent.getId()))))
                     .willReturn(List.of(someoneElsesGrant));
 
             revokeFileShareService.revokeFileShare(command);
 
-            then(deleteFileSharePort).should(never()).deleteFileShare(new FileShareId(someoneElsesShareId));
-            then(deleteFileSharePort).should(times(1)).deleteFileShare(any(FileShareId.class));
+            thenDeletes(shareId);
         }
     }
 

@@ -96,7 +96,7 @@ ModuDrive에서 언제 어디서나 간편하게,<br>
 
 **인프라 자동화**
 - Terraform으로 AWS 인프라 구성
-- GitHub Actions로 변경된 서비스만 테스트·빌드 후 ECS 배포
+- GitHub Actions로 PR마다 테스트하고, 변경된 서비스만 빌드해 ECS 배포
 
 <br>
 

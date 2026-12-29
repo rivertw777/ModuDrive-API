@@ -52,7 +52,7 @@ class ListSharedDirectoryServiceTest {
 
     @BeforeEach
     void defaults() {
-        lenient().when(fileFavoritePort.favoriteFileIds(any())).thenReturn(Set.of());
+        lenient().when(fileFavoritePort.favoriteFileIdsAmong(any(), any())).thenReturn(Set.of());
         lenient().when(fileAccessGuard.requirePermission(any(), any(), any())).thenReturn(FileAccessGuard.Access.NONE);
         lenient().when(findMemberByIdPort.findMemberByIdOrUnknown(any())).thenReturn(new MemberSummary("홍길동", "owner@modudrive.com"));
         lenient().when(findFileSharePort.findBySharedWithUserIdAndFileIdIn(any(), any())).thenReturn(List.of());
@@ -94,7 +94,7 @@ class ListSharedDirectoryServiceTest {
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
             given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(ownChild));
-            given(fileFavoritePort.favoriteFileIds(callerId)).willReturn(Set.of(ownChild.getId()));
+            given(fileFavoritePort.favoriteFileIdsAmong(callerId, List.of(ownChild.getId()))).willReturn(Set.of(ownChild.getId()));
 
             List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
 

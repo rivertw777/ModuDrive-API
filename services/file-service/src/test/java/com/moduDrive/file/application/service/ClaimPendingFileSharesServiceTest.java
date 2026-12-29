@@ -6,6 +6,7 @@ import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.FindMemberByEmailPort;
 import com.moduDrive.file.application.port.out.SaveFileSharePort;
 import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.FileShare.FileShareSharedWithUserId;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.FileShareFileId;
 import com.moduDrive.file.domain.model.FileShare.FileShareGranteeEmail;
@@ -66,8 +67,8 @@ class ClaimPendingFileSharesServiceTest {
             FileShare pending = aPendingShare();
             given(findMemberByEmailPort.findMemberIdByEmail(EMAIL)).willReturn(Optional.of(memberId));
             given(findFileSharePort.findPendingByGranteeEmail(EMAIL)).willReturn(List.of(pending));
-            given(findFileSharePort.existsByFileIdAndSharedWithUserId(
-                    new FileId(pending.getFileId()), memberId)).willReturn(false);
+            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(
+                    memberId, List.of(new FileId(pending.getFileId())))).willReturn(List.of());
 
             claimPendingFileSharesService.claimPendingFileShares(command);
 
@@ -93,16 +94,18 @@ class ClaimPendingFileSharesServiceTest {
             FileShare claimable = aPendingShare();
             given(findMemberByEmailPort.findMemberIdByEmail(EMAIL)).willReturn(Optional.of(memberId));
             given(findFileSharePort.findPendingByGranteeEmail(EMAIL)).willReturn(List.of(colliding, claimable));
-            given(findFileSharePort.existsByFileIdAndSharedWithUserId(
-                    new FileId(colliding.getFileId()), memberId)).willReturn(true);
-            given(findFileSharePort.existsByFileIdAndSharedWithUserId(
-                    new FileId(claimable.getFileId()), memberId)).willReturn(false);
+            FileShare existing = FileShare.create(new FileShareFileId(colliding.getFileId()),
+                    new FileShareOwnerId(colliding.getOwnerId()), new FileShareSharedWithUserId(memberId),
+                    new FileShareRole(Role.EDITOR));
+            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(memberId,
+                    List.of(new FileId(colliding.getFileId()), new FileId(claimable.getFileId()))))
+                    .willReturn(List.of(existing));
 
             claimPendingFileSharesService.claimPendingFileShares(command);
 
             // The losing invite is removed outright: leaving it would keep a live token and
             // granteeEmail behind, surviving a later revoke of the real grant.
-            then(deleteFileSharePort).should().deleteFileShare(new FileShareId(colliding.getId()));
+            then(deleteFileSharePort).should().deleteFileShares(List.of(new FileShareId(colliding.getId())));
             then(deleteFileSharePort).shouldHaveNoMoreInteractions();
             then(saveFileSharePort).should().saveFileShare(claimable);
             then(saveFileSharePort).shouldHaveNoMoreInteractions();

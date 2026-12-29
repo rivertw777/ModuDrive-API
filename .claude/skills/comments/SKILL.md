@@ -50,7 +50,7 @@ Don't comment:
 | Tool or agent markers: `ponytail:`, `TODO(claude)`, `AI:` | Nothing. |
 | Restating the name: `/** Finds the file by id. */` on `findById` | Delete it. |
 | `{@link}` lists of every caller or related class | Name one class only if the reader must open it. |
-| Environment tours: `locally X, on demo Y, on prod Z` | Only the part that changes how the code must be written. |
+| Environment tours: `locally X, on demo Y` | Only the part that changes how the code must be written. |
 
 ## Style
 

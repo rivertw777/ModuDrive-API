@@ -189,7 +189,7 @@ spring:
 
 - 모든 persistence 테스트가 Flyway로 만든 실제 스키마와 `ddl-auto: validate` 위에서 돈다. 엔티티가 마이그레이션과 어긋나면 테스트가 실패한다. 운영에서 기동이 실패할 문제를 테스트에서 먼저 잡는 구조다.
 - dev 전용 `db/seed`는 테스트에서 적용하지 않는다. 시드는 로컬에서만 쓰니, 깨지면 다음 로컬 기동에서 바로 드러나는 것으로 충분하다.
-- `./gradlew test`를 돌리려면 Docker가 켜져 있어야 한다. CI(GitHub Actions의 ubuntu 러너)에는 Docker가 있어서 배포 전 테스트도 같은 방식으로 돈다.
+- `./gradlew test`를 돌리려면 Docker가 켜져 있어야 한다. CI(GitHub Actions의 ubuntu 러너)에는 Docker가 있어서 PR 테스트도 같은 방식으로 돈다.
 
 ---
 

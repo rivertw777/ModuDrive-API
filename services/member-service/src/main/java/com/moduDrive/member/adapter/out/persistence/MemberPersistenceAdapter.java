@@ -13,6 +13,8 @@ import com.moduDrive.member.domain.model.Member.MemberId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.util.List;
+
 @RequiredArgsConstructor
 @PersistenceAdapter
 class MemberPersistenceAdapter implements
@@ -67,6 +69,13 @@ class MemberPersistenceAdapter implements
                 .orElseThrow(() -> new BusinessException(MemberExceptionCase.MEMBER_NOT_FOUND));
 
         return memberMapper.mapToDomainEntity(entity);
+    }
+
+    @Override
+    public List<Member> findMembersByIds(List<MemberId> memberIds) {
+        return springDataMemberRepository.findByIdIn(memberIds.stream().map(MemberId::idValue).toList()).stream()
+                .map(memberMapper::mapToDomainEntity)
+                .toList();
     }
 
 }

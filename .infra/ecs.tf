@@ -14,20 +14,17 @@ locals {
       {
         SERVER_PORT = tostring(port)
         # Not "dev": that profile seeds the test users (db/seed) and opens Swagger.
-        SPRING_PROFILES_ACTIVE = "prod"
+        SPRING_PROFILES_ACTIVE = "demo"
         # SpringDoc serves /v3/api-docs and Swagger UI in every profile unless told not to.
         SPRINGDOC_API_DOCS_ENABLED   = "false"
         SPRINGDOC_SWAGGER_UI_ENABLED = "false"
         # 70, not 75: off-heap (metaspace, code cache, threads, buffers) runs 100–150 MB, so on a 1 GB task a
         # full 75% heap already sat near the 90% memory alarm (service-memory-*).
         JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=70"
-        # Traces go to the app's default, http://otel-collector:4318, because the collector's Service Connect
+        # Traces and logs go to the app's default, http://otel-collector:4318, because the collector's Service Connect
         # name is the compose one (monitoring.tf).
       },
-      # Logs go there too only for Grafana Cloud; otherwise CloudWatch (stdout) is where they're read.
-      var.grafana_cloud == null ? { MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED = "false" } : {},
       contains(keys(local.db_names), name) ? {
-        # TLS required (Aurora refuses plain connections: rds.force_ssl).
         SPRING_DATASOURCE_URL      = "jdbc:postgresql://${local.db_address[local.db_instance_of[name]]}:5432/${local.db_names[name]}?sslmode=require"
         SPRING_DATASOURCE_USERNAME = "${name}_service"
       } : {},
@@ -38,11 +35,6 @@ locals {
         REDIS_HOST        = local.redis_host[name]
         REDIS_PORT        = "6379"
         REDIS_SSL_ENABLED = "true"
-      } : {},
-      # MemoryDB is cluster mode with ACL users: these two switch the client over (application-redis.yml).
-      contains(local.redis_clients, name) && var.redis_engine == "memorydb" ? {
-        SPRING_DATA_REDIS_CLUSTER_NODES = "${local.redis_host[name]}:6379"
-        SPRING_DATA_REDIS_USERNAME      = aws_memorydb_user.redis[local.redis_cluster_of[name]].user_name
       } : {},
       # Endpoint and keys are unset, so the SDK falls back to the task role.
       contains(local.sqs_clients, name) ? { SPRING_CLOUD_AWS_REGION_STATIC = var.region } : {},
@@ -76,21 +68,10 @@ locals {
 resource "aws_ecs_cluster" "main" {
   name = var.project
 
-  depends_on = [aws_cloudwatch_log_group.container_insights]
-
   setting {
     name  = "containerInsights"
-    value = var.container_insights ? "enabled" : "disabled"
+    value = "disabled"
   }
-}
-
-# Same reason as the Aurora log groups (rds.tf): declared so the CMK covers it.
-resource "aws_cloudwatch_log_group" "container_insights" {
-  count = var.container_insights ? 1 : 0
-
-  name              = "/aws/ecs/containerinsights/${var.project}/performance"
-  kms_key_id        = local.kms_key_arn
-  retention_in_days = 14
 }
 
 resource "aws_ecs_cluster_capacity_providers" "main" {
@@ -105,8 +86,7 @@ resource "aws_service_discovery_http_namespace" "main" {
 resource "aws_cloudwatch_log_group" "service" {
   for_each = local.service_ports
 
-  name       = "/ecs/${var.project}/${each.key}-service"
-  kms_key_id = local.kms_key_arn
+  name = "/ecs/${var.project}/${each.key}-service"
   # Logs are the bulk of the monitoring bill at this scale, so keep them short.
   retention_in_days = 14
 }
@@ -248,17 +228,6 @@ resource "aws_ecs_service" "service" {
             idle_timeout_seconds        = 300
           }
         }
-
-        dynamic "tls" {
-          for_each = var.hardened ? [1] : []
-          content {
-            issuer_cert_authority {
-              aws_pca_authority_arn = aws_acmpca_certificate_authority_certificate.service_connect[0].certificate_authority_arn
-            }
-            role_arn = aws_iam_role.ecs_infrastructure[0].arn
-            kms_key  = local.kms_key_arn
-          }
-        }
       }
     }
   }
@@ -269,8 +238,8 @@ resource "aws_ecs_service" "service" {
     ignore_changes = [desired_count, task_definition]
   }
 
-  # A new task pulls its image through the NAT, so the instance route must exist first (demo).
-  depends_on = [aws_route.private_nat_instance, aws_iam_role_policy_attachment.ecs_infrastructure, aws_iam_role_policy.ecs_infrastructure_kms]
+  # A new task pulls its image through the NAT, so the instance route must exist first.
+  depends_on = [aws_route.private_nat_instance]
 }
 
 resource "aws_appautoscaling_target" "service" {
@@ -300,72 +269,12 @@ resource "aws_appautoscaling_policy" "cpu" {
   }
 }
 
-# notification-service's backlog builds without its CPU climbing, so it also scales on messages per task.
-# Mail stays on CPU alone, because its ceiling is the SES send rate and more tasks only turn throttling into retries.
-resource "aws_appautoscaling_policy" "notification_backlog" {
-  count = var.container_insights ? 1 : 0
-
-  name               = "notification-backlog"
-  policy_type        = "TargetTrackingScaling"
-  service_namespace  = aws_appautoscaling_target.service["notification"].service_namespace
-  resource_id        = aws_appautoscaling_target.service["notification"].resource_id
-  scalable_dimension = aws_appautoscaling_target.service["notification"].scalable_dimension
-
-  target_tracking_scaling_policy_configuration {
-    # A task takes 10 messages at a time (Spring Cloud AWS default), so 100 is about ten rounds behind.
-    target_value = 100
-
-    customized_metric_specification {
-      metrics {
-        id          = "backlog"
-        expression  = "visible / tasks"
-        return_data = true
-      }
-      metrics {
-        id          = "visible"
-        return_data = false
-        metric_stat {
-          stat = "Average"
-          metric {
-            namespace   = "AWS/SQS"
-            metric_name = "ApproximateNumberOfMessagesVisible"
-            dimensions {
-              name  = "QueueName"
-              value = aws_sqs_queue.queue["notification-file-shared"].name
-            }
-          }
-        }
-      }
-      metrics {
-        id          = "tasks"
-        return_data = false
-        metric_stat {
-          stat = "Average"
-          metric {
-            namespace   = "ECS/ContainerInsights"
-            metric_name = "RunningTaskCount"
-            dimensions {
-              name  = "ClusterName"
-              value = aws_ecs_cluster.main.name
-            }
-            dimensions {
-              name  = "ServiceName"
-              value = aws_ecs_service.service["notification"].name
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
 # Creates each instance's databases and logins once, before the services first start. RDS is private, so this
 # runs postgres_init.sh as a one-off task in the VPC (commands in the db_init_run_tasks output).
 # A second run fails on CREATE ROLE by design.
 resource "aws_cloudwatch_log_group" "db_init" {
   name              = "/ecs/${var.project}/db-init"
   retention_in_days = 14
-  kms_key_id        = local.kms_key_arn
 }
 
 moved {

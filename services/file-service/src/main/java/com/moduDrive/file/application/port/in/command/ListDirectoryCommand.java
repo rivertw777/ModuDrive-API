@@ -31,6 +31,10 @@ public class ListDirectoryCommand {
         this.path = new FilePath(path);
         this.sort = sort;
         this.cursor = (cursor == null || cursor.isBlank()) ? null : cursor;
-        this.limit = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+        this.limit = clampLimit(limit);
+    }
+
+    static int clampLimit(int limit) {
+        return limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
     }
 }

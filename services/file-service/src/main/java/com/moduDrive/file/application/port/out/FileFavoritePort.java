@@ -2,9 +2,10 @@ package com.moduDrive.file.application.port.out;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
 
 public interface FileFavoritePort {
 
@@ -14,11 +15,10 @@ public interface FileFavoritePort {
 
     boolean isFavorite(UUID userId, UUID fileId);
 
-    Set<UUID> favoriteFileIds(UUID userId);
-
     Set<UUID> favoriteFileIdsAmong(UUID userId, Collection<UUID> fileIds);
 
-    List<FavoriteEntry> favoritesByRecency(UUID userId);
+    /** Most recently starred first, without files in the trash. */
+    CursorPage<FavoriteEntry> findFavoritesPage(UUID userId, String cursor, int limit);
 
     record FavoriteEntry(UUID fileId, LocalDateTime favoritedAt) {}
 }

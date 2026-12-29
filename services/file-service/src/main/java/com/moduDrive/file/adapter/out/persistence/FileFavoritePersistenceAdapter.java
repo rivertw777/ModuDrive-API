@@ -1,17 +1,15 @@
 package com.moduDrive.file.adapter.out.persistence;
 
 import com.moduDrive.common.core.annotation.PersistenceAdapter;
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.application.port.out.FileFavoritePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @PersistenceAdapter
 @RequiredArgsConstructor
@@ -44,24 +42,19 @@ class FileFavoritePersistenceAdapter implements FileFavoritePort {
     }
 
     @Override
-    public Set<UUID> favoriteFileIds(UUID userId) {
-        return fileFavoriteRepository.findByUserIdOrderByRecency(userId).stream()
-                .map(FileFavoriteJpaEntity::getFileId)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
-    @Override
     public Set<UUID> favoriteFileIdsAmong(UUID userId, Collection<UUID> fileIds) {
         if (fileIds.isEmpty()) {
             return Set.of();
         }
-        return fileFavoriteRepository.findFileIdsByUserIdAndFileIdIn(userId, fileIds);
+        return fileFavoriteRepository.findFileIdsAmong(userId, fileIds.toArray(UUID[]::new));
     }
 
     @Override
-    public List<FavoriteEntry> favoritesByRecency(UUID userId) {
-        return fileFavoriteRepository.findByUserIdOrderByRecency(userId).stream()
-                .map(f -> new FavoriteEntry(f.getFileId(), f.getCreatedAt()))
-                .toList();
+    public CursorPage<FavoriteEntry> findFavoritesPage(UUID userId, String cursor, int limit) {
+        RecencyCursor after = RecencyCursor.decode(cursor);
+        return RecencyCursor.page(
+                fileFavoriteRepository.findPageByUserId(userId, after.createdAt(), after.id(), limit + 1),
+                limit, star -> new RecencyCursor(star.getCreatedAt(), star.getId()),
+                star -> new FavoriteEntry(star.getFileId(), star.getCreatedAt()));
     }
 }

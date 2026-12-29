@@ -1,4 +1,4 @@
-# demo sleeps 00:00–08:00 KST: tasks scale to zero, then RDS stops, and RDS starts again before the tasks do.
+# The stack sleeps 00:00–08:00 KST: tasks scale to zero, then RDS stops, and RDS starts again before the tasks do.
 # The NAT instance stays up, because after a stop/start it came back without masquerading.
 # The alarms a sleeping stack trips are muted until the services have had time to start.
 locals {

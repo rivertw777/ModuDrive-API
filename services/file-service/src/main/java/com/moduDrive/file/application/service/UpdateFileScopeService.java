@@ -63,13 +63,6 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
     }
 
     private void restrictLinkedDescendants(File directory) {
-        NamespaceId namespaceId = new NamespaceId(directory.getNamespaceId());
-        for (File descendant : findFilePort.findByNamespaceIdAndPathStartingWith(namespaceId, directory.fullPath())) {
-            if (descendant.getAccessScope() != ShareScope.LINK) {
-                continue;
-            }
-            descendant.disableLinkSharing();
-            saveFilePort.saveFile(descendant);
-        }
+        saveFilePort.restrictLinkedSubtree(new NamespaceId(directory.getNamespaceId()), directory.fullPath());
     }
 }

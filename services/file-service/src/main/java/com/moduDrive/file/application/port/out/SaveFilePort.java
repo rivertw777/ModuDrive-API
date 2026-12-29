@@ -31,4 +31,7 @@ public interface SaveFilePort {
     void trashSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt);
 
     void restoreSubtree(NamespaceId namespaceId, String prefix);
+
+    /** Turns off every link scope below the prefix. */
+    void restrictLinkedSubtree(NamespaceId namespaceId, String prefix);
 }

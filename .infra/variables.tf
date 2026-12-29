@@ -8,20 +8,12 @@ variable "project" {
   default = "modudrive"
 }
 
-# Which stack this is, demo or prod. Each lives in its own AWS account with its own state
-# bucket (envs/<env>.backend.hcl), so nothing here is named per environment; it only tags resources
-# and names the GitHub environment the deploy role trusts (github.tf).
+# Tags resources and names the GitHub environment the deploy role trusts (github.tf).
 variable "environment" {
   type = string
-
-  validation {
-    condition     = contains(["demo", "prod"], var.environment)
-    error_message = "environment is demo or prod."
-  }
 }
 
-# The AWS account this environment lives in. The provider refuses any other account's
-# credentials, so prod.tfvars can't be planned against the demo account by mistake.
+# The AWS account the stack lives in. The provider refuses any other account's credentials.
 variable "account_id" {
   type    = string
   default = null
@@ -41,36 +33,13 @@ variable "image_tag" {
   type = string
 }
 
-# Sizing. The architecture is the same at every size, and only what costs money and what buys redundancy
-# differs. There are no defaults, so every plan names its whole set with -var-file, either envs/demo.tfvars
-# (the trial stack) or envs/prod.tfvars, never a mix.
-
-# How the tasks (always in private subnets) reach the internet: "gateway" is a managed NAT gateway per AZ, and
-# "instance" is one much cheaper fck-nat instance, a single point of failure for outbound traffic only.
-variable "nat" {
-  type = string
-
-  validation {
-    condition     = contains(["gateway", "instance"], var.nat)
-    error_message = "nat is \"gateway\" or \"instance\"."
-  }
-}
-
-# VPC interface endpoints for SQS, ECR, CloudWatch Logs, SSM, Secrets Manager.
-variable "interface_endpoints" {
-  type = bool
-}
+# Sizing. There are no defaults, so every plan names its whole set with -var-file=envs/demo.tfvars.
 
 variable "fargate_spot" {
   type = bool
 }
 
-variable "container_insights" {
-  type = bool
-}
-
-# Availability Zones the stack spreads over. prod uses three: a majority survives losing (or being cut
-# off from) any one, and Aurora's storage quorum, Valkey replicas and ECS tasks all count on it.
+# Availability Zones the stack spreads over.
 variable "az_count" {
   type = number
 
@@ -80,20 +49,7 @@ variable "az_count" {
   }
 }
 
-# PostgreSQL as plain RDS instances ("rds": nodes = 1 single-AZ, 2 = Multi-AZ with a standby) or Aurora
-# clusters ("aurora": a writer and nodes - 1 readers, one per AZ, on storage replicated six ways across
-# three AZs; failover in about 30 seconds).
-variable "db_engine" {
-  type = string
-
-  validation {
-    condition     = contains(["rds", "aurora"], var.db_engine)
-    error_message = "db_engine is \"rds\" or \"aurora\"."
-  }
-}
-
-# Days of automated RDS backups (db_engine = "rds" only; Aurora keeps 35). An AWS free-plan account
-# allows at most 1.
+# Days of automated RDS backups. An AWS free-plan account allows at most 1.
 variable "db_backup_retention_days" {
   type    = number
   default = 7
@@ -105,7 +61,7 @@ variable "db_pool_size" {
   default = null
 }
 
-# PostgreSQL instances (or Aurora clusters), and the services whose database each one holds (rds.tf).
+# PostgreSQL instances (nodes = 2 adds a Multi-AZ standby), and the services whose database each one holds (rds.tf).
 # Each service's database (member_db, file_db ...) lives on exactly one.
 variable "db_instances" {
   type = map(object({
@@ -115,8 +71,8 @@ variable "db_instances" {
   }))
 
   validation {
-    condition     = alltrue([for i in var.db_instances : i.nodes >= 1 && i.nodes <= (var.db_engine == "rds" ? 2 : 15)])
-    error_message = "nodes is 1–2 for rds (2 = Multi-AZ), 1–15 for aurora."
+    condition     = alltrue([for i in var.db_instances : i.nodes >= 1 && i.nodes <= 2])
+    error_message = "nodes is 1 or 2 (2 = Multi-AZ)."
   }
 
   validation {
@@ -134,30 +90,13 @@ variable "deletion_protection" {
 }
 
 # Valkey clusters by purpose and the services that use each (redis.tf). A service uses exactly one cluster.
-# "elasticache" replicates asynchronously, so a failover can lose the last writes; "memorydb" writes to a Multi-AZ
-# transaction log first, so a failover loses nothing.
-variable "redis_engine" {
-  type = string
-
-  validation {
-    condition     = contains(["elasticache", "memorydb"], var.redis_engine)
-    error_message = "redis_engine is \"elasticache\" or \"memorydb\"."
-  }
-}
-
 variable "redis_clusters" {
   type = map(object({
     node_type = string
-    # Nodes per shard, meaning a primary and nodes - 1 replicas, each in a different AZ.
+    # A primary and nodes - 1 replicas, each in a different AZ.
     nodes   = number
-    shards  = optional(number, 1)
     clients = list(string)
   }))
-
-  validation {
-    condition     = var.redis_engine == "memorydb" || alltrue([for c in var.redis_clusters : c.shards == 1])
-    error_message = "ElastiCache clusters here have one shard; more shards need memorydb."
-  }
 
   validation {
     condition = (
@@ -185,16 +124,8 @@ variable "services" {
   }
 }
 
-# The security extras that cost money (prod): a customer-managed KMS key for data at rest, S3
-# versioning, WAF, Service Connect TLS, ALB access logs and audit logging (audit.tf). Free hardening
-# (non-root read-only containers, TLS-only S3) applies everywhere regardless.
-variable "hardened" {
-  type = bool
-}
-
 # Seconds the ALB keeps sending a stopping gateway task's in-flight requests before cutting them. Every
-# deploy waits it out. Uploads and downloads stream, so prod keeps it longer than a typical API would,
-# and demo trades a cut-off stream mid-deploy for a faster rollout.
+# deploy waits it out, so a short one trades a cut-off stream mid-deploy for a faster rollout.
 variable "alb_deregistration_delay" {
   type = number
 }
@@ -205,7 +136,7 @@ variable "monthly_budget_usd" {
   type = number
 }
 
-# Stop the stack 00:00–08:00 KST (night_stop.tf). Only RDS instances, since Aurora isn't stopped.
+# Stop the stack 00:00–08:00 KST (night_stop.tf).
 variable "night_stop" {
   type = bool
 }
@@ -220,13 +151,7 @@ variable "otel_collector" {
   })
 }
 
-# Amazon Managed Grafana. Needs IAM Identity Center enabled in the account first (its users log in
-# through it). Alerts don't depend on it, since they're AMP rules (monitoring.tf).
-variable "grafana" {
-  type = bool
-}
-
-# Grafana Cloud stack (monitoring.tf). When set, telemetry and alerting go there instead of AMP and X-Ray.
+# Grafana Cloud stack (monitoring.tf), where telemetry and alerting go.
 # The token is the SSM parameter /<project>/GRAFANA_CLOUD_TOKEN, put by hand before the first apply.
 variable "grafana_cloud" {
   type = object({
@@ -238,24 +163,6 @@ variable "grafana_cloud" {
     alertmanager_user = string
     grafana_url       = string # https://<stack>.grafana.net, dashboards go up through its API
   })
-  default = null
-}
-
-# Copies off this account (backup.tf): an AWS Backup vault for the Aurora snapshots and an S3 bucket for the
-# blocks, both in the backup account. With both null, backups stay in this account only.
-variable "backup_copy_vault_arn" {
-  type    = string
-  default = null
-}
-
-variable "backup_bucket_arn" {
-  type    = string
-  default = null
-}
-
-variable "backup_bucket_kms_key_arn" {
-  type    = string
-  default = null
 }
 
 # The repository whose deploy workflow may assume the deploy role (github.tf), as its OIDC token
@@ -271,10 +178,4 @@ variable "github_repository" {
 variable "web_github_repository" {
   type    = string
   default = "rivertw777@105557972/ModuDrive-WEB@1305591929"
-}
-
-# CI applies .infra/ for this environment (github.tf, .github/workflows/deploy.yml): demo, on a
-# merge into the demo branch. Elsewhere apply stays a person's job and no admin role trusts GitHub.
-variable "terraform_in_ci" {
-  type = bool
 }

@@ -2,12 +2,14 @@ package com.moduDrive.file.adapter.out.persistence;
 
 import com.moduDrive.common.core.annotation.PersistenceAdapter;
 import com.moduDrive.common.core.exception.BusinessException;
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.application.port.out.DeleteFileSharePort;
 import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.SaveFileSharePort;
 import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.FileShareId;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -52,8 +54,10 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
     }
 
     @Override
-    public void deleteFileShare(FileShareId shareId) {
-        fileShareRepository.deleteByIdBulk(shareId.value());
+    public void deleteFileShares(Collection<FileShareId> shareIds) {
+        if (!shareIds.isEmpty()) {
+            fileShareRepository.deleteByIds(shareIds.stream().map(FileShareId::value).toArray(UUID[]::new));
+        }
     }
 
     @Override
@@ -62,18 +66,12 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
     }
 
     @Override
-    public Optional<FileShare> findByFileIdAndSharedWithUserId(FileId fileId, UUID sharedWithUserId) {
-        return fileShareRepository.findByFileIdAndSharedWithUserId(fileId.value(), sharedWithUserId)
-                .map(fileMapper::mapFileShareToDomain);
-    }
-
-    @Override
     public List<FileShare> findBySharedWithUserIdAndFileIdIn(UUID sharedWithUserId, Collection<FileId> fileIds) {
         if (fileIds.isEmpty()) {
             return List.of();
         }
         return fileShareRepository
-                .findByFileIdInAndSharedWithUserId(fileIds.stream().map(FileId::value).toList(), sharedWithUserId)
+                .findByFileIdsAndSharedWithUserId(toArray(fileIds), sharedWithUserId)
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
                 .toList();
@@ -82,12 +80,6 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
     @Override
     public boolean existsByFileIdAndGranteeEmail(FileId fileId, String granteeEmail) {
         return fileShareRepository.existsByFileIdAndGranteeEmail(fileId.value(), granteeEmail);
-    }
-
-    @Override
-    public Optional<FileShare> findByFileIdAndGranteeEmail(FileId fileId, String granteeEmail) {
-        return fileShareRepository.findByFileIdAndGranteeEmail(fileId.value(), granteeEmail)
-                .map(fileMapper::mapFileShareToDomain);
     }
 
     @Override
@@ -111,16 +103,32 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
     }
 
     @Override
-    public boolean existsByFileIdIn(List<FileId> fileIds) {
-        return fileShareRepository.existsByFileIdIn(fileIds.stream().map(FileId::value).toList());
-    }
-
-    @Override
-    public List<FileShare> findBySharedWithUserId(UUID sharedWithUserId) {
-        return fileShareRepository.findBySharedWithUserIdOrderByCreatedAtDesc(sharedWithUserId)
+    public List<FileShare> findByFileIdIn(Collection<FileId> fileIds) {
+        if (fileIds.isEmpty()) {
+            return List.of();
+        }
+        return fileShareRepository.findByFileIds(toArray(fileIds))
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
                 .toList();
+    }
+
+    private static UUID[] toArray(Collection<FileId> fileIds) {
+        return fileIds.stream().map(FileId::value).toArray(UUID[]::new);
+    }
+
+    @Override
+    public boolean existsBelowDirectory(NamespaceId namespaceId, String directoryPath) {
+        return fileShareRepository.existsInSubtree(namespaceId.value(), directoryPath,
+                FilePersistenceAdapter.escapeLikePattern(directoryPath));
+    }
+
+    @Override
+    public CursorPage<FileShare> findSharedWithUserPage(UUID sharedWithUserId, String cursor, int limit) {
+        RecencyCursor after = RecencyCursor.decode(cursor);
+        return RecencyCursor.page(
+                fileShareRepository.findPageBySharedWithUserId(sharedWithUserId, after.createdAt(), after.id(), limit + 1),
+                limit, share -> new RecencyCursor(share.getCreatedAt(), share.getId()), fileMapper::mapFileShareToDomain);
     }
 
     @Override

@@ -10,16 +10,18 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.FileAccess;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.file.domain.model.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @UseCase
 @RequiredArgsConstructor
@@ -39,33 +41,31 @@ class ListRecentFilesService implements ListRecentFilesUseCase {
                 .map(Namespace::getId)
                 .orElse(null);
 
-        Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIds(userId);
-
-        record Accessed(File file, LocalDateTime accessedAt, Role role) {}
-
-        return findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, command.getLimit())
+        List<FileAccess> accesses = findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, command.getLimit());
+        Map<UUID, File> files = findFilePort
+                .findFilesByIds(accesses.stream().map(access -> new FileId(access.getFileId())).toList())
                 .stream()
-                .flatMap(access -> findFilePort.findById(new FileId(access.getFileId()))
-                        .map(file -> new Accessed(file, access.getAccessedAt(), null))
-                        .stream())
-                .filter(accessed -> !accessed.file().isRemoved())
+                .filter(file -> !file.isRemoved() && !file.isDirectory())
+                .collect(Collectors.toMap(File::getId, file -> file));
+        Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIdsAmong(userId, files.keySet());
+        // A share may have been revoked since.
+        Map<UUID, Role> roles = fileAccessGuard.effectiveRoles(
+                files.values().stream().filter(file -> !file.getNamespaceId().equals(ownNamespaceId)).toList(), userId);
 
-                .filter(accessed -> !accessed.file().isDirectory())
-                // A share may have been revoked since.
-                .map(accessed -> accessed.file().getNamespaceId().equals(ownNamespaceId) ? accessed
-                        : new Accessed(accessed.file(), accessed.accessedAt(),
-                                fileAccessGuard.effectiveRole(accessed.file(), userId)))
-                .filter(accessed -> accessed.file().getNamespaceId().equals(ownNamespaceId) || accessed.role() != null)
-                .map(accessed -> {
-                    File file = accessed.file();
+        return accesses.stream()
+                .filter(access -> files.containsKey(access.getFileId()))
+                .filter(access -> files.get(access.getFileId()).getNamespaceId().equals(ownNamespaceId)
+                        || roles.containsKey(access.getFileId()))
+                .map(access -> {
+                    File file = files.get(access.getFileId());
                     FileView view;
                     if (file.getOwnerId().equals(userId)) {
                         view = FileView.owned(file);
                     } else {
                         file.markFavorite(favoriteIds.contains(file.getId()));
-                        view = FileView.shared(file, accessed.role());
+                        view = FileView.shared(file, roles.get(file.getId()));
                     }
-                    return view.withAccessedAt(accessed.accessedAt());
+                    return view.withAccessedAt(access.getAccessedAt());
                 })
                 .toList();
     }

@@ -1,4 +1,4 @@
-{{/* The Discord message, shared by local (.docker/observability/alertmanager.yml), demo and prod (AMP).
+{{/* The Discord message, shared by local (.docker/observability/alertmanager.yml) and demo.
      A title-only card (discord.title) goes under the body (discord.content). */}}
 {{ define "discord.target" }}{{ or .Labels.upstream .Labels.service }}{{ if .Labels.queue }} · `{{ .Labels.queue }}`{{ end }}{{ if .Labels.name }} · `{{ .Labels.name }}`{{ end }}{{ end }}
 {{ define "discord.message" }}

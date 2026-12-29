@@ -9,7 +9,7 @@ resource "aws_ecr_repository" "service" {
   }
 }
 
-# Old images go; the last 10 stay so a rollback is a deploy of an older commit (its SHA image is still here).
+# The last 10 images stay, because a rollback runs an older task definition and that needs its image.
 resource "aws_ecr_lifecycle_policy" "service" {
   for_each = aws_ecr_repository.service
 

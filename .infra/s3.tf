@@ -1,6 +1,5 @@
 # File blocks. The WEB PUTs them here directly through presigned URLs storage-service signs. The bucket
-# encrypts them with the customer KMS key when hardened (prod), SSE-S3 otherwise. The
-# task role gets object access only, without CreateBucket.
+# encrypts them with SSE-S3. The task role gets object access only, without CreateBucket.
 resource "aws_s3_bucket" "storage" {
   bucket = "${var.project}-storage-${data.aws_caller_identity.current.account_id}"
 
@@ -23,11 +22,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "storage" {
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm     = var.hardened ? "aws:kms" : "AES256"
-      kms_master_key_id = local.kms_key_arn
+      sse_algorithm = "AES256"
     }
-    # One data key per object batch instead of a KMS call per block.
-    bucket_key_enabled = var.hardened
   }
 }
 
@@ -68,23 +64,10 @@ data "aws_iam_policy_document" "storage_bucket" {
   }
 }
 
-# prod keeps what's deleted or overwritten for 30 days: a block purged by mistake (or by a bug) can
-# still be restored. S3 drops the old versions after that (lifecycle below).
-resource "aws_s3_bucket_versioning" "storage" {
-  count = var.hardened ? 1 : 0
-
-  bucket = aws_s3_bucket.storage.id
-  versioning_configuration {
-    status = "Enabled"
-  }
-}
-
 # Blocks are deleted by the app (storage-blocks-purge-requested), never by age. The only lifecycle
 # rule cleans up multipart uploads that never completed, which S3 would otherwise bill forever.
 resource "aws_s3_bucket_lifecycle_configuration" "storage" {
   bucket = aws_s3_bucket.storage.id
-  # The noncurrent-version rule needs versioning on first.
-  depends_on = [aws_s3_bucket_versioning.storage]
 
   rule {
     id     = "abort-incomplete-multipart"
@@ -93,22 +76,6 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
-    }
-  }
-
-  dynamic "rule" {
-    for_each = var.hardened ? [1] : []
-    content {
-      id     = "expire-old-versions"
-      status = "Enabled"
-      filter {}
-
-      noncurrent_version_expiration {
-        noncurrent_days = 30
-      }
-      expiration {
-        expired_object_delete_marker = true
-      }
     }
   }
 }

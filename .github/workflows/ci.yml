@@ -1,0 +1,67 @@
+# Tests and Checkstyle for every pull request, and a Terraform check when .infra/ changes. PRs into demo
+# are left out: they carry code that already passed here on its way into dev.
+name: ci
+
+on:
+  pull_request:
+    branches-ignore: [demo]
+
+# A new push to the PR replaces the run before it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      # The checkout is the PR merged into its base, so its first parent is the base.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # The job still runs and passes when nothing here applies: a required check that never starts blocks the
+      # merge. .docker/ counts as code, because a test runs its LocalStack script. A change to this file runs everything.
+      - id: changes
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          code=false terraform=false
+          if grep -qvE '\.md$|^\.(docs|claude|github|infra|scripts)/' <<< "$files"; then code=true; fi
+          if grep -q '^\.infra/' <<< "$files"; then terraform=true; fi
+          if grep -qxF '.github/workflows/ci.yml' <<< "$files"; then code=true terraform=true; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "terraform=$terraform" >> "$GITHUB_OUTPUT"
+          echo "::notice::Gradle: $code, Terraform: $terraform"
+
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.changes.outputs.terraform == 'true'
+        with:
+          terraform_version: 1.16.5 # same as deploy.yml
+          terraform_wrapper: false
+
+      - name: Check Terraform
+        if: steps.changes.outputs.terraform == 'true'
+        working-directory: .infra
+        run: |
+          terraform fmt -check -diff -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - uses: actions/setup-java@v4
+        if: steps.changes.outputs.code == 'true'
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.changes.outputs.code == 'true'
+
+      - name: Check
+        if: steps.changes.outputs.code == 'true'
+        run: ./gradlew check
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}

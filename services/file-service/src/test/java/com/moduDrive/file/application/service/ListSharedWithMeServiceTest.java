@@ -1,6 +1,7 @@
 package com.moduDrive.file.application.service;
 
 import com.moduDrive.file.application.port.in.command.ListSharedWithMeCommand;
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.application.port.in.usecase.FileView;
 import com.moduDrive.file.application.port.out.FileFavoritePort;
 import com.moduDrive.file.application.port.out.FindFilePort;
@@ -24,7 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,13 +45,13 @@ class ListSharedWithMeServiceTest {
 
     @BeforeEach
     void noFavoritesByDefault() {
-        lenient().when(fileFavoritePort.favoriteFileIds(any())).thenReturn(Set.of());
+        lenient().when(fileFavoritePort.favoriteFileIdsAmong(any(), any())).thenReturn(Set.of());
     }
 
     private final UUID sharedWithUserId = UUID.randomUUID();
     private final UUID ownerId = UUID.randomUUID();
     private static final LocalDateTime SHARED_AT = LocalDateTime.of(2026, 9, 1, 9, 0);
-    private final ListSharedWithMeCommand command = new ListSharedWithMeCommand(sharedWithUserId);
+    private final ListSharedWithMeCommand command = new ListSharedWithMeCommand(sharedWithUserId, null, 100);
 
     private FileShare makeShare(UUID fileId, Role role) {
         return FileShare.withId(new FileShareId(UUID.randomUUID()), new FileShareFileId(fileId),
@@ -77,14 +78,14 @@ class ListSharedWithMeServiceTest {
         @Test
         void returnsSharedFilesWithSharerAndRole() {
             UUID fileId = UUID.randomUUID();
-            given(findFileSharePort.findBySharedWithUserId(sharedWithUserId))
-                    .willReturn(List.of(makeShare(fileId, Role.EDITOR)));
-            given(findFilePort.findById(new FileId(fileId)))
-                    .willReturn(Optional.of(makeFile(fileId, FileStatus.UPLOADED)));
-            given(findMemberByIdPort.findMemberByIdOrUnknown(ownerId))
-                    .willReturn(new MemberSummary("홍길동", "owner@modudrive.com"));
+            given(findFileSharePort.findSharedWithUserPage(sharedWithUserId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(makeShare(fileId, Role.EDITOR)), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(fileId))))
+                    .willReturn(List.of(makeFile(fileId, FileStatus.UPLOADED)));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(ownerId)))
+                    .willReturn(Map.of(ownerId, new MemberSummary("홍길동", "owner@modudrive.com")));
 
-            List<FileView> result = listSharedWithMeService.listSharedWithMe(command);
+            List<FileView> result = listSharedWithMeService.listSharedWithMe(command).content();
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).file().getId()).isEqualTo(fileId);
@@ -95,16 +96,35 @@ class ListSharedWithMeServiceTest {
         }
 
         @Test
+        @DisplayName("다음 페이지 커서와 화면에 뜰 파일의 별표를 함께 돌려준다")
+        void passesTheCursorOnAndMarksStars() {
+            UUID fileId = UUID.randomUUID();
+            given(findFileSharePort.findSharedWithUserPage(sharedWithUserId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(makeShare(fileId, Role.VIEWER)), "next"));
+            given(findFilePort.findFilesByIds(List.of(new FileId(fileId))))
+                    .willReturn(List.of(makeFile(fileId, FileStatus.UPLOADED)));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(ownerId)))
+                    .willReturn(Map.of(ownerId, FindMemberByIdPort.UNKNOWN_MEMBER));
+            given(fileFavoritePort.favoriteFileIdsAmong(sharedWithUserId, Set.of(fileId))).willReturn(Set.of(fileId));
+
+            CursorPage<FileView> result = listSharedWithMeService.listSharedWithMe(command);
+
+            assertThat(result.nextCursor()).isEqualTo("next");
+            assertThat(result.content().get(0).file().isFavorite()).isTrue();
+        }
+
+        @Test
         @DisplayName("공유한 사람 조회가 실패하면 unknown으로 표시하고 목록은 유지한다")
         void degradesSharerToUnknownWhenLookupFails() {
             UUID fileId = UUID.randomUUID();
-            given(findFileSharePort.findBySharedWithUserId(sharedWithUserId))
-                    .willReturn(List.of(makeShare(fileId, Role.VIEWER)));
-            given(findFilePort.findById(new FileId(fileId)))
-                    .willReturn(Optional.of(makeFile(fileId, FileStatus.UPLOADED)));
-            given(findMemberByIdPort.findMemberByIdOrUnknown(ownerId)).willReturn(FindMemberByIdPort.UNKNOWN_MEMBER);
+            given(findFileSharePort.findSharedWithUserPage(sharedWithUserId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(makeShare(fileId, Role.VIEWER)), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(fileId))))
+                    .willReturn(List.of(makeFile(fileId, FileStatus.UPLOADED)));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(ownerId)))
+                    .willReturn(Map.of(ownerId, FindMemberByIdPort.UNKNOWN_MEMBER));
 
-            List<FileView> result = listSharedWithMeService.listSharedWithMe(command);
+            List<FileView> result = listSharedWithMeService.listSharedWithMe(command).content();
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).sharedByName()).isNull();
@@ -114,24 +134,25 @@ class ListSharedWithMeServiceTest {
         @Test
         void excludesDeletedFiles() {
             UUID fileId = UUID.randomUUID();
-            lenient().when(findMemberByIdPort.findMemberByIdOrUnknown(any()))
-                    .thenReturn(new MemberSummary("홍길동", "owner@modudrive.com"));
-            given(findFileSharePort.findBySharedWithUserId(sharedWithUserId))
-                    .willReturn(List.of(makeShare(fileId, Role.VIEWER)));
-            given(findFilePort.findById(new FileId(fileId)))
-                    .willReturn(Optional.of(makeFile(fileId, FileStatus.TRASHED)));
+            lenient().when(findMemberByIdPort.findMembersByIdsOrUnknown(any()))
+                    .thenReturn(Map.of(ownerId, new MemberSummary("홍길동", "owner@modudrive.com")));
+            given(findFileSharePort.findSharedWithUserPage(sharedWithUserId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(makeShare(fileId, Role.VIEWER)), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(fileId))))
+                    .willReturn(List.of(makeFile(fileId, FileStatus.TRASHED)));
 
-            assertThat(listSharedWithMeService.listSharedWithMe(command)).isEmpty();
+            assertThat(listSharedWithMeService.listSharedWithMe(command).content()).isEmpty();
         }
 
         @Test
         void skipsSharesWhoseFileNoLongerExists() {
             UUID fileId = UUID.randomUUID();
-            given(findFileSharePort.findBySharedWithUserId(sharedWithUserId))
-                    .willReturn(List.of(makeShare(fileId, Role.VIEWER)));
-            given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.empty());
+            given(findFileSharePort.findSharedWithUserPage(sharedWithUserId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(makeShare(fileId, Role.VIEWER)), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(fileId))))
+                    .willReturn(List.of());
 
-            assertThat(listSharedWithMeService.listSharedWithMe(command)).isEmpty();
+            assertThat(listSharedWithMeService.listSharedWithMe(command).content()).isEmpty();
         }
 
         @Test
@@ -142,14 +163,14 @@ class ListSharedWithMeServiceTest {
             // a is shared as EDITOR, then its parent folder b as VIEWER, to the same person.
             File folder = makeEntry(folderId, "b", "/", true);
             File nestedFile = makeEntry(fileId, "a.txt", "/b", false);
-            lenient().when(findMemberByIdPort.findMemberByIdOrUnknown(any()))
-                    .thenReturn(new MemberSummary("홍길동", "owner@modudrive.com"));
-            given(findFileSharePort.findBySharedWithUserId(sharedWithUserId))
-                    .willReturn(List.of(makeShare(fileId, Role.EDITOR), makeShare(folderId, Role.VIEWER)));
-            given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(nestedFile));
-            given(findFilePort.findById(new FileId(folderId))).willReturn(Optional.of(folder));
+            lenient().when(findMemberByIdPort.findMembersByIdsOrUnknown(any()))
+                    .thenReturn(Map.of(ownerId, new MemberSummary("홍길동", "owner@modudrive.com")));
+            given(findFileSharePort.findSharedWithUserPage(sharedWithUserId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(makeShare(fileId, Role.EDITOR), makeShare(folderId, Role.VIEWER)), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(fileId), new FileId(folderId))))
+                    .willReturn(List.of(nestedFile, folder));
 
-            List<FileView> result = listSharedWithMeService.listSharedWithMe(command);
+            List<FileView> result = listSharedWithMeService.listSharedWithMe(command).content();
 
             assertThat(result).extracting(v -> v.file().getId()).containsExactlyInAnyOrder(fileId, folderId);
         }
@@ -161,9 +182,9 @@ class ListSharedWithMeServiceTest {
 
         @Test
         void returnsEmptyList() {
-            given(findFileSharePort.findBySharedWithUserId(sharedWithUserId)).willReturn(List.of());
+            given(findFileSharePort.findSharedWithUserPage(sharedWithUserId, null, 100)).willReturn(new CursorPage<>(List.of(), null));
 
-            assertThat(listSharedWithMeService.listSharedWithMe(command)).isEmpty();
+            assertThat(listSharedWithMeService.listSharedWithMe(command).content()).isEmpty();
         }
     }
 }

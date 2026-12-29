@@ -14,11 +14,14 @@ import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** The owner holds every permission. A directory's share is inherited at check time, not copied to children. */
 @Component
@@ -28,11 +31,23 @@ class FileAccessGuard {
     private final FindFileSharePort findFileSharePort;
     private final FindFilePort findFilePort;
 
-    Role effectiveRole(File file, UUID callerId) {
-        if (isOwner(file, callerId)) {
-            return null;
+    /** The caller's role on each file they can reach but don't own, by file id. Two queries for any number of files. */
+    Map<UUID, Role> effectiveRoles(Collection<File> files, UUID callerId) {
+        List<File> others = files.stream().filter(file -> !isOwner(file, callerId)).toList();
+        if (callerId == null || others.isEmpty()) {
+            return Map.of();
         }
-        return access(file, callerId).role();
+        Map<UUID, List<File>> ancestors = findFilePort.findActiveAncestorDirectories(others);
+        Map<UUID, FileShare> grants = grantsOn(
+                Stream.concat(others.stream(), ancestors.values().stream().flatMap(List::stream)), callerId);
+        Map<UUID, Role> roles = new HashMap<>();
+        for (File file : others) {
+            Role role = resolve(file, ancestors.get(file.getId()), grants).role();
+            if (role != null) {
+                roles.put(file.getId(), role);
+            }
+        }
+        return roles;
     }
 
     void requireOwner(File file, UUID callerId) {
@@ -72,12 +87,16 @@ class FileAccessGuard {
             return Access.NONE;
         }
         List<File> ancestors = ancestorDirectories(file);
-        List<FileId> onPath = new ArrayList<>();
-        onPath.add(new FileId(file.getId()));
-        ancestors.forEach(ancestor -> onPath.add(new FileId(ancestor.getId())));
-        Map<UUID, FileShare> grants = findFileSharePort.findBySharedWithUserIdAndFileIdIn(callerId, onPath).stream()
-                .collect(Collectors.toMap(FileShare::getFileId, share -> share, (a, b) -> a));
+        return resolve(file, ancestors, grantsOn(Stream.concat(Stream.of(file), ancestors.stream()), callerId));
+    }
 
+    private Map<UUID, FileShare> grantsOn(Stream<File> files, UUID callerId) {
+        Set<FileId> fileIds = files.map(file -> new FileId(file.getId())).collect(Collectors.toSet());
+        return findFileSharePort.findBySharedWithUserIdAndFileIdIn(callerId, fileIds).stream()
+                .collect(Collectors.toMap(FileShare::getFileId, share -> share, (a, b) -> a));
+    }
+
+    private Access resolve(File file, List<File> ancestors, Map<UUID, FileShare> grants) {
         // Walk backwards so the first hit is the nearest ancestor.
         FileShare grant = grants.get(file.getId());
         for (int i = ancestors.size() - 1; grant == null && i >= 0; i--) {

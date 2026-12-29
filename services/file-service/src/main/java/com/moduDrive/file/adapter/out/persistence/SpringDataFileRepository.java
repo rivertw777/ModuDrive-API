@@ -114,6 +114,17 @@ interface SpringDataFileRepository extends JpaRepository<FileJpaEntity, UUID>, J
                        @Param("escapedPrefix") String escapedPrefix, @Param("now") LocalDateTime now,
                        @Param("by") UUID by);
 
+    // The subquery locks only the rows it changes, top-down like lockSubtreeIds.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update file set access_scope = 'RESTRICTED', link_role = null, updated_at = :now, updated_by = :by "
+            + "where id in (select id from file where namespace_id = :namespaceId "
+            + "and (path = :prefix or path like (:escapedPrefix || '/%') escape '\\') and access_scope = 'LINK' "
+            + "order by path, name for update)",
+            nativeQuery = true)
+    int restrictLinkedSubtree(@Param("namespaceId") UUID namespaceId, @Param("prefix") String prefix,
+                              @Param("escapedPrefix") String escapedPrefix, @Param("now") LocalDateTime now,
+                              @Param("by") UUID by);
+
     // Only TRASHED rows, since locking live rows here could deadlock with a commit.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from FileJpaEntity f where f.namespaceId = :namespaceId and f.status = 'TRASHED' " +
@@ -141,12 +152,18 @@ interface SpringDataFileRepository extends JpaRepository<FileJpaEntity, UUID>, J
             + "where id = any(:ids) and status = 'TRASHED'", nativeQuery = true)
     int markPurged(@Param("ids") UUID[] ids, @Param("now") LocalDateTime now, @Param("deletedBy") UUID deletedBy);
 
-    // Matching on the slot column drops removed rows and uses the unique index. The caller keeps exact pairs.
-    @Query("select f from FileJpaEntity f where f.namespaceId = :namespaceId and f.directory = true "
-            + "and f.path in :paths and f.activeSlotName in :names")
-    List<FileJpaEntity> findActiveDirectoriesAt(@Param("namespaceId") UUID namespaceId,
-                                                @Param("paths") Collection<String> paths,
-                                                @Param("names") Collection<String> names);
+    // Matching on the slot column drops removed rows and uses the unique index.
+    @Query(value = "select f.* from file f "
+            + "join unnest(cast(:namespaceIds as uuid[]), cast(:paths as text[]), cast(:names as text[])) "
+            + "as t(namespace_id, path, name) "
+            + "on f.namespace_id = t.namespace_id and f.path = t.path and f.active_slot_name = t.name "
+            + "where f.is_directory", nativeQuery = true)
+    List<FileJpaEntity> findActiveDirectoriesAt(@Param("namespaceIds") UUID[] namespaceIds,
+                                                @Param("paths") String[] paths,
+                                                @Param("names") String[] names);
+
+    @Query(value = "select * from file where id = any(:ids)", nativeQuery = true)
+    List<FileJpaEntity> findByIds(@Param("ids") UUID[] ids);
 
     List<FileJpaEntity> findByNamespaceIdAndNameContainingIgnoreCaseAndStatusNotIn(
             UUID namespaceId, String name, Collection<FileStatus> statuses);

@@ -1,24 +1,21 @@
-# terraform (demo only): plan and apply .infra/ with envs/demo.tfvars.
-# deploy: test, build and push the changed services' images, then roll each service to a new task definition.
+# terraform: plan and apply .infra/ with envs/demo.tfvars.
+# deploy: build and push the changed services' images, then roll each service to a new task definition.
+# Tests don't run here: ci.yml has to pass before a pull request can merge into dev.
 #
-# Which environment: push to demo → demo, push to prod → prod (app only), or run it by hand for any.
-# Each environment is a GitHub environment holding AWS_DEPLOY_ROLE_ARN (terraform output
-# github_deploy_role_arn); put required reviewers on prod there. The terraform job runs in a separate
-# one, demo-terraform, holding AWS_TERRAFORM_ROLE_ARN and TF_STATE_BUCKET: limit it to the demo branch.
+# Runs on a push to demo, or by hand. The demo GitHub environment holds AWS_DEPLOY_ROLE_ARN (terraform
+# output github_deploy_role_arn). The terraform job runs in a separate one, demo-terraform, holding
+# AWS_TERRAFORM_ROLE_ARN and TF_STATE_BUCKET: limit it to the demo branch.
+# Actions are pinned to a commit, because a tag can be moved and these jobs hold AWS roles.
 name: deploy
 
 on:
   push:
-    branches: [demo, prod]
+    branches: [demo]
   workflow_dispatch:
-    inputs:
-      environment:
-        type: choice
-        options: [demo, prod]
 
-# One deploy per environment at a time; a second waits instead of racing the first.
+# One deploy at a time; a second waits instead of racing the first.
 concurrency:
-  group: deploy-${{ inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo') }}
+  group: deploy-demo
   cancel-in-progress: false
 
 permissions:
@@ -33,7 +30,6 @@ env:
 
 jobs:
   terraform:
-    if: (inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo')) == 'demo'
     runs-on: ubuntu-latest
     environment: demo-terraform
     timeout-minutes: 60
@@ -51,16 +47,28 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      # An apply at night starts the tasks while RDS is stopped (.infra/night_stop.tf). The window opens
+      # at 23:30 so a deploy started just before midnight can finish.
+      - name: Refuse to deploy at night
+        if: steps.ready.outputs.ok == 'true'
+        working-directory: .
+        run: |
+          now=$(TZ=Asia/Seoul date +%H%M)
+          if (( 10#$now >= 2330 || 10#$now < 800 )); then
+            echo "::error::demo sleeps 00:00-08:00 KST and it is $now now. Re-run this workflow after 08:00"
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.ready.outputs.ok == 'true'
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         if: steps.ready.outputs.ok == 'true'
         with:
           terraform_version: 1.16.5
           terraform_wrapper: false
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         if: steps.ready.outputs.ok == 'true'
         with:
           role-to-assume: ${{ vars.AWS_TERRAFORM_ROLE_ARN }}
@@ -92,7 +100,7 @@ jobs:
           terraform show -json tfplan | jq -r '
             .resource_changes[]
             | select(.change.actions | index("delete"))
-            | select(.type | test("^aws_(db_instance|rds_cluster|rds_cluster_instance|elasticache_replication_group|memorydb_cluster|s3_bucket|sqs_queue|kms_key|ssm_parameter|secretsmanager_secret)$|^random_(password|bytes)$"))
+            | select(.type | test("^aws_(db_instance|elasticache_replication_group|s3_bucket|sqs_queue|ssm_parameter|secretsmanager_secret)$|^random_(password|bytes)$"))
             | .address' > destroys.txt
           if [ -s destroys.txt ]; then
             echo "::error::The plan deletes stateful resources — apply it by hand:"
@@ -106,11 +114,9 @@ jobs:
 
   deploy:
     needs: terraform
-    # Runs after a successful (or skipped: not demo) terraform job, never after a failed one.
-    if: ${{ !failure() && !cancelled() }}
     # ARM, like the tasks (.infra variable services.arch): images build natively, AOT training run included.
     runs-on: ubuntu-24.04-arm
-    environment: ${{ inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo') }}
+    environment: demo
     timeout-minutes: 60
     steps:
       # Until the environment's stack exists there's no role to deploy with: skip instead of failing
@@ -124,60 +130,68 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.ready.outputs.ok == 'true'
         with:
-          fetch-depth: 0 # the diff below needs the previous head
+          fetch-depth: 0 # the diff below needs the commits the running images were built from
 
-      # Which services' code changed since the last push to this branch: only those are tested, built and
-      # pushed. The build files and the Dockerfile reach every service. A manual run, or a
-      # previous head that isn't in the history (force push), builds everything.
-      - id: changes
-        if: steps.ready.outputs.ok == 'true'
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [ "${{ github.event_name }}" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"; echo "all=true" >> "$GITHUB_OUTPUT"
-            echo "Building every service (no previous head to compare)"; exit 0
-          fi
-          files=$(git diff --name-only --no-renames "$BEFORE" HEAD) # a move counts for both modules
-          if grep -qE '^(build\.gradle$|settings\.gradle$|gradle/|gradle\.properties$|gradlew|\.docker/Dockerfile$)' <<< "$files"; then
-            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"; echo "all=true" >> "$GITHUB_OUTPUT"
-            echo "Shared code changed: building every service"; exit 0
-          fi
-          # A changed common module reaches the services whose project(':…') dependencies lead to it, directly
-          # or through another common module. A file under common/ outside any module builds everything.
-          # The tests of every common module it reaches run too (modules): only the chosen services are built
-          # below, and a service's build compiles the common modules but doesn't test them.
-          FILES="$files" python3 - <<'EOF'
-          import os, pathlib, re
-          files, services = os.environ["FILES"].splitlines(), os.environ["SERVICES"].split()
-          deps = {"/".join(p.parent.parts): {d.strip(":").replace(":", "/") for d in re.findall(r"project\(\s*['\"](:[^'\"]+)['\"]", p.read_text())}
-                  for p in [*pathlib.Path("common").glob("**/build.gradle"), *pathlib.Path("services").glob("*/build.gradle")]}
-          def owner(f):
-              return max((m for m in deps if f.startswith(m + "/")), key=len, default=None)
-          changed = {owner(f) for f in files if f.startswith(("common/", "services/"))}
-          def reaches(m, seen=()):
-              return m in changed or any(reaches(d, (*seen, m)) for d in deps.get(m, ()) if d not in seen)
-          everything = None in changed
-          build = services if everything else [s for s in services if reaches(f"services/{s}-service")]
-          modules = sorted(":" + m.replace("/", ":") for m in deps if m.startswith("common/") and reaches(m))
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"build={' '.join(build)}\nmodules={' '.join(modules)}\nall={str(everything).lower()}\n")
-          print("File outside any module: building every service" if everything
-                else f"Changed services: {' '.join(build) or 'none'}; common modules: {' '.join(modules) or 'none'}")
-          EOF
-
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         if: steps.ready.outputs.ok == 'true'
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      # Each service is compared with the commit its running image was built from, not with the previous
+      # push, so a change whose deploy failed or was cancelled goes out with the next one.
+      - id: changes
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          if [ "${{ github.event_name }}" != push ]; then
+            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"
+            echo "Manual run: building every service"; exit 0
+          fi
+          for svc in $SERVICES; do
+            running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
+              --query 'services[0].taskDefinition' --output text)
+            image=$(aws ecs describe-task-definition --task-definition "$running" \
+              --query 'taskDefinition.containerDefinitions[0].image' --output text)
+            echo "$svc ${image##*:}"
+          done > running.txt
+          # A changed common module reaches the services whose project(':…') dependencies lead to it, directly
+          # or through another common module. A file under common/ outside any module builds everything.
+          python3 - <<'EOF'
+          import functools, os, pathlib, re, subprocess
+          SHARED = re.compile(r"(build\.gradle|settings\.gradle|gradle\.properties|\.docker/Dockerfile)$|gradle/|gradlew")
+          deps = {"/".join(p.parent.parts): {d.strip(":").replace(":", "/") for d in re.findall(r"project\(\s*['\"](:[^'\"]+)['\"]", p.read_text())}
+                  for p in [*pathlib.Path("common").glob("**/build.gradle"), *pathlib.Path("services").glob("*/build.gradle")]}
+          def owner(f):
+              return max((m for m in deps if f.startswith(m + "/")), key=len, default=None)
+          @functools.cache
+          def changed_since(commit):
+              """Changed modules, or None when every service has to be built."""
+              # --no-renames, so a move counts for both modules.
+              diff = subprocess.run(["git", "diff", "--name-only", "--no-renames", commit, "HEAD", "--"], capture_output=True, text=True)
+              if diff.returncode != 0:  # The image's tag isn't a commit in the history.
+                  return None
+              files = diff.stdout.splitlines()
+              modules = {owner(f) for f in files if f.startswith(("common/", "services/"))}
+              return None if None in modules or any(SHARED.match(f) for f in files) else modules
+          def reaches(m, changed, seen=()):
+              return m in changed or any(reaches(d, changed, (*seen, m)) for d in deps.get(m, ()) if d not in seen)
+          build = []
+          for line in pathlib.Path("running.txt").read_text().splitlines():
+              svc, commit = line.split()
+              changed = changed_since(commit)
+              if changed is None or reaches(f"services/{svc}-service", changed):
+                  build.append(svc)
+              print(f"{svc}: running {commit[:8]}, {'build' if svc in build else 'unchanged'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"build={' '.join(build)}\n")
+          EOF
+
       - id: ecr
         if: steps.ready.outputs.ok == 'true'
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
 
       # A service whose task definition moved to another CPU architecture (.infra variable services.arch)
       # can't keep its running image, so it's rebuilt even if its code didn't change.
@@ -202,32 +216,17 @@ jobs:
           done
           echo "services=$(xargs <<< "$build")" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
         with:
           distribution: temurin
           java-version: 25
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
-
-      # Persistence tests run on Testcontainers Postgres (Docker is on the runner); the SQS queue
-      # test needs a LocalStack token: a repository secret, the same for every environment.
-      - name: Test and build
-        if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
-        run: |
-          if [ "${{ steps.changes.outputs.all }}" = true ]; then
-            ./gradlew build
-          else
-            modules="${{ steps.changes.outputs.modules }}"
-            ./gradlew $(printf ':services:%s-service:build ' ${{ steps.build.outputs.services }}) \
-              ${modules:+$(printf '%s:build ' $modules)}
-          fi
-        env:
-          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 
       # Only a service kept on X86_64 needs it: its image builds here under QEMU, slower.
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
         with:
           platforms: amd64
@@ -331,3 +330,8 @@ jobs:
             fi
           done
           exit $failed
+
+      # From outside, so DNS, the certificate and the ALB are checked too, not only the containers.
+      - name: Check the API from outside
+        if: steps.ready.outputs.ok == 'true'
+        run: curl -fsS --max-time 10 --retry 6 --retry-delay 10 --retry-all-errors https://api.modudrive.help/readyz

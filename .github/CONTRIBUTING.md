@@ -18,13 +18,13 @@ Examples:
 ### Rules
 
 - Create an issue before starting any work
+- Fill in a template from `.github/ISSUE_TEMPLATE`: `bug.md` for bugs, `task.md` for everything else
 - Reference the issue number in the branch name and commit message
 - Link the issue in the PR body with `Closes #<issue-number>`
 
 ## 2. Branch
 
 ```
-prod                            # production-ready only
 dev                             # integration branch
 demo                            # merge dev here → terraform apply + deploy to the demo stack
 feature/<issue-number>-<slug>   # new feature
@@ -35,7 +35,7 @@ chore/<slug>                    # build, deps, config
 ```
 
 - slug: lowercase kebab-case (e.g. add-login-api)
-- No direct push to `prod`, `dev` or `demo`, PR only
+- No direct push to `dev` or `demo`, PR only
 
 ## 3. Commit
 
@@ -66,7 +66,7 @@ Scopes:
 ## 4. Pull Request
 
 - Title: same format as commit message
+- Body: fill in `.github/pull_request_template.md`
 - One PR = one purpose
-- dev → prod: Squash merge
 - feature → dev: Merge commit
 - dev → demo: Merge commit
