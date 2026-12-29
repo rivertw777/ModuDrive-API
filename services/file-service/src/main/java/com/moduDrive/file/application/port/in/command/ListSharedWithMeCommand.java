@@ -8,8 +8,12 @@ import java.util.UUID;
 public class ListSharedWithMeCommand {
 
     private final UUID sharedWithUserId;
+    private final String cursor;
+    private final int limit;
 
-    public ListSharedWithMeCommand(UUID sharedWithUserId) {
+    public ListSharedWithMeCommand(UUID sharedWithUserId, String cursor, int limit) {
         this.sharedWithUserId = sharedWithUserId;
+        this.cursor = cursor;
+        this.limit = ListDirectoryCommand.clampLimit(limit);
     }
 }

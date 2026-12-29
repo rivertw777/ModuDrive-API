@@ -23,16 +23,21 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 
 @ExtendWith(MockitoExtension.class)
 class FileAccessGuardTest {
@@ -65,19 +70,24 @@ class FileAccessGuardTest {
             }
             return ancestors;
         });
+        lenient().when(findFilePort.findActiveAncestorDirectories(any())).thenAnswer(inv -> {
+            Collection<File> files = inv.getArgument(0);
+            Map<UUID, List<File>> ancestors = new HashMap<>();
+            files.forEach(f -> ancestors.put(f.getId(),
+                    findFilePort.findActiveAncestorDirectories(new NamespaceId(f.getNamespaceId()), f.getPath())));
+            return ancestors;
+        });
         lenient().when(findFileSharePort.findBySharedWithUserIdAndFileIdIn(any(), any())).thenAnswer(inv -> {
             UUID userId = inv.getArgument(0);
             Collection<FileId> fileIds = inv.getArgument(1);
-            List<FileShare> grants = new ArrayList<>();
-            for (FileId id : fileIds) {
-                Optional<FileShare> found = findFileSharePort.findByFileIdAndSharedWithUserId(id, userId);
-                if (found != null) {
-                    found.ifPresent(grants::add);
-                }
-            }
-            return grants;
+            return grants.stream()
+                    .filter(share -> (share.getSharedWithUserId() == null || userId.equals(share.getSharedWithUserId()))
+                            && fileIds.contains(new FileId(share.getFileId())))
+                    .toList();
         });
     }
+
+    private final List<FileShare> grants = new ArrayList<>();
 
     private File file(UUID id, String path) {
         return File.withId(new FileId(id), new FileNamespaceId(namespaceId),
@@ -116,37 +126,42 @@ class FileAccessGuardTest {
     }
 
     @Nested
-    @DisplayName("effectiveRole 은")
-    class EffectiveRole {
+    @DisplayName("effectiveRoles 는")
+    class EffectiveRoles {
 
         @Test
-        @DisplayName("소유자에겐 null (OWNER 롤이 따로 없다)")
-        void nullForOwner() {
-            File f = file(UUID.randomUUID(), "/");
+        @DisplayName("파일마다 직접 grant, 상속 grant, LINK 범위를 따로 판정하고, 소유하거나 닿을 수 없는 파일은 뺀다")
+        void resolvesEachFileOnItsOwn() {
+            File direct = file(UUID.randomUUID(), "/shared");
+            File inherited = file(UUID.randomUUID(), "/shared");
+            File linked = file(UUID.randomUUID(), "/");
+            linked.enableLinkSharing();
+            File unreachable = file(UUID.randomUUID(), "/");
+            File owned = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
+                    new FileName("mine.pdf"), new FilePath("/"), new FileOwnerId(callerId),
+                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            UUID sharedDirId = UUID.randomUUID();
+            given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "shared"))
+                    .willReturn(Optional.of(directory(sharedDirId, "/", "shared")));
+            grants.add(grant(sharedDirId, callerId, Role.EDITOR));
+            grants.add(grant(direct.getId(), callerId, Role.VIEWER));
 
-            assertThat(fileAccessGuard.effectiveRole(f, ownerId)).isNull();
+            Map<UUID, Role> roles = fileAccessGuard.effectiveRoles(
+                    List.of(direct, inherited, linked, unreachable, owned), callerId);
+
+            assertThat(roles).containsOnly(
+                    entry(direct.getId(), Role.VIEWER),
+                    entry(inherited.getId(), Role.EDITOR),
+                    entry(linked.getId(), Role.VIEWER));
+            then(findFileSharePort).should(times(1)).findBySharedWithUserIdAndFileIdIn(any(), any());
         }
 
         @Test
-        @DisplayName("직접 grant가 있으면 그 role을 돌려준다")
-        void returnsTheCallersDirectGrant() {
-            UUID fileId = UUID.randomUUID();
-            File f = file(fileId, "/");
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.of(grant(fileId, callerId, Role.EDITOR)));
-
-            assertThat(fileAccessGuard.effectiveRole(f, callerId)).isEqualTo(Role.EDITOR);
-        }
-
-        @Test
-        @DisplayName("grant가 전혀 없으면 null")
-        void nullWhenNoGrantAnywhere() {
-            UUID fileId = UUID.randomUUID();
-            File f = file(fileId, "/");
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
-
-            assertThat(fileAccessGuard.effectiveRole(f, callerId)).isNull();
+        @DisplayName("전부 소유한 파일이면 조회 없이 비어있다")
+        void emptyWithoutQueriesWhenEveryFileIsOwned() {
+            assertThat(fileAccessGuard.effectiveRoles(List.of(file(UUID.randomUUID(), "/a")), ownerId)).isEmpty();
+            then(findFilePort).shouldHaveNoInteractions();
+            then(findFileSharePort).shouldHaveNoInteractions();
         }
     }
 
@@ -195,8 +210,7 @@ class FileAccessGuardTest {
         void viewerCanReadButNotRename() {
             UUID fileId = UUID.randomUUID();
             File f = file(fileId, "/");
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.of(grant(fileId, callerId, Role.VIEWER)));
+            grants.add(grant(fileId, callerId, Role.VIEWER));
 
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
                     .doesNotThrowAnyException();
@@ -227,12 +241,7 @@ class FileAccessGuardTest {
         @Test
         void grantOnAncestorDirectoryReachesTheFile() {
             ancestorsExist();
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .willReturn(Optional.of(grant(sharedDirId, callerId, Role.VIEWER)));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(subDirId), callerId))
-                    .willReturn(Optional.empty());
+            grants.add(grant(sharedDirId, callerId, Role.VIEWER));
 
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
                     .doesNotThrowAnyException();
@@ -247,10 +256,8 @@ class FileAccessGuardTest {
                     .thenReturn(Optional.of(directory(sharedDirId, "/", "shared")));
             lenient().when(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
                     .thenReturn(Optional.of(directory(subDirId, "/shared", "sub")));
-            lenient().when(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .thenReturn(Optional.of(grant(sharedDirId, callerId, Role.EDITOR)));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.of(grant(fileId, callerId, Role.VIEWER)));
+            grants.add(grant(sharedDirId, callerId, Role.EDITOR));
+            grants.add(grant(fileId, callerId, Role.VIEWER));
 
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
                     .doesNotThrowAnyException();
@@ -264,13 +271,9 @@ class FileAccessGuardTest {
         @DisplayName("직접 grant가 없으면 가장 가까운 조상의 role이 적용된다 (더 관대해도 먼 조상은 지지 않는다)")
         void takesTheNearestAncestorsRoleEvenWhenAFartherOneIsMoreGenerous() {
             ancestorsExist();
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
             // Never consulted, because the nearest hit (subDirId) wins before reaching this farther, more generous one.
-            lenient().when(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .thenReturn(Optional.of(grant(sharedDirId, callerId, Role.EDITOR)));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(subDirId), callerId))
-                    .willReturn(Optional.of(grant(subDirId, callerId, Role.VIEWER)));
+            grants.add(grant(sharedDirId, callerId, Role.EDITOR));
+            grants.add(grant(subDirId, callerId, Role.VIEWER));
 
             // Pin the role at exactly VIEWER (the nearer ancestor's): READ must pass, or a null role would make the RENAME assertion pass vacuously.
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
@@ -289,12 +292,6 @@ class FileAccessGuardTest {
                     .willReturn(Optional.of(linkDirectory(sharedDirId, "/", "shared")));
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
                     .willReturn(Optional.of(directory(subDirId, "/shared", "sub")));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(subDirId), callerId))
-                    .willReturn(Optional.empty());
 
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
                     .doesNotThrowAnyException();
@@ -309,16 +306,10 @@ class FileAccessGuardTest {
         void ownLinkScopeGrantsViewerOnAuthenticatedRoutes() {
             File linked = file(fileId, "/shared/sub");
             linked.enableLinkSharing();
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "shared"))
                     .willReturn(Optional.of(directory(sharedDirId, "/", "shared")));
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
                     .willReturn(Optional.of(directory(subDirId, "/shared", "sub")));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(subDirId), callerId))
-                    .willReturn(Optional.empty());
 
             assertThatCode(() -> fileAccessGuard.requirePermission(linked, callerId, Permission.READ))
                     .doesNotThrowAnyException();
@@ -331,11 +322,8 @@ class FileAccessGuardTest {
                     .willReturn(Optional.of(linkDirectory(sharedDirId, "/", "shared")));
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
                     .willReturn(Optional.of(directory(subDirId, "/shared", "sub")));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
             // subDir's own named grant is nearer than the LINK-scoped grandparent, so sharedDir is never consulted and RENAME must pass.
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(subDirId), callerId))
-                    .willReturn(Optional.of(grant(subDirId, callerId, Role.EDITOR)));
+            grants.add(grant(subDirId, callerId, Role.EDITOR));
 
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME))
                     .doesNotThrowAnyException();
@@ -373,12 +361,6 @@ class FileAccessGuardTest {
         @Test
         void deniesWhenNoGrantAnywhereOnThePath() {
             ancestorsExist();
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(subDirId), callerId))
-                    .willReturn(Optional.empty());
 
             Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ));
 
@@ -407,10 +389,8 @@ class FileAccessGuardTest {
         @DisplayName("directory 자신의 grant가 grandparent보다 약해도, 더 가까운 자신의 grant가 이긴다")
         void directorysOwnGrantWinsOverAMoreGenerousGrandparentGrant() {
             grandparentExists();
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(directoryId), callerId))
-                    .willReturn(Optional.of(grant(directoryId, callerId, Role.VIEWER)));
-            lenient().when(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(grandparentId), callerId))
-                    .thenReturn(Optional.of(grant(grandparentId, callerId, Role.EDITOR)));
+            grants.add(grant(directoryId, callerId, Role.VIEWER));
+            grants.add(grant(grandparentId, callerId, Role.EDITOR));
 
             assertThat(fileAccessGuard.access(directory, callerId).role()).isEqualTo(Role.VIEWER);
         }
@@ -419,10 +399,7 @@ class FileAccessGuardTest {
         @DisplayName("directory 자신에 grant가 없으면 grandparent의 grant로 폴백한다")
         void fallsBackToTheGrandparentsGrantWhenDirectoryHasNoneOfItsOwn() {
             grandparentExists();
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(directoryId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(grandparentId), callerId))
-                    .willReturn(Optional.of(grant(grandparentId, callerId, Role.EDITOR)));
+            grants.add(grant(grandparentId, callerId, Role.EDITOR));
 
             assertThat(fileAccessGuard.access(directory, callerId).role()).isEqualTo(Role.EDITOR);
         }
@@ -482,8 +459,7 @@ class FileAccessGuardTest {
         @DisplayName("파일 자신에 직접 grant가 있으면 그걸 돌려준다")
         void prefersTheFilesOwnGrant() {
             FileShare own = grant(fileId, callerId, Role.VIEWER);
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.of(own));
+            grants.add(own);
 
             assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).contains(own);
         }
@@ -493,10 +469,7 @@ class FileAccessGuardTest {
         void fallsBackToTheNearestAncestorsGrant() {
             ancestorExists();
             FileShare ancestorGrant = grant(sharedDirId, callerId, Role.EDITOR);
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .willReturn(Optional.of(ancestorGrant));
+            grants.add(ancestorGrant);
 
             assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).contains(ancestorGrant);
         }
@@ -515,10 +488,7 @@ class FileAccessGuardTest {
                     .willReturn(Optional.of(directory(nearDirId, "/far", "near")));
             // near matches first, so far's grant is never queried: access() stops at the first hit walking child-to-root.
             FileShare nearGrant = grant(nearDirId, callerId, Role.VIEWER);
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(nearFileId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(nearDirId), callerId))
-                    .willReturn(Optional.of(nearGrant));
+            grants.add(nearGrant);
 
             assertThat(Optional.ofNullable(fileAccessGuard.access(nested, callerId).grant())).contains(nearGrant);
         }
@@ -527,10 +497,6 @@ class FileAccessGuardTest {
         @DisplayName("경로 어디에도 grant가 없으면 비어있다")
         void emptyWhenNoGrantAnywhere() {
             ancestorExists();
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.empty());
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(sharedDirId), callerId))
-                    .willReturn(Optional.empty());
 
             assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).isEmpty();
         }
@@ -547,8 +513,7 @@ class FileAccessGuardTest {
             // The real query filters by sharedWithUserId, so a pending row never matches.
             FileShare pending = FileShare.createPending(new FileShareFileId(fileId),
                     new FileShareOwnerId(ownerId), new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER));
-            given(findFileSharePort.findByFileIdAndSharedWithUserId(new FileId(fileId), callerId))
-                    .willReturn(Optional.of(pending));
+            grants.add(pending);
 
             assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).contains(pending);
         }

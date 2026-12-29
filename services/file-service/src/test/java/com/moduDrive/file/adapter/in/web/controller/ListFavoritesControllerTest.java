@@ -2,6 +2,7 @@ package com.moduDrive.file.adapter.in.web.controller;
 
 import com.moduDrive.common.core.web.GlobalExceptionHandler;
 import com.moduDrive.file.application.port.in.command.ListFavoritesCommand;
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.application.port.in.usecase.ListFavoritesUseCase;
 import com.moduDrive.file.application.port.in.usecase.FileView;
 import com.moduDrive.file.domain.model.File;
@@ -46,12 +47,14 @@ class ListFavoritesControllerTest {
                     new FileIsDirectory(false));
             favorite.markFavorite(true);
             given(listFavoritesUseCase.listFavorites(any(ListFavoritesCommand.class)))
-                    .willReturn(List.of(FileView.owned(favorite)));
+                    .willReturn(new CursorPage<>(List.of(FileView.owned(favorite)), "next"));
 
             mockMvc.perform(get("/api/v1/files/favorites").header("X_USER_ID", USER_ID))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[0].name").value("report.pdf"))
-                    .andExpect(jsonPath("$.data[0].favorite").value(true));
+                    .andExpect(jsonPath("$.data.nextCursor").value("next"))
+                    .andExpect(jsonPath("$.data.hasNext").value(true))
+                    .andExpect(jsonPath("$.data.content[0].name").value("report.pdf"))
+                    .andExpect(jsonPath("$.data.content[0].favorite").value(true));
         }
     }
 }

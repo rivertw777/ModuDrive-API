@@ -33,6 +33,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -170,6 +171,12 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 escapeLikePattern(prefix), LocalDateTime.now(), currentAuditor()));
     }
 
+    @Override
+    public void restrictLinkedSubtree(NamespaceId namespaceId, String prefix) {
+        fileRepository.restrictLinkedSubtree(namespaceId.value(), prefix, escapeLikePattern(prefix),
+                LocalDateTime.now(), currentAuditor());
+    }
+
     // Locked top-down first, as a commit does: the UPDATE alone locks in scan order and could deadlock.
     private void lockSubtree(NamespaceId namespaceId, String prefix) {
         fileRepository.lockSubtreeIds(namespaceId.value(), prefix, escapeLikePattern(prefix));
@@ -195,6 +202,17 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     public Optional<File> findById(FileId fileId) {
         return fileRepository.findById(fileId.value())
                 .map(fileMapper::mapFileToDomain);
+    }
+
+    @Override
+    public List<File> findFilesByIds(Collection<FileId> fileIds) {
+        if (fileIds.isEmpty()) {
+            return List.of();
+        }
+        return fileRepository.findByIds(fileIds.stream().map(FileId::value).toArray(UUID[]::new))
+                .stream()
+                .map(fileMapper::mapFileToDomain)
+                .toList();
     }
 
     @Override
@@ -295,30 +313,57 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
 
     @Override
     public List<File> findActiveAncestorDirectories(NamespaceId namespaceId, String path) {
-        if (path == null || "/".equals(path)) {
-            return List.of();
-        }
-        // "/a/b/c" → the folders ("/", "a"), ("/a", "b"), ("/a/b", "c"), root-most first.
-        List<String> paths = new ArrayList<>();
-        List<String> names = new ArrayList<>();
-        String walked = "/";
-        for (String name : path.substring(1).split("/")) {
-            paths.add(walked);
-            names.add(name);
-            walked = FilePath.child(walked, name);
+        Location location = new Location(namespaceId.value(), path);
+        return ancestorsByLocation(Set.of(location)).get(location);
+    }
+
+    @Override
+    public Map<UUID, List<File>> findActiveAncestorDirectories(Collection<File> files) {
+        Map<Location, List<File>> byLocation = ancestorsByLocation(
+                files.stream().map(Location::of).collect(Collectors.toSet()));
+        return files.stream()
+                .collect(Collectors.toMap(File::getId, file -> byLocation.get(Location.of(file)), (a, b) -> a));
+    }
+
+    private Map<Location, List<File>> ancestorsByLocation(Set<Location> locations) {
+        Map<Location, List<Slot>> slotsByLocation = locations.stream()
+                .collect(Collectors.toMap(location -> location, Location::ancestorSlots));
+        List<Slot> slots = slotsByLocation.values().stream().flatMap(List::stream).distinct().toList();
+        Map<Slot, File> directories = slots.isEmpty() ? Map.of() : fileRepository.findActiveDirectoriesAt(
+                        slots.stream().map(Slot::namespaceId).toArray(UUID[]::new),
+                        slots.stream().map(Slot::path).toArray(String[]::new),
+                        slots.stream().map(Slot::name).toArray(String[]::new))
+                .stream()
+                .collect(Collectors.toMap(f -> new Slot(f.getNamespaceId(), f.getPath(), f.getName()),
+                        fileMapper::mapFileToDomain));
+        return slotsByLocation.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().stream()
+                        .map(directories::get)
+                        .filter(Objects::nonNull)
+                        .toList()));
+    }
+
+    private record Slot(UUID namespaceId, String path, String name) {}
+
+    private record Location(UUID namespaceId, String path) {
+
+        static Location of(File file) {
+            return new Location(file.getNamespaceId(), file.getPath());
         }
 
-        Map<List<String>, FileJpaEntity> bySlot = fileRepository.findActiveDirectoriesAt(namespaceId.value(), paths, names)
-                .stream()
-                .collect(Collectors.toMap(f -> List.of(f.getPath(), f.getName()), f -> f, (a, b) -> a));
-        List<File> ancestors = new ArrayList<>();
-        for (int i = 0; i < paths.size(); i++) {
-            FileJpaEntity directory = bySlot.get(List.of(paths.get(i), names.get(i)));
-            if (directory != null) {
-                ancestors.add(fileMapper.mapFileToDomain(directory));
+        /** "/a/b" gives the folders ("/", "a") and ("/a", "b"), root-most first. */
+        List<Slot> ancestorSlots() {
+            if (path == null || "/".equals(path)) {
+                return List.of();
             }
+            List<Slot> slots = new ArrayList<>();
+            String walked = "/";
+            for (String name : path.substring(1).split("/")) {
+                slots.add(new Slot(namespaceId, walked, name));
+                walked = FilePath.child(walked, name);
+            }
+            return slots;
         }
-        return ancestors;
     }
 
     @Override
@@ -340,7 +385,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     /** Escapes LIKE metacharacters so a directory name can't widen the subtree match. */
-    private static String escapeLikePattern(String value) {
+    static String escapeLikePattern(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
@@ -442,8 +487,9 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
 
     @Override
     public void deleteFileVersions(List<FileVersion> versions) {
-        // Entity deletes so the blocklist goes with each row.
-        fileVersionRepository.deleteAllById(versions.stream().map(FileVersion::getId).toList());
+        UUID[] versionIds = versions.stream().map(FileVersion::getId).toArray(UUID[]::new);
+        fileVersionRepository.deleteBlocklistsByIds(versionIds);
+        fileVersionRepository.deleteByIds(versionIds);
     }
 
     @Override

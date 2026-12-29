@@ -5,7 +5,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.util.Collection;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -21,12 +21,14 @@ interface SpringDataFileFavoriteRepository extends JpaRepository<FileFavoriteJpa
     @Query(value = "delete from file_favorite where file_id = any(:fileIds)", nativeQuery = true)
     void deleteByFileIds(@Param("fileIds") UUID[] fileIds);
 
-    // `id desc` breaks ties: the PK is a UUIDv7.
-    @Query("select f from FileFavoriteJpaEntity f where f.userId = :userId "
-            + "order by f.createdAt desc, f.id desc")
-    List<FileFavoriteJpaEntity> findByUserIdOrderByRecency(@Param("userId") UUID userId);
+    @Query(value = "select v.* from file_favorite v join file f on f.id = v.file_id "
+            + "where v.user_id = :userId and f.status = 'UPLOADED' and (v.created_at, v.id) < (:createdAt, :id) "
+            + "order by v.created_at desc, v.id desc limit :limit", nativeQuery = true)
+    List<FileFavoriteJpaEntity> findPageByUserId(@Param("userId") UUID userId,
+                                                 @Param("createdAt") LocalDateTime createdAt,
+                                                 @Param("id") UUID id, @Param("limit") int limit);
 
-    @Query("select f.fileId from FileFavoriteJpaEntity f "
-            + "where f.userId = :userId and f.fileId in :fileIds")
-    Set<UUID> findFileIdsByUserIdAndFileIdIn(@Param("userId") UUID userId, @Param("fileIds") Collection<UUID> fileIds);
+    @Query(value = "select file_id from file_favorite where user_id = :userId and file_id = any(:fileIds)",
+            nativeQuery = true)
+    Set<UUID> findFileIdsAmong(@Param("userId") UUID userId, @Param("fileIds") UUID[] fileIds);
 }

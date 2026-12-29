@@ -28,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -49,8 +50,8 @@ class ListRecentFilesServiceTest {
 
     @BeforeEach
     void defaults() {
-        lenient().when(fileFavoritePort.favoriteFileIds(any())).thenReturn(Set.of());
-        lenient().when(fileAccessGuard.effectiveRole(any(), any())).thenReturn(null);
+        lenient().when(fileFavoritePort.favoriteFileIdsAmong(any(), any())).thenReturn(Set.of());
+        lenient().when(fileAccessGuard.effectiveRoles(any(), any())).thenReturn(Map.of());
     }
 
     private final UUID userId = UUID.randomUUID();
@@ -93,10 +94,8 @@ class ListRecentFilesServiceTest {
                     .willReturn(List.of(
                             FileAccess.of(new FileAccessUserId(userId), new FileAccessFileId(activeFileId), accessedAt),
                             makeAccess(deletedFileId)));
-            given(findFilePort.findById(new FileId(activeFileId)))
-                    .willReturn(Optional.of(makeFile(activeFileId, ownNamespaceId, FileStatus.UPLOADED)));
-            given(findFilePort.findById(new FileId(deletedFileId)))
-                    .willReturn(Optional.of(makeFile(deletedFileId, ownNamespaceId, FileStatus.TRASHED)));
+            given(findFilePort.findFilesByIds(List.of(new FileId(activeFileId), new FileId(deletedFileId))))
+                    .willReturn(List.of(makeFile(activeFileId, ownNamespaceId, FileStatus.UPLOADED), makeFile(deletedFileId, ownNamespaceId, FileStatus.TRASHED)));
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
@@ -114,10 +113,8 @@ class ListRecentFilesServiceTest {
 
             given(findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, 20))
                     .willReturn(List.of(makeAccess(dirId), makeAccess(fileId)));
-            given(findFilePort.findById(new FileId(dirId)))
-                    .willReturn(Optional.of(makeEntry(dirId, ownNamespaceId, FileStatus.UPLOADED, true)));
-            given(findFilePort.findById(new FileId(fileId)))
-                    .willReturn(Optional.of(makeEntry(fileId, ownNamespaceId, FileStatus.UPLOADED, false)));
+            given(findFilePort.findFilesByIds(List.of(new FileId(dirId), new FileId(fileId))))
+                    .willReturn(List.of(makeEntry(dirId, ownNamespaceId, FileStatus.UPLOADED, true), makeEntry(fileId, ownNamespaceId, FileStatus.UPLOADED, false)));
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
@@ -152,9 +149,9 @@ class ListRecentFilesServiceTest {
 
             given(findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, 20))
                     .willReturn(List.of(makeAccess(otherUsersFileId)));
-            given(findFilePort.findById(new FileId(otherUsersFileId)))
-                    .willReturn(Optional.of(makeFile(otherUsersFileId, otherNamespaceId, FileStatus.UPLOADED)));
-            // defaults() already stubs effectiveRole to null: no access, direct or inherited.
+            given(findFilePort.findFilesByIds(List.of(new FileId(otherUsersFileId))))
+                    .willReturn(List.of(makeFile(otherUsersFileId, otherNamespaceId, FileStatus.UPLOADED)));
+            // defaults() already stubs effectiveRoles to empty: no access, direct or inherited.
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
@@ -170,8 +167,9 @@ class ListRecentFilesServiceTest {
 
             given(findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, 20))
                     .willReturn(List.of(makeAccess(sharedFileId)));
-            given(findFilePort.findById(new FileId(sharedFileId))).willReturn(Optional.of(shared));
-            given(fileAccessGuard.effectiveRole(shared, userId)).willReturn(Role.VIEWER);
+            given(findFilePort.findFilesByIds(List.of(new FileId(sharedFileId))))
+                    .willReturn(List.of(shared));
+            given(fileAccessGuard.effectiveRoles(List.of(shared), userId)).willReturn(Map.of(shared.getId(), Role.VIEWER));
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
@@ -188,10 +186,11 @@ class ListRecentFilesServiceTest {
 
             given(findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, 20))
                     .willReturn(List.of(makeAccess(inheritedFileId)));
-            given(findFilePort.findById(new FileId(inheritedFileId))).willReturn(Optional.of(inherited));
+            given(findFilePort.findFilesByIds(List.of(new FileId(inheritedFileId))))
+                    .willReturn(List.of(inherited));
             // No direct share on this file at all: access comes only from an ancestor folder's
             // grant, exactly like opening it via GetFileService does.
-            given(fileAccessGuard.effectiveRole(inherited, userId)).willReturn(Role.EDITOR);
+            given(fileAccessGuard.effectiveRoles(List.of(inherited), userId)).willReturn(Map.of(inherited.getId(), Role.EDITOR));
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 

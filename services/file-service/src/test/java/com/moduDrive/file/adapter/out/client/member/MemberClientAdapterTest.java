@@ -17,13 +17,18 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 
 @ExtendWith(MockitoExtension.class)
@@ -132,6 +137,51 @@ class MemberClientAdapterTest {
             var result = memberClientAdapter.findMemberByIdOrUnknown(memberId);
 
             assertThat(result).isEqualTo(FindMemberByIdPort.UNKNOWN_MEMBER);
+        }
+    }
+
+    @Nested
+    @DisplayName("여러 id로 회원을 조회할 때")
+    class WhenFindingMembersByIds {
+
+        private final UUID knownId = UUID.randomUUID();
+        private final UUID unknownId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("응답에 없는 id는 unknown으로 채운다")
+        void fillsMissingMembersWithUnknown() {
+            given(memberClient.findMembersByIds(any())).willReturn(ApiResponse.success(
+                    List.of(new MemberResponse(knownId.toString(), "river", EMAIL))));
+
+            var result = memberClientAdapter.findMembersByIdsOrUnknown(Set.of(knownId, unknownId));
+
+            assertThat(result).containsOnly(
+                    entry(knownId, new FindMemberByIdPort.MemberSummary("river", EMAIL)),
+                    entry(unknownId, FindMemberByIdPort.UNKNOWN_MEMBER));
+        }
+
+        @Test
+        void degradesEveryMemberToUnknownWhenMemberServiceIsDown() {
+            willThrow(new BusinessException(CircuitBreakerExceptionCase.SERVICE_IS_OPEN))
+                    .given(memberClient).findMembersByIds(any());
+
+            assertThat(memberClientAdapter.findMembersByIdsOrUnknown(Set.of(knownId)))
+                    .containsOnly(entry(knownId, FindMemberByIdPort.UNKNOWN_MEMBER));
+        }
+
+        @Test
+        void degradesEveryMemberToUnknownOnAnHttpError() {
+            willThrow(new FeignException.InternalServerError("boom", request(), null, Map.of()))
+                    .given(memberClient).findMembersByIds(any());
+
+            assertThat(memberClientAdapter.findMembersByIdsOrUnknown(Set.of(knownId)))
+                    .containsOnly(entry(knownId, FindMemberByIdPort.UNKNOWN_MEMBER));
+        }
+
+        @Test
+        void skipsTheCallWhenThereIsNobodyToLookUp() {
+            assertThat(memberClientAdapter.findMembersByIdsOrUnknown(Set.of())).isEmpty();
+            then(memberClient).shouldHaveNoInteractions();
         }
     }
 }

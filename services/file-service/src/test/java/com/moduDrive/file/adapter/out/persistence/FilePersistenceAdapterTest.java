@@ -2,6 +2,7 @@ package com.moduDrive.file.adapter.out.persistence;
 
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.infrastructure.jpa.config.AuditingConfig;
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileAccess;
@@ -24,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -422,28 +424,91 @@ class FilePersistenceAdapterTest {
             fileSharePersistenceAdapter.saveFileShare(created);
 
             assertThat(fileSharePersistenceAdapter.findByFileId(fileId)).hasSize(1);
-            assertThat(fileSharePersistenceAdapter.findByFileIdAndSharedWithUserId(fileId, granteeId))
-                    .get().extracting(FileShare::getRole).isEqualTo(Role.EDITOR);
+            assertThat(fileSharePersistenceAdapter.findBySharedWithUserIdAndFileIdIn(granteeId, List.of(fileId)))
+                    .extracting(FileShare::getRole).containsExactly(Role.EDITOR);
             assertThat(fileSharePersistenceAdapter.existsByFileIdAndSharedWithUserId(fileId, granteeId)).isTrue();
         }
 
         @Test
-        @DisplayName("사용자 단위 조회는 최근 공유받은 순으로 반환한다")
-        void listsSharesForUserMostRecentFirst() {
+        @DisplayName("사용자 단위 조회는 최근 공유받은 순으로 끊어 읽고, 휴지통 파일은 빼고, 마지막 페이지엔 커서가 없다")
+        void pagesSharesForUserMostRecentFirst() {
             UUID granteeId = UUID.randomUUID();
-            UUID olderFileId = UUID.randomUUID();
-            UUID newerFileId = UUID.randomUUID();
+            List<UUID> fileIds = new ArrayList<>();
+            for (FileStatus status : List.of(FileStatus.UPLOADED, FileStatus.UPLOADED, FileStatus.TRASHED, FileStatus.UPLOADED)) {
+                UUID id = springDataFileRepository.save(new FileJpaEntity(
+                        namespaceIdValue, UUID.randomUUID().toString(), "/", UUID.randomUUID(), status, false)).getId();
+                springDataFileShareRepository.saveAndFlush(
+                        new FileShareJpaEntity(id, UUID.randomUUID(), granteeId, Role.VIEWER));
+                fileIds.add(id);
+            }
 
-            fileSharePersistenceAdapter.saveFileShare(FileShare.create(
-                    new FileShareFileId(olderFileId), new FileShareOwnerId(UUID.randomUUID()),
-                    new FileShareSharedWithUserId(granteeId), new FileShareRole(Role.VIEWER)));
-            fileSharePersistenceAdapter.saveFileShare(FileShare.create(
-                    new FileShareFileId(newerFileId), new FileShareOwnerId(UUID.randomUUID()),
-                    new FileShareSharedWithUserId(granteeId), new FileShareRole(Role.VIEWER)));
+            CursorPage<FileShare> page = fileSharePersistenceAdapter.findSharedWithUserPage(granteeId, null, 2);
+            CursorPage<FileShare> last = fileSharePersistenceAdapter.findSharedWithUserPage(granteeId, page.nextCursor(), 2);
 
-            assertThat(fileSharePersistenceAdapter.findBySharedWithUserId(granteeId))
-                    .extracting(FileShare::getFileId)
-                    .containsExactly(newerFileId, olderFileId);
+            assertThat(page.content()).extracting(FileShare::getFileId).containsExactly(fileIds.get(3), fileIds.get(1));
+            assertThat(last.content()).extracting(FileShare::getFileId).containsExactly(fileIds.get(0));
+            assertThat(last.nextCursor()).isNull();
+        }
+
+        @Test
+        @DisplayName("같은 시각에 공유된 항목도 페이지 경계에서 빠지거나 겹치지 않는다")
+        void pagesThroughSharesCreatedAtTheSameInstant() {
+            UUID granteeId = UUID.randomUUID();
+            for (int i = 0; i < 5; i++) {
+                UUID id = springDataFileRepository.save(new FileJpaEntity(
+                        namespaceIdValue, "same-" + i, "/", UUID.randomUUID(), FileStatus.UPLOADED, false)).getId();
+                springDataFileShareRepository.saveAndFlush(
+                        new FileShareJpaEntity(id, UUID.randomUUID(), granteeId, Role.VIEWER));
+            }
+            entityManager.createNativeQuery("update file_share set created_at = timestamp '2026-09-01 09:00' "
+                    + "where shared_with_user_id = :id").setParameter("id", granteeId).executeUpdate();
+            entityManager.clear();
+
+            List<UUID> seen = new ArrayList<>();
+            String cursor = null;
+            do {
+                CursorPage<FileShare> page = fileSharePersistenceAdapter.findSharedWithUserPage(granteeId, cursor, 2);
+                page.content().forEach(share -> seen.add(share.getFileId()));
+                cursor = page.nextCursor();
+            } while (cursor != null);
+
+            assertThat(seen).hasSize(5).doesNotHaveDuplicates();
+        }
+
+        @Test
+        @DisplayName("여러 파일의 공유를 한 번에 조회한다")
+        void findsSharesOfManyFiles() {
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            for (UUID id : List.of(first, second, UUID.randomUUID())) {
+                springDataFileShareRepository.save(
+                        new FileShareJpaEntity(id, UUID.randomUUID(), UUID.randomUUID(), Role.VIEWER));
+            }
+
+            assertThat(fileSharePersistenceAdapter.findByFileIdIn(List.of(new FileId(first), new FileId(second))))
+                    .extracting(FileShare::getFileId).containsExactlyInAnyOrder(first, second);
+            assertThat(fileSharePersistenceAdapter.findByFileIdIn(List.of())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("폴더 아래 공유 여부는 하위 항목만 보고, 이름만 비슷한 형제 폴더와 폴더 자신은 보지 않는다")
+        void findsSharesOnlyBelowTheDirectory() {
+            UUID deep = springDataFileRepository.save(new FileJpaEntity(
+                    namespaceIdValue, "a.txt", "/foo_1/sub", UUID.randomUUID(), FileStatus.UPLOADED, false)).getId();
+            UUID directory = springDataFileRepository.save(new FileJpaEntity(
+                    namespaceIdValue, "bar", "/", UUID.randomUUID(), FileStatus.UPLOADED, true)).getId();
+            for (UUID id : List.of(deep, directory)) {
+                springDataFileShareRepository.save(
+                        new FileShareJpaEntity(id, UUID.randomUUID(), UUID.randomUUID(), Role.VIEWER));
+            }
+
+            assertThat(fileSharePersistenceAdapter.existsBelowDirectory(namespaceId, "/foo_1")).isTrue();
+            assertThat(fileSharePersistenceAdapter.existsBelowDirectory(namespaceId, "/foo_1/sub")).isTrue();
+            assertThat(fileSharePersistenceAdapter.existsBelowDirectory(namespaceId, "/foo")).isFalse();
+            assertThat(fileSharePersistenceAdapter.existsBelowDirectory(namespaceId, "/foo__")).isFalse();
+            assertThat(fileSharePersistenceAdapter.existsBelowDirectory(namespaceId, "/bar")).isFalse();
+            assertThat(fileSharePersistenceAdapter.existsBelowDirectory(new NamespaceId(UUID.randomUUID()), "/foo_1"))
+                    .isFalse();
         }
 
         @Test
@@ -476,23 +541,8 @@ class FilePersistenceAdapterTest {
             assertThat(created.getSharedWithUserId()).isNull();
             assertThat(created.getToken()).isNotNull();
             assertThat(fileSharePersistenceAdapter.existsByFileIdAndGranteeEmail(fileId, "guest@example.com")).isTrue();
-            // The row itself, not just its presence, must be reachable by email (see RevokeFileShareService).
-            assertThat(fileSharePersistenceAdapter.findByFileIdAndGranteeEmail(fileId, "guest@example.com"))
-                    .get().extracting(FileShare::getId).isEqualTo(created.getId());
             assertThat(fileSharePersistenceAdapter.findByToken(created.getToken()))
                     .get().extracting(FileShare::getGranteeEmail).isEqualTo("guest@example.com");
-        }
-
-        @Test
-        @DisplayName("다른 이메일로는 게스트 공유가 조회되지 않는다")
-        void findByFileIdAndGranteeEmailMissesADifferentEmail() {
-            UUID fileIdValue = UUID.randomUUID();
-            fileSharePersistenceAdapter.saveFileShare(FileShare.createPending(
-                    new FileShareFileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
-                    new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER)));
-
-            assertThat(fileSharePersistenceAdapter.findByFileIdAndGranteeEmail(new FileId(fileIdValue), "someone-else@example.com"))
-                    .isEmpty();
         }
 
         @Test
@@ -509,13 +559,13 @@ class FilePersistenceAdapterTest {
             fileSharePersistenceAdapter.saveFileShare(created);
 
             assertThat(fileSharePersistenceAdapter.findPendingByGranteeEmail("guest@example.com")).isEmpty();
-            assertThat(fileSharePersistenceAdapter.findByFileIdAndSharedWithUserId(new FileId(fileIdValue), memberId))
-                    .get().extracting(FileShare::getRole).isEqualTo(Role.VIEWER);
+            assertThat(fileSharePersistenceAdapter.findBySharedWithUserIdAndFileIdIn(memberId, List.of(new FileId(fileIdValue))))
+                    .extracting(FileShare::getRole).containsExactly(Role.VIEWER);
             // the token survives the claim so the emailed /public link still resolves
             assertThat(fileSharePersistenceAdapter.findByToken(token)).isPresent();
             // claim() clears granteeEmail, so the row is no longer reachable by its old email (RevokeFileShareService relies on this)
-            assertThat(fileSharePersistenceAdapter.findByFileIdAndGranteeEmail(new FileId(fileIdValue), "guest@example.com"))
-                    .isEmpty();
+            assertThat(fileSharePersistenceAdapter.existsByFileIdAndGranteeEmail(new FileId(fileIdValue), "guest@example.com"))
+                    .isFalse();
         }
 
         @Test
@@ -569,7 +619,8 @@ class FilePersistenceAdapterTest {
                     new FileShareFileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
                     new FileShareSharedWithUserId(granteeId), new FileShareRole(Role.VIEWER)));
 
-            fileSharePersistenceAdapter.deleteFileShare(new FileShareId(created.getId()));
+            fileSharePersistenceAdapter.deleteFileShares(List.of(new FileShareId(created.getId()), new FileShareId(UUID.randomUUID())));
+            fileSharePersistenceAdapter.deleteFileShares(List.of());
 
             assertThat(fileSharePersistenceAdapter.findByFileId(new FileId(fileIdValue))).isEmpty();
         }
@@ -847,6 +898,36 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
+        @DisplayName("링크 공유 해제는 하위의 LINK 행만 바꾸고, 이름만 비슷한 형제 폴더와 폴더 자신은 건드리지 않는다")
+        void restrictsLinkedRowsBelowThePrefixOnly() {
+            UUID child = linked("/A_1", "b.txt");
+            UUID deep = linked("/A_1/sub", "c.txt");
+            UUID sibling = linked("/AB1", "d.txt");
+            UUID directory = linked("/", "A_1");
+            UUID plain = row("/A_1", "e.txt", FileStatus.UPLOADED);
+            LocalDateTime plainUpdatedAt = reload(plain).getUpdatedAt();
+
+            filePersistenceAdapter.restrictLinkedSubtree(namespaceId, "/A_1");
+
+            for (UUID id : List.of(child, deep)) {
+                assertThat(reload(id).getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
+                assertThat(reload(id).getLinkRole()).isNull();
+            }
+            for (UUID id : List.of(sibling, directory)) {
+                assertThat(reload(id).getAccessScope()).isEqualTo(ShareScope.LINK);
+            }
+            assertThat(reload(plain).getUpdatedAt()).isEqualTo(plainUpdatedAt);
+        }
+
+        private UUID linked(String path, String name) {
+            UUID id = row(path, name, FileStatus.UPLOADED);
+            File file = filePersistenceAdapter.findById(new FileId(id)).orElseThrow();
+            file.enableLinkSharing();
+            filePersistenceAdapter.saveFile(file);
+            return id;
+        }
+
+        @Test
         @DisplayName("복원하면 휴지통 항목만 되살리고, 퍼지된 tombstone은 되살리지 않는다")
         void restoreRevivesTrashedRowsOnly() {
             UUID trashed = row("/A", "b.txt", FileStatus.TRASHED);
@@ -903,6 +984,32 @@ class FilePersistenceAdapterTest {
         @DisplayName("루트 바로 아래 파일은 위에 폴더가 없다")
         void nothingAboveTheRoot() {
             assertThat(filePersistenceAdapter.findActiveAncestorDirectories(namespaceId, "/")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("여러 파일을 한 번에 물으면 드라이브가 달라도 파일마다 자기 위의 폴더만 돌려준다")
+        void answersManyFilesAcrossDrives() {
+            UUID otherNamespace = UUID.randomUUID();
+            UUID a = directory("/", "a", FileStatus.UPLOADED);
+            UUID b = directory("/a", "b", FileStatus.UPLOADED);
+            UUID otherA = springDataFileRepository.save(new FileJpaEntity(
+                    otherNamespace, "a", "/", UUID.randomUUID(), FileStatus.UPLOADED, true)).getId();
+            UUID deep = springDataFileRepository.save(new FileJpaEntity(
+                    namespaceIdValue, "x", "/a/b", UUID.randomUUID(), FileStatus.UPLOADED, false)).getId();
+            UUID other = springDataFileRepository.save(new FileJpaEntity(
+                    otherNamespace, "x", "/a", UUID.randomUUID(), FileStatus.UPLOADED, false)).getId();
+            UUID root = springDataFileRepository.save(new FileJpaEntity(
+                    namespaceIdValue, "y", "/", UUID.randomUUID(), FileStatus.UPLOADED, false)).getId();
+            entityManager.flush();
+            List<File> files = filePersistenceAdapter.findFilesByIds(
+                    List.of(new FileId(deep), new FileId(other), new FileId(root), new FileId(UUID.randomUUID())));
+
+            var ancestors = filePersistenceAdapter.findActiveAncestorDirectories(files);
+
+            assertThat(ancestors).containsOnlyKeys(deep, other, root);
+            assertThat(ancestors.get(deep)).extracting(File::getId).containsExactly(a, b);
+            assertThat(ancestors.get(other)).extracting(File::getId).containsExactly(otherA);
+            assertThat(ancestors.get(root)).isEmpty();
         }
     }
 

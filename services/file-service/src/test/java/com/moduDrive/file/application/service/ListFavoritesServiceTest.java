@@ -2,6 +2,7 @@ package com.moduDrive.file.application.service;
 
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.in.command.ListFavoritesCommand;
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.application.port.in.usecase.FileView;
 import com.moduDrive.file.application.port.out.FileFavoritePort;
 import com.moduDrive.file.application.port.out.FileFavoritePort.FavoriteEntry;
@@ -24,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,7 +47,7 @@ class ListFavoritesServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final ListFavoritesCommand command = new ListFavoritesCommand(userId);
+    private final ListFavoritesCommand command = new ListFavoritesCommand(userId, null, 100);
     private final Namespace namespace = Namespace.withId(
             new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"),
             new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
@@ -68,18 +70,16 @@ class ListFavoritesServiceTest {
             LocalDateTime sharedFavoritedAt = LocalDateTime.of(2026, 9, 2, 10, 0);
             LocalDateTime ownedFavoritedAt = LocalDateTime.of(2026, 9, 1, 10, 0);
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(fileFavoritePort.favoritesByRecency(userId))
-                    .willReturn(List.of(
+            given(fileFavoritePort.findFavoritesPage(userId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(
                             new FavoriteEntry(sharedId, sharedFavoritedAt),
-                            new FavoriteEntry(ownedId, ownedFavoritedAt)));
-            given(findFilePort.findById(new FileId(sharedId)))
-                    .willReturn(Optional.of(file(sharedId, UUID.randomUUID(), FileStatus.UPLOADED)));
-            given(findFilePort.findById(new FileId(ownedId)))
-                    .willReturn(Optional.of(file(ownedId, userId, FileStatus.UPLOADED)));
-            // Non-null role = still reachable (a direct or an inherited folder grant).
-            given(fileAccessGuard.effectiveRole(any(File.class), eq(userId))).willReturn(Role.EDITOR);
+                            new FavoriteEntry(ownedId, ownedFavoritedAt)), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(sharedId), new FileId(ownedId))))
+                    .willReturn(List.of(file(sharedId, UUID.randomUUID(), FileStatus.UPLOADED), file(ownedId, userId, FileStatus.UPLOADED)));
+            // An entry means still reachable (a direct or an inherited folder grant).
+            given(fileAccessGuard.effectiveRoles(any(), eq(userId))).willReturn(Map.of(sharedId, Role.EDITOR));
 
-            List<FileView> result = listFavoritesService.listFavorites(command);
+            List<FileView> result = listFavoritesService.listFavorites(command).content();
 
             assertThat(result).extracting(v -> v.file().getId()).containsExactly(sharedId, ownedId);
             assertThat(result).allMatch(v -> v.file().isFavorite());
@@ -95,12 +95,12 @@ class ListFavoritesServiceTest {
         void toleratesNullFavoritedAt() {
             UUID ownedId = UUID.randomUUID();
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(fileFavoritePort.favoritesByRecency(userId))
-                    .willReturn(List.of(new FavoriteEntry(ownedId, null)));
-            given(findFilePort.findById(new FileId(ownedId)))
-                    .willReturn(Optional.of(file(ownedId, userId, FileStatus.UPLOADED)));
+            given(fileFavoritePort.findFavoritesPage(userId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(new FavoriteEntry(ownedId, null)), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(ownedId))))
+                    .willReturn(List.of(file(ownedId, userId, FileStatus.UPLOADED)));
 
-            List<FileView> result = listFavoritesService.listFavorites(command);
+            List<FileView> result = listFavoritesService.listFavorites(command).content();
 
             assertThat(result).extracting(v -> v.file().getId()).containsExactly(ownedId);
             assertThat(result.get(0).favoritedAt()).isNull();
@@ -111,11 +111,12 @@ class ListFavoritesServiceTest {
         void skipsOrphanedStarWhoseFileIsGone() {
             UUID goneId = UUID.randomUUID();
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(fileFavoritePort.favoritesByRecency(userId))
-                    .willReturn(List.of(new FavoriteEntry(goneId, LocalDateTime.now())));
-            given(findFilePort.findById(new FileId(goneId))).willReturn(Optional.empty());
+            given(fileFavoritePort.findFavoritesPage(userId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(new FavoriteEntry(goneId, LocalDateTime.now())), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(goneId))))
+                    .willReturn(List.of());
 
-            assertThat(listFavoritesService.listFavorites(command)).isEmpty();
+            assertThat(listFavoritesService.listFavorites(command).content()).isEmpty();
         }
 
         @Test
@@ -123,13 +124,33 @@ class ListFavoritesServiceTest {
         void dropsStarredFileNoLongerReachable() {
             UUID sharedId = UUID.randomUUID();
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(fileFavoritePort.favoritesByRecency(userId))
-                    .willReturn(List.of(new FavoriteEntry(sharedId, LocalDateTime.now())));
-            given(findFilePort.findById(new FileId(sharedId)))
-                    .willReturn(Optional.of(file(sharedId, UUID.randomUUID(), FileStatus.UPLOADED)));
-            given(fileAccessGuard.effectiveRole(any(File.class), eq(userId))).willReturn(null);
+            given(fileFavoritePort.findFavoritesPage(userId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(new FavoriteEntry(sharedId, LocalDateTime.now())), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(sharedId))))
+                    .willReturn(List.of(file(sharedId, UUID.randomUUID(), FileStatus.UPLOADED)));
+            given(fileAccessGuard.effectiveRoles(any(), eq(userId))).willReturn(Map.of());
 
-            assertThat(listFavoritesService.listFavorites(command)).isEmpty();
+            assertThat(listFavoritesService.listFavorites(command).content()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("한 페이지가 전부 걸러지면 다음 페이지를 이어 읽는다")
+        void readsOnWhenAWholePageIsFilteredOut() {
+            UUID goneId = UUID.randomUUID();
+            UUID ownedId = UUID.randomUUID();
+            given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
+            given(fileFavoritePort.findFavoritesPage(userId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(new FavoriteEntry(goneId, LocalDateTime.now())), "second"));
+            given(fileFavoritePort.findFavoritesPage(userId, "second", 100))
+                    .willReturn(new CursorPage<>(List.of(new FavoriteEntry(ownedId, LocalDateTime.now())), "third"));
+            given(findFilePort.findFilesByIds(List.of(new FileId(goneId)))).willReturn(List.of());
+            given(findFilePort.findFilesByIds(List.of(new FileId(ownedId))))
+                    .willReturn(List.of(file(ownedId, userId, FileStatus.UPLOADED)));
+
+            CursorPage<FileView> result = listFavoritesService.listFavorites(command);
+
+            assertThat(result.content()).extracting(v -> v.file().getId()).containsExactly(ownedId);
+            assertThat(result.nextCursor()).isEqualTo("third");
         }
 
         @Test
@@ -137,12 +158,12 @@ class ListFavoritesServiceTest {
         void dropsDeletedStarredFile() {
             UUID ownedId = UUID.randomUUID();
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(fileFavoritePort.favoritesByRecency(userId))
-                    .willReturn(List.of(new FavoriteEntry(ownedId, LocalDateTime.now())));
-            given(findFilePort.findById(new FileId(ownedId)))
-                    .willReturn(Optional.of(file(ownedId, userId, FileStatus.TRASHED)));
+            given(fileFavoritePort.findFavoritesPage(userId, null, 100))
+                    .willReturn(new CursorPage<>(List.of(new FavoriteEntry(ownedId, LocalDateTime.now())), null));
+            given(findFilePort.findFilesByIds(List.of(new FileId(ownedId))))
+                    .willReturn(List.of(file(ownedId, userId, FileStatus.TRASHED)));
 
-            assertThat(listFavoritesService.listFavorites(command)).isEmpty();
+            assertThat(listFavoritesService.listFavorites(command).content()).isEmpty();
         }
     }
 

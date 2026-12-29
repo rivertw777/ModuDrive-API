@@ -10,6 +10,7 @@ import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.FileShare.FileShareId;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
@@ -17,8 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @UseCase
 @RequiredArgsConstructor
@@ -48,41 +51,44 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
                 .filter(share -> share.getFileId().equals(command.getFileId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_SHARE_NOT_FOUND));
 
-        deleteFileSharePort.deleteFileShare(new FileShare.FileShareId(fileShare.getId()));
-        revokeAncestorGrants(file, fileShare);
+        List<FileShare> revoked = new ArrayList<>(ancestorGrants(file, fileShare));
+        revoked.add(fileShare);
+        deleteFileSharePort.deleteFileShares(revoked.stream().map(share -> new FileShareId(share.getId())).toList());
     }
 
     /** Deleting only the direct grant would uncover the ancestors' grants, so those go too. */
-    private void revokeAncestorGrants(File file, FileShare revoked) {
-        UUID granteeId = revoked.getSharedWithUserId();
-        List<FileId> missed = new ArrayList<>();
-        for (File ancestor : fileAccessGuard.ancestorDirectories(file)) {
-            FileId ancestorId = new FileId(ancestor.getId());
-            Optional<FileShare> found = findGranteeShareByOwnIdentity(ancestorId, revoked);
-            if (found.isPresent()) {
-                deleteFileSharePort.deleteFileShare(new FileShare.FileShareId(found.get().getId()));
-            } else if (granteeId != null) {
-                // Only a member-id miss can still match by email below.
-                missed.add(ancestorId);
+    private List<FileShare> ancestorGrants(File file, FileShare revoked) {
+        Map<UUID, List<FileShare>> sharesByAncestor = findFileSharePort
+                .findByFileIdIn(fileAccessGuard.ancestorDirectories(file).stream()
+                        .map(ancestor -> new FileId(ancestor.getId()))
+                        .toList())
+                .stream()
+                .collect(Collectors.groupingBy(FileShare::getFileId));
+
+        List<FileShare> grants = new ArrayList<>();
+        List<FileShare> unclaimed = new ArrayList<>();
+        for (List<FileShare> shares : sharesByAncestor.values()) {
+            Optional<FileShare> own = shares.stream().filter(share -> hasSameGrantee(share, revoked)).findFirst();
+            if (own.isPresent()) {
+                grants.add(own.get());
+            } else if (revoked.getSharedWithUserId() != null) {
+                shares.stream().filter(share -> share.getGranteeEmail() != null).forEach(unclaimed::add);
             }
         }
-        if (missed.isEmpty()) {
-            return;
-        }
         // An ancestor may still hold this member's unclaimed guest invite by email.
-        resolveEmail(granteeId).ifPresent(email -> missed.forEach(ancestorId ->
-                findFileSharePort.findByFileIdAndGranteeEmail(ancestorId, email)
-                        .ifPresent(grant -> deleteFileSharePort.deleteFileShare(new FileShare.FileShareId(grant.getId())))));
+        if (!unclaimed.isEmpty()) {
+            resolveEmail(revoked.getSharedWithUserId()).ifPresent(email -> unclaimed.stream()
+                    .filter(share -> email.equals(share.getGranteeEmail()))
+                    .forEach(grants::add));
+        }
+        return grants;
     }
 
-    private Optional<FileShare> findGranteeShareByOwnIdentity(FileId ancestorId, FileShare revoked) {
+    private static boolean hasSameGrantee(FileShare share, FileShare revoked) {
         if (revoked.getSharedWithUserId() != null) {
-            return findFileSharePort.findByFileIdAndSharedWithUserId(ancestorId, revoked.getSharedWithUserId());
+            return revoked.getSharedWithUserId().equals(share.getSharedWithUserId());
         }
-        if (revoked.getGranteeEmail() != null) {
-            return findFileSharePort.findByFileIdAndGranteeEmail(ancestorId, revoked.getGranteeEmail());
-        }
-        return Optional.empty();
+        return revoked.getGranteeEmail() != null && revoked.getGranteeEmail().equals(share.getGranteeEmail());
     }
 
     /** A member-service failure only skips the email-based part of the sweep. */
