@@ -1,4 +1,5 @@
-# Tests and Checkstyle for every pull request. PRs into demo and prod are left out: deploy.yml tests those.
+# Tests and Checkstyle for every pull request. PRs into demo and prod are left out: they carry
+# code that already passed here on its way into dev.
 name: ci
 
 on:
