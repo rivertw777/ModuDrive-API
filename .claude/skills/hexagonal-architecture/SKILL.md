@@ -1,304 +1,83 @@
 ---
 name: hexagonal-architecture
-description: Layer conventions, naming rules, dependency direction, and the step-by-step workflow for adding or changing code in ModuDrive's hexagonal (ports & adapters) services. Use whenever creating or modifying a domain model, command, use case, port, service, controller, or adapter under any services/*/src/main/java module.
+description: Layer rules, naming, and dependency direction for ModuDrive's hexagonal (ports & adapters) services. Use whenever creating or modifying a domain model, command, use case, port, service, controller, or adapter under any services/*/src/main/java module.
 ---
 
 # Hexagonal Architecture Conventions (ModuDrive)
 
-One class per use case, not fat CRUD services/controllers. Dependency direction is
-one-way: `domain` ← `application` ← `adapter`. `domain` never imports `application`
-or `adapter`. `application` never imports `adapter`.
+Rules only; for an example, read a neighboring class in the same service.
+`gateway-service` has no domain/application layer, so only the adapter and config rules apply there.
 
-Applies to the services with a real `domain/application/adapter` split: member, auth,
-file, storage, notification, mail (mail has no `domain/`: it only renders and sends).
-`gateway-service` (reactive WebFlux; `config/filter/security/client/fallback/exception`
-only, no domain/application layer) doesn't follow this structure; borrow the
-adapter/config conventions below only where they apply.
+## Hard rules
 
-## Core principles
+Breaking any of these is a bug, not a style issue.
 
-1. **Keep the domain model pure.** Classes in `domain/model/` and `domain/vo/`
-   never depend on Spring, JPA, Jackson, or any adapter/framework type — no
-   `@Entity`, `@Component`, `@RestController`, no framework-specific
-   annotations beyond compile-time Lombok. This is why `Member` (domain) and
-   `MemberJpaEntity` (persistence adapter) are two separate classes connected
-   by `MemberMapper` — never let a JPA/web annotation leak into `domain/`.
-
-2. **Never expose the domain model as the web model.** Controllers accept and
-   return DTOs (`adapter/in/web/dto/`), never the domain class directly. Build
-   domain value objects/a `Command` from the request DTO inside the
-   controller, and convert the domain result to a response DTO via an
-   `<Entity>ResponseMapper` before returning it. This keeps the public API
-   contract decoupled from internal domain changes.
-
-3. **Split use cases as narrowly as possible, and map at every boundary.**
-   One `UseCase` interface = one operation (`SignUpMemberUseCase`,
-   `FindMemberUseCase`) — never a wide interface bundling several operations.
-   Each layer boundary does its own mapping in both directions: inbound,
-   request DTO → domain value objects → `Command`; outbound, `JpaEntity` →
-   domain (via `<Entity>Mapper`) and domain → response DTO (via
-   `<Entity>ResponseMapper`). A layer only ever maps to/from its immediate
-   neighbor, never reaching two layers over.
-
-4. **Restrict access modifiers aggressively.** Only what other layers must
-   call is `public`: `port/in/usecase/*`, `port/out/*`, the domain model, and
-   `<Domain>ExceptionCase`. Everything else — `service/*Service`,
-   `adapter/in/web/controller/*Controller`,
-   `adapter/out/persistence/*PersistenceAdapter`, Feign client interfaces —
-   is package-private. Spring still wires package-private
-   `@Component`/`@UseCase`/`@WebAdapter`/`@PersistenceAdapter`/`@EventPublisher`/`@EventListener` classes via
-   component scanning; package-private only blocks other packages/modules
-   from reaching in and bypassing the port.
+1. `adapter` → `application` → `domain`, never the other way. `application` doesn't use `config` or
+   `common:api` DTOs either. Enforced by each service's `HexagonalArchitectureTest`.
+2. `domain/` has no Spring, JPA, Jackson or logging. Lombok is fine.
+3. Business decisions live in the service or domain model. Controllers bind and delegate; adapters translate.
+4. Controllers never accept or return a domain model, and JPA entities never leave `adapter/out/persistence`.
+5. Failures throw `BusinessException(<Domain>ExceptionCase.X)`. Never build `ApiResponse.error(...)` by hand;
+   `GlobalExceptionHandler` does it.
 
 ## Layer map
 
 ```
-config/
-  <Concern>Config.java        Root-level, sibling to domain/application/adapter.
-                               Composition-root bean wiring not owned by one
-                               adapter (security beans, encoders, S3/SES clients).
+config/<Concern>Config.java                          beans not owned by one adapter
 domain/
-  model/<Entity>.java        Pure business object, no framework deps
-  vo/<Vo>.java                Standalone value object (only when it isn't owned
-                               by one model — used by several models, or by
-                               commands/ports with no model of their own)
+  model/<Entity>.java                                public
+  vo/<Vo>.java                                       public, only when no single model owns it
 application/
-  port/in/command/<Verb><Entity>Command.java   Immutable input, self-validating
-  port/in/usecase/<Verb><Entity>UseCase.java   Public interface, entry contract
-  port/out/<Capability>Port.java               Public interface, one capability
-  service/<Verb><Entity>Service.java           Package-private, @UseCase impl
-exception/
-  <Domain>ExceptionCase.java  enum implements ExceptionCase (from common:core)
+  port/in/command/<Verb><Entity>Command.java         public
+  port/in/usecase/<Verb><Entity>UseCase.java         public interface
+  port/out/<Capability>Port.java                     public interface
+  service/<Verb><Entity>Service.java                 @UseCase
+exception/<Domain>ExceptionCase.java                 public enum, one per service
 adapter/
-  in/web/controller/<Verb><Entity>Controller.java   Package-private, @WebAdapter
-  in/web/dto/<Verb><Entity>Request.java              Request/response records
-  in/web/mapper/<Entity>ResponseMapper.java          Domain -> response DTO
+  in/web/controller/<Verb><Entity>Controller.java    @WebAdapter
+  in/web/dto/<Verb><Entity>Request|Response.java     records
+  in/messaging/<Source>EventListener.java            @EventListener (ours), @SqsListener methods
   out/persistence/<Entity>PersistenceAdapter.java    @PersistenceAdapter
-  out/persistence/<Entity>JpaEntity.java             JPA entity
-  out/persistence/<Entity>Mapper.java                JpaEntity <-> domain
-  out/persistence/SpringData<Entity>Repository.java  extends JpaRepository
-  in/messaging/<Source>EventListener.java            SQS consumer (@SqsListener methods), @EventListener
-  out/messaging/Outbox<Domain>EventPublisher.java     Outbox publisher, @EventPublisher
-  out/client/<service>/<Service>ClientAdapter.java  Feign/WebClient adapter, @Component
-  out/<tech>/<Tech><Thing>Store.java                 Non-JPA stores, packaged by technology
-                                                     (redis/, s3/), @Component
+  out/persistence/<Entity>JpaEntity.java, <Entity>Mapper.java, SpringData<Entity>Repository.java
+  out/messaging/Outbox<Domain>EventPublisher.java    @EventPublisher
+  out/client/<service>/<Service>Client.java          @FeignClient interface
+  out/client/<service>/<Service>ClientAdapter.java   @Component
+  out/<tech>/<Tech><Thing>Store.java                 @Component, non-JPA stores (redis, s3)
 ```
 
-## Domain model
+Package-private unless marked `public` or another package must call it.
 
-Public class, private all-args constructor, static factory methods, value
-objects as **inner records** by default (`Member.MemberEmail`,
-`Member.MemberId`). Only promote a value object to a standalone
-`domain/vo/<Vo>.java` record when no single model owns it — it's used by several
-models, or travels through commands and ports without a model of its own (see
-`auth-service`'s `domain/vo/`: `MemberEmail` keys login attempts, known devices and
-challenges, and `MemberPassword` only ever passes from `LoginCommand` to
-`AuthenticateMemberPort` — auth-service holds no member model to nest it in).
+## Domain
 
-```java
-@Getter
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
-public class Member {
-    private final UUID id;
-    private final String email;
-    // ...
+- Private constructor, static factories: `create(...)` for new, `withId(...)` for loaded.
+- Value objects are inner records of their model (`Member.MemberEmail`).
 
-    public static Member create(MemberName memberName, MemberEmail memberEmail, ...) { ... }
-    public static Member withId(MemberId memberId, ...) { ... }
+## Application
 
-    public record MemberId(UUID idValue) {}
-    public record MemberEmail(String emailValue) {}
-}
-```
+- One use case = one operation = one service class. No wide CRUD interfaces.
+- A command takes raw values and wraps them in value objects. When a field needs Bean Validation, extend
+  `SelfValidating<T>` and call `validateSelf()` last in the constructor.
+- Services inject out ports, never adapters. Methods that write are `@Transactional`.
+- An out port is one capability (`CheckEmailExistsPort`), not a repository.
 
-## Command (application/port/in/command)
+## Web
 
-Extends `SelfValidating<T>` (from `common:core`), fields are domain value
-objects (never raw primitives), validates itself in the constructor.
+- One controller per use case, injecting the `UseCase` interface. Returns `ApiResponse<T>`.
+- External paths are `/api/v1/...`, service-to-service paths `/internal/...`. The caller's id comes from the
+  `X_USER_ID` header.
+- A best-effort side effect (`RecordFileAccessUseCase`) is a second call from the controller, not from the
+  service: inside the service's transaction its failure would roll back the main work.
 
-```java
-@Getter
-@EqualsAndHashCode(callSuper = false)
-public class SignUpMemberCommand extends SelfValidating<SignUpMemberCommand> {
-    @NotNull private final Member.MemberName memberName;
-    @NotNull private final Member.MemberEmail memberEmail;
+## Out adapters
 
-    public SignUpMemberCommand(Member.MemberName memberName, Member.MemberEmail memberEmail) {
-        this.memberName = memberName;
-        this.memberEmail = memberEmail;
-        this.validateSelf();
-    }
-}
-```
+- One persistence adapter per aggregate implements all of that aggregate's ports.
+- Feign: the `Client` interface holds the HTTP contract with `@CircuitBreaker`, `@Retry` and a fallback to
+  `FeignFallbackUtils.handleFallback(cause)`. Only the `ClientAdapter` touches its DTOs. Timeouts and retry rules:
+  `.docs/spec/006-resilience-spec.md`.
+- Queues, outbox and idempotent consumers: `.docs/spec/005-messaging-spec.md`.
 
-## UseCase + Service
+## Checklist
 
-UseCase is a public interface with one method. Service is package-private,
-annotated `@UseCase` + `@RequiredArgsConstructor`, injects **out port
-interfaces** (never concrete adapters), and throws `BusinessException` with a
-`<Domain>ExceptionCase` enum value for domain errors. Mutating methods get
-`@Transactional`.
-
-```java
-@UseCase
-@RequiredArgsConstructor
-class SignUpMemberService implements SignUpMemberUseCase {
-    private final SignUpMemberPort signUpMemberPort;
-    private final EncodePasswordPort encodePasswordPort;
-    private final CheckEmailExistsPort checkEmailExistsPort;
-
-    @Transactional
-    @Override
-    public void signUpMember(SignUpMemberCommand command) {
-        if (checkEmailExistsPort.existsByEmail(command.getMemberEmail())) {
-            throw new BusinessException(MemberExceptionCase.DUPLICATE_EMAIL);
-        }
-        // ...
-    }
-}
-```
-
-## Out ports
-
-Small, single-capability interfaces — not one wide repository interface. Name
-by capability: `SignUpMemberPort`, `FindMemberPort`, `CheckEmailExistsPort`,
-`EncodePasswordPort`. A single adapter class may implement several of them for
-the same aggregate (see Persistence adapter below).
-
-## Controller
-
-Package-private, `@WebAdapter` + `@RestController` + `@RequiredArgsConstructor`,
-injects the **UseCase interface** (never the Service class). Maps the
-`@Valid @RequestBody` DTO into domain value objects, builds the Command, calls
-the use case, and returns `ApiResponse<T>`.
-
-```java
-@WebAdapter
-@RestController
-@RequiredArgsConstructor
-class SignUpMemberController {
-    private final SignUpMemberUseCase signUpMemberUseCase;
-
-    @PostMapping("/api/v1/member/sign-up")
-    public ApiResponse<Void> signUpMember(@Valid @RequestBody SignUpMemberRequest request) {
-        val command = new SignUpMemberCommand(
-                new Member.MemberName(request.name()),
-                new Member.MemberEmail(request.email()));
-        signUpMemberUseCase.signUpMember(command);
-        return ApiResponse.success();
-    }
-}
-```
-
-One controller per use case (`<Verb><Entity>Controller`). Two endpoints may share a
-controller only when they run the same use case (e.g. storage-service's
-`DownloadFileController`: attachment download + inline view of one `DownloadFileUseCase`).
-
-A controller calls a second use case only for a best-effort side effect that must run
-**outside** the first one's transaction — file-service's `RecordFileAccessUseCase` ("최근
-문서함") after `GetFile` / `GetLatestFileVersions`. Moving that call
-into the service would put its write inside the service's transaction: a `readOnly` one
-rejects the INSERT, and any failure marks the whole transaction rollback-only, turning a
-successful read or upload into a 500 (see `RecordFileAccessService`'s comment). Keep such
-calls in the controller, and keep anything that decides business outcomes in the service.
-
-## Persistence adapter
-
-Package-private, `@PersistenceAdapter` + `@RequiredArgsConstructor`. **One
-adapter class per aggregate implements all of that aggregate's out ports**
-(don't split into one adapter per port). Delegates to a
-`SpringData<Entity>Repository` and converts via an `<Entity>Mapper`. Throws
-`BusinessException(<Domain>ExceptionCase.X)` on not-found instead of
-propagating `Optional`/`null`.
-
-```java
-@RequiredArgsConstructor
-@PersistenceAdapter
-class MemberPersistenceAdapter implements SignUpMemberPort, FindMemberPort, CheckEmailExistsPort {
-    private final SpringDataMemberRepository springDataMemberRepository;
-    private final MemberMapper memberMapper;
-    // one method per port method
-}
-```
-
-## Non-persistence out adapters
-
-Live under `adapter/out/<concern>/` (`security/`, `client/<name>/`, etc.).
-
-For inter-service HTTP calls via **Feign**, split into two classes: a
-package-private `@FeignClient` interface holding only the raw HTTP contract
-(using `common:api` DTOs, annotated with `@CircuitBreaker`/`@Retry` and a
-fallback calling `FeignFallbackUtils.handleFallback(cause)`), plus a separate
-`@Component` `<Name>ClientAdapter` that implements the domain's out port and
-translates the raw Feign response into domain objects. Don't let the out port
-or the service layer depend on the Feign DTOs directly — only the
-`ClientAdapter` should touch them.
-
-```java
-@FeignClient(name = "member-service", url = "${clients.member-service.url}")
-interface MemberClient {
-    @PostMapping("/internal/v1/member/authenticate")
-    @CircuitBreaker(name = "memberServiceCircuitBreaker")
-    @Retry(name = "memberServiceRetry", fallbackMethod = "authenticateMemberFallback")
-    ApiResponse<AuthenticateMemberResponse> authenticateMember(AuthenticateMemberRequest request);
-
-    default ApiResponse<AuthenticateMemberResponse> authenticateMemberFallback(AuthenticateMemberRequest request, Throwable cause) {
-        return FeignFallbackUtils.handleFallback(cause);
-    }
-}
-
-@Component
-@RequiredArgsConstructor
-class MemberClientAdapter implements AuthenticateMemberPort {
-    private final MemberClient memberClient;
-    @Override
-    public MemberAuthData authenticateMember(AuthenticateMemberRequest request) {
-        val response = memberClient.authenticateMember(request).getData();
-        // translate -> domain object, throw BusinessException on invalid state
-    }
-}
-```
-
-For calls made via `WebClient` (e.g. gateway → auth-service), the calling
-class plays the same translation role directly — see
-`gateway-service`'s `AuthClient` + `SessionAuthenticationManager`.
-
-## Configuration classes
-
-`config/<Concern>Config.java` (root, sibling to `domain/application/adapter`):
-password encoders, security beans, S3/SES clients. Package-private
-`@Configuration` classes; Spring wires them via component scanning like any
-other stereotype. Don't add an `adapter/config/` bucket.
-
-## Error handling
-
-Each service has exactly one `<Domain>ExceptionCase` enum in `exception/`
-(a name distinct from the `common:*` Gradle modules — this is a per-service
-package, not the cross-service `common:core`/`common:api` shared code),
-implementing `ExceptionCase` (`getHttpStatus()`, `getMessage()`) from
-`common:core`. It's `public` and referenced from both `application/service`
-and `adapter/out/persistence`, so it can't live package-private next to a
-single service the way `buckpal`'s `ThresholdExceededException` sits next to
-`SendMoneyService` — but keep it to exactly this one enum per service, not a
-dumping ground for unrelated helpers. Throw `new
-BusinessException(<Domain>ExceptionCase.X)` from domain/service code — never
-build `ApiResponse.error(...)` manually; `GlobalExceptionHandler` in
-`common:core` does that translation.
-
-## Checklist: adding a new use case end to end
-
-1. Add/extend the domain model in `domain/model/` (value objects as inner
-   records unless shared — then `domain/vo/`).
-2. Add `<Domain>ExceptionCase` entries in `exception/` for any new failure modes.
-3. Add `port/in/command/<Verb><Entity>Command.java` extending `SelfValidating`.
-4. Add `port/in/usecase/<Verb><Entity>UseCase.java` (public interface).
-5. Add the `port/out/<Capability>Port.java` interfaces the use case needs.
-6. Implement `service/<Verb><Entity>Service.java` (`@UseCase`, package-private,
-   injects out ports, throws `BusinessException`).
-7. Implement/extend the adapters for each new out port: JPA
-   (`<Entity>PersistenceAdapter`), Feign/`WebClient` client, security, etc.
-8. Add `adapter/in/web/controller/<Verb><Entity>Controller.java`
-   (`@WebAdapter`, package-private, injects the UseCase interface).
-9. Add request/response DTOs in `adapter/in/web/dto/` and, if the response
-   needs mapping, an `<Entity>ResponseMapper`.
-10. Run `./gradlew :services:<service>:build` to verify compilation and tests.
+1. domain → exception case → command → use case → out ports → service → out adapters → controller + DTOs.
+2. Tests per the `test-writing` skill, in the same change.
+3. `./gradlew :services:<service>:build`.

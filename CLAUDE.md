@@ -1,113 +1,66 @@
-# CLAUDE.md
+# ModuDrive API
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Cloud-drive backend: Java 25, Spring Boot 4, Spring Cloud 2025, Gradle multi-module microservices.
 
-## Project Overview
+## Layout
 
-ModuDrive is a cloud-drive microservices backend built with **Spring Boot 4.1.2**, **Java 25**, and **Spring Cloud 2025.1.3**, organized as a Gradle 9.7.1 multi-module project. There is no service registry: services call each other at fixed URLs (`clients.<service>.url` in each `application.yml` — compose DNS locally, ECS Service Connect on AWS). Inter-service calls use OpenFeign (`auth-service` → `member-service`, `file-service` → `member-service`/`storage-service`, `storage-service` → `file-service`) or `WebClient` (`gateway-service` → `auth-service`), with Resilience4j providing circuit breaking and retry.
+| Path | What |
+|------|------|
+| `services/<name>-service/` | The 7 services below. Package root `com.moduDrive.<name>` |
+| `common/core` | Stereotypes (`@UseCase`, `@WebAdapter`, ...), `ApiResponse`, `BusinessException`, `SelfValidating` |
+| `common/api`, `common/event` | Cross-service DTOs; events and queue names, packaged by the **producing** service |
+| `common/infrastructure/*` | jpa, messaging (outbox, idempotency), sqs, redis, resilience4j, spring-cloud (Feign), swagger, observability |
+| `.docker/` | Compose files (services, infra, observability), the shared `Dockerfile`, `.env` |
+| `.infra/` | Terraform for the AWS demo stack |
+| `.docs/spec/` | Feature specs. Source of truth for behavior |
+| `.docs/guide/` | How-it-works docs. The code is the source of truth |
+| `.docs/perf-test/`, `.docs/fault-test/` | Test results; the scripts are in `.scripts/` |
 
-## Build & Run Commands
+| Service | Port | Role |
+|---------|------|------|
+| gateway | 10001 | Routing, session check, CSRF. WebFlux, not hexagonal |
+| member | 10010 | Sign-up, lookup, password check |
+| auth | 10011 | Login, Redis sessions, new-device verification |
+| file | 10012 | File metadata, versions, folders, sharing |
+| storage | 10013 | S3 blocks: presigned upload URLs, download, zip |
+| mail | 10014 | Sends mail (SQS consumer) |
+| notification | 10015 | In-app notifications (SQS consumer + API) |
 
-```bash
-# Build all service JARs
-./gradlew build
+There is no service registry: calls go to fixed URLs, `clients.<service>.url` in `application.yml`.
 
-# Build a single service JAR
-./gradlew :services:member-service:bootJar
+## Commands
 
-# Run all tests
-./gradlew test
+Run from the repo root with Docker running. Infra needs `LOCALSTACK_AUTH_TOKEN` in `.docker/.env`.
 
-# Run tests for a single service
-./gradlew :services:member-service:test
+| Command | What |
+|---------|------|
+| `./gradlew build` | Compile and run all tests |
+| `./gradlew :services:file-service:test --tests '*DeleteFileServiceTest'` | One test class |
+| `make infra` / `make observability` | Start only Postgres, Redis, LocalStack, Mailpit / the monitoring stack |
+| `make service` | Test, build and start everything |
+| `make file` (or `member`, `auth`, ...) | Test, build and restart one service |
+| `make reset` | **Deletes all local data**, then starts everything. Ask the user first |
 
-# Start infra only (Postgres, Redis, LocalStack — local SQS + S3 + SES)
-make infra
+Local Swagger UI for all services: http://localhost:10001/swagger-ui.html
 
-# Start the observability stack only (otel-collector, Tempo, Loki, Prometheus, Alertmanager, Grafana)
-make observability
+## Rules
 
-# Wipe every data volume (infra + observability) and restart infra + observability + services
-make reset
+- Read the feature's spec before coding. To change behavior, change the spec first.
+- Never edit an applied migration (`db/migration`, `db/seed`), not even a comment. Read
+  `.docs/guide/001-db-migration.md` before changing an entity or the schema.
+- Publish events through the outbox (`OutboxEventRecorder` inside `@Transactional`), never straight to SQS.
+- Never commit secrets. A new variable also goes in `.docker/.env.example`, without its value.
+- Spring Boot 4 differs from older versions. Check the docs before relying on memory.
 
-# Test + build image + start all services (also brings up infra + observability)
-make service
+| When | Skill |
+|------|-------|
+| Writing production code in a service | `hexagonal-architecture` |
+| Writing or editing tests | `test-writing` |
+| Adding a log call or a catch block | `logging` |
+| Writing or editing a comment in any file | `comments` |
 
-# Test + build image + start a single service
-make member   # or: make gateway, make auth, make file, make storage, make mail, make notification
-```
+## Workflow
 
-Docker Compose files are at `.docker/docker-compose.service.yml` (services), `.docker/docker-compose.infra.yml` (Postgres, Redis, LocalStack — local SQS + S3 + SES, Mailpit — local inbox for SES mail at `localhost:8025`; needs `LOCALSTACK_AUTH_TOKEN` in `.docker/.env`), and `.docker/docker-compose.observability.yml` (Grafana/Tempo/Loki/Prometheus/Alertmanager/OTel — alerts go Prometheus rules → Alertmanager → Discord, the same path as the demo stack on Grafana Cloud). All three attach to `modudrive_network` as an **external** network, created by the `network` Make target (a prerequisite of `infra`/`observability`; `start.sh` creates it inline). Postgres holds one database + login per service (`member_db`/`member_service`, `file_db`/`file_service`, `notification_db`/`notification_service`, `auth_db`/`auth_service`); each login can only connect to its own database. They are created by `.docker/postgres/postgres_init.sh`, which runs only on an empty volume — `make reset` after changing it. Tables come from Flyway, not this script — see [Database Migrations](#database-migrations-flyway). The shared `Dockerfile` lives at `.docker/Dockerfile`, referenced by every service's `build.gradle` via its `docker` task.
-
-The active Spring profile (`dev`) is injected via `SPRING_PROFILES_ACTIVE` in `docker-compose.service.yml`, not hardcoded in `application.yml`.
-
-## Service Port Map
-
-| Service               | Port  | Description                              |
-|-----------------------|-------|------------------------------------------|
-| gateway-service       | 10001 | Spring Cloud Gateway (WebFlux/reactive)  |
-| member-service        | 10010 | User signup, lookup, password validation |
-| auth-service          | 10011 | Login + server-side sessions (Redis)     |
-| file-service          | 10012 | File metadata, versioning, sharing, directory management |
-| storage-service       | 10013 | Block storage on S3 (LocalStack locally) — presigned block-upload URLs (the WEB PUTs blocks to S3 directly), uploaded-block lookup for commits, download/zip assembly |
-| mail-service           | 10014 | Async mail sending (SQS consumer)        |
-| notification-service   | 10015 | In-app notification feed — records file-share events (SQS consumer), list/mark-read API |
-
-Swagger UI for all services is aggregated at the gateway: `http://localhost:10001/swagger-ui.html`.
-
-## Architecture: Hexagonal (Ports & Adapters)
-
-Every service follows strict hexagonal architecture (`domain/` → `application/` → `adapter/`). Key annotations from `common:core`: `@UseCase` (service implementations), `@WebAdapter` (REST controllers), `@PersistenceAdapter` (JPA adapters), `@EventPublisher` (outbox event publishers), `@EventListener` (SQS consumers; class-level, not Spring's method-level `@EventListener`) — all package-private by default; only interfaces are public.
-
-For the full layer breakdown, naming conventions, dependency-direction rules, and the step-by-step workflow for adding a new use case, use the `hexagonal-architecture` skill.
-
-## Common Modules
-
-| Module                              | Purpose                                                      |
-|-------------------------------------|--------------------------------------------------------------|
-| `common:core`                       | `@UseCase`/`@WebAdapter`/`@PersistenceAdapter`/`@EventPublisher`/`@EventListener`, `ApiResponse<T>`, `BusinessException`, `ExceptionCase` interface, `SelfValidating` |
-| `common:api`                        | Shared DTOs for cross-service calls (auth, member)           |
-| `common:event`                      | Event DTOs + `*Queues` names, packaged by the **producing** service: member → file/mail, file → mail/notification/storage, auth → mail |
-| `common:infrastructure:jpa`         | `BaseTimeEntity` (JPA auditing), `AuditingConfig`            |
-| `common:infrastructure:messaging`   | Transactional outbox (`OutboxEventRecorder.record(queue, event)` inside `@Transactional`) + consumer idempotency (`ProcessedEvents`). Opt in per service: `modudrive.messaging.outbox.enabled` / `modudrive.messaging.idempotency.enabled`. Rules: `.docs/spec/005-messaging-spec.md` |
-| `common:infrastructure:sqs`         | SQS adapter (`SqsMessagePublisher`, `@SqsListener`, shared `application-sqs.yml`); listener error handler sends permanent failures straight to `<queue>-dlq`, retries the rest then DLQs them; `QueueDepthMetrics` polls queue + DLQ depth. Queues: `.docker/localstack/init-aws.sh` locally, Terraform on AWS |
-| `common:infrastructure:redis`       | Redis — sessions/login limits (auth), verification tokens (member), archive tokens/quotas/pending blocks (storage), idempotency (mail) |
-| `common:infrastructure:resilience4j`| `CircuitBreakerEventConfig`, `RetryEventConfig`, `FeignFallbackUtils` |
-| `common:infrastructure:spring-cloud`| `spring-cloud-starter-openfeign` — all services that use Feign depend on this module |
-| `common:infrastructure:swagger`     | Aggregated OpenAPI/Swagger UI config (dev profile)           |
-| `common:infrastructure:observability` | Actuator on management port 9464, Prometheus registry, OTLP traces and logs to `otel-collector:4318`, `UserIdObservationFilter` — used by every service |
-
-Every service depends on `common:core` and `common:infrastructure:observability`. JPA services (member, file, notification, auth) also depend on `common:infrastructure:jpa`.
-
-Root `build.gradle`'s `subprojects {}` block applies the Spring Boot plugin (and disables `bootJar`/`bootRun`/`bootBuildImage`) to every module — including implicit intermediate directories like `common` and `services`, which Gradle creates automatically from nested `include(...)` paths in `settings.gradle` even without their own `build.gradle` file. Only the 7 runnable services re-enable those tasks in their own `build.gradle`.
-
-## Auth Flow
-
-Server-side sessions — the browser holds only an `HttpOnly` session cookie, never a token. Full rules in `.docs/spec/004-auth-spec.md`.
-
-1. Client sends credentials to `POST /api/v1/auth/login` via the gateway.
-2. `auth-service` calls `member-service` via Feign (`POST /internal/v1/member/authenticate`) to verify credentials.
-3. On success from a device the member already verified (`__Host-device` cookie, `known_device` table in `auth_db`), `auth-service` stores a session in Redis (`session:{sha256(id)}`, idle 30 min / absolute 12 h) and sets the `__Host-session` cookie; other devices' sessions stay (concurrent logins are allowed). From an unknown device it instead answers `verificationRequired`; `POST /api/v1/auth/verify-email/request` mails a 6-digit code (auth-service → outbox → mail-service) and `POST /api/v1/auth/verify-email/confirm` checks it and then issues the session.
-4. For every request, the gateway's `AuthenticationWebFilter` (`SessionAuthenticationConverter` → `SessionAuthenticationManager`) sends the cookie's session id to `auth-service` (`POST /internal/v1/auth/sessions/validate`) via `WebClient` — reusing a successful check for 5 s (`SessionCheckCache`) — and injects the `SecurityContext`; `UserContextFilter` then sets `X_USER_ID`/`X_USER_ROLE`. `CsrfOriginGuardFilter` rejects any POST/PUT/PATCH/DELETE whose `Origin` isn't `CLIENT_URL`.
-
-## Error Handling
-
-Each service defines a `<Domain>ExceptionCase` enum implementing `ExceptionCase` (from `common:core`). Throw `BusinessException(exceptionCase)` from domain/service code. `GlobalExceptionHandler` (in `common:core`) translates these to `ApiResponse.error(...)` responses automatically.
-
-For when and how to log (levels, what never to log, message format), use the `logging` skill.
-
-Comments are English, say only why (never what the code already says), and run 1–2 lines, written as plain sentences rather than `Label: ...` fragments. Never put spec/issue numbers, history, measurements or em dashes in one (Checkstyle fails the build on the em dashes and numbers in Java). Full rules: the `comments` skill.
-
-## Database Migrations (Flyway)
-
-JPA services' schema is managed by Flyway (`db/migration`, `ddl-auto: validate`). Read `.docs/guide/001-db-migration.md` before changing any entity or migration.
-
-## Git Convention
+The user types `/land` for review → PR → CI → merge into `dev`. Issue, branch, commit and PR format:
 
 @.github/CONTRIBUTING.md
-
-## Testing
-
-Tests use **JUnit 5** (`useJUnitPlatform()`). JPA services' persistence tests run on real Postgres via Testcontainers (`src/test/resources/config/application.yml` sets a `jdbc:tc:` URL), on the schema Flyway builds, with `ddl-auto: validate` — so Docker must be running for `./gradlew test` — and the SQS module's queue test needs `LOCALSTACK_AUTH_TOKEN` (read from `.docker/.env`, or the environment). Test heap is capped at 1 GB. Test classes live in `src/test/java` mirroring the main package structure.
-
-For which classes require tests, which test type per layer, the given-when-then/BDDMockito/AssertJ conventions, and the 70% coverage policy, use the `test-writing` skill.
