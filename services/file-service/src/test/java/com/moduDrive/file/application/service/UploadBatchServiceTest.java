@@ -458,7 +458,7 @@ class UploadBatchServiceTest {
         void rejectsAParentPathLongerThanTheColumn() {
             givenNamespace();
             givenExistingInTarget("/");
-            String deep = "d".repeat(200) + "/" + "e".repeat(60) + "/a.txt"; // parent "/ddd…/eee…" = 262 chars
+            String deep = "d".repeat(200) + "/" + "e".repeat(60) + "/a.txt"; // 부모 경로가 262자다
 
             Throwable thrown = catchThrowable(() -> uploadBatchService.uploadBatch(command("/", List.of(file(deep)))));
 

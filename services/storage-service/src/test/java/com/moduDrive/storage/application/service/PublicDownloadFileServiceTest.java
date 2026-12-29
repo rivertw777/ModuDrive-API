@@ -48,7 +48,6 @@ class PublicDownloadFileServiceTest {
         return new PublicDownloadFileCommand(fileId, key);
     }
 
-    /** What an anonymous visitor of a link-shared file sends: no key. */
     private PublicDownloadFileCommand keylessCommand() {
         return new PublicDownloadFileCommand(fileId, null);
     }
@@ -177,8 +176,7 @@ class PublicDownloadFileServiceTest {
         @Test
         @DisplayName("형식만 맞는 key를 매번 다르게 보내도 같은 파일 버킷으로 계량한다")
         void doesNotMeterByAnArbitraryKeyEvenWhenOnePresent() {
-            // For a LINK-scoped file file-service never checks key, so metering by it would hand out a
-            // fresh bucket per random key.
+            // LINK 공유 파일은 file-service가 key를 확인하지 않아, key로 세면 임의의 key마다 새 한도가 생긴다
             String someUnrelatedKey = UUID.randomUUID().toString();
             given(getFileVersionPort.getPublicVersion(fileId, someUnrelatedKey))
                     .willReturn(new GetFileVersionPort.VersionLocation("files/abc/xyz", keys(2), 0));

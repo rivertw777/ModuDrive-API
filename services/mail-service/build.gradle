@@ -29,9 +29,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
-    // SesClient for SendRawEmail; starter-mail only builds the MIME message (jakarta.mail).
+    // starter-mail은 MIME 본문만 만들고 전송은 SesClient의 SendRawEmail로 한다
     implementation 'io.awspring.cloud:spring-cloud-aws-starter-ses'
-    // SES calls as spans (AwsSdkTracingAutoConfiguration in common:infrastructure:observability turns on with it).
+    // 이 의존성이 있어야 AwsSdkTracingAutoConfiguration이 켜져 SES 호출이 span으로 남는다
     implementation 'io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2'
     implementation 'org.springframework.boot:spring-boot-starter-mail'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.2'

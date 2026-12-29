@@ -14,7 +14,7 @@ class FileEventListener {
 
     private final PurgeBlocksUseCase purgeBlocksUseCase;
 
-    /** No idempotency check, because deleting a missing block changes nothing. */
+    /** 없는 블록을 지워도 달라지는 것이 없어 중복 확인을 하지 않는다 */
     @SqsListener(FileQueues.BLOCKS_PURGE_REQUESTED)
     void onBlocksPurgeRequested(BlocksPurgeRequested event) {
         purgeBlocksUseCase.purgeBlocks(new PurgeBlocksCommand(event.ownerId(), event.hashes(), event.decidedAt()));

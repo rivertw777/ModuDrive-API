@@ -14,7 +14,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
 
     private final SendMailPort sendMailPort;
     private final String clientUrl;
-    /** Only the guest mail carries the no-login link and the forwarding warning. */
+    /** 로그인 없는 링크와 전달 주의 문구는 비회원 메일에만 있다 */
     private final String guestTemplate = MailTemplates.load("/templates/share-invite-guest-mail.html");
     private final String memberTemplate = MailTemplates.load("/templates/share-invite-member-mail.html");
 
@@ -31,7 +31,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         String granterEmail = HtmlUtils.htmlEscape(rawEmail);
         String fileName = HtmlUtils.htmlEscape(command.getFileName());
         String granterInitial = HtmlUtils.htmlEscape(new String(Character.toChars(rawName.codePointAt(0))));
-        // The subject is a mail header: htmlEscape doesn't stop CR/LF header injection.
+        // 제목은 메일 헤더라서 htmlEscape로는 CR/LF 주입을 막지 못한다
         String subject = "[ModuDrive] \"%s\" 항목이 나와 공유되었습니다".formatted(headerSafe(command.getFileName()));
 
         boolean isGuestInvite = command.getInviteToken() != null;
@@ -50,7 +50,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
                 .replace("{{FILE_NAME}}", fileName)
                 .replace("{{LINK}}", link);
 
-        // Name, not email: an address in the display name gets flagged as spoofing.
+        // 표시 이름에 이메일 주소가 있으면 사칭으로 분류된다
         String fromDisplayName = "%s (ModuDrive에서 공유)".formatted(rawName);
         byte[] fileIcon = FileIcon.of(command.getCategory(), command.isDirectory()).png;
         Map<String, byte[]> inlineImages = isGuestInvite
@@ -59,7 +59,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         sendMailPort.sendHtml(command.getDeliveryId(), command.getEmail(), subject, html, fromDisplayName, inlineImages);
     }
 
-    /** A free-text name lands in the From header, so strip what could spoof a sender or inject a header. */
+    /** 사용자가 정한 이름이 From 헤더에 들어가므로 사칭이나 헤더 주입에 쓰일 문자를 지운다 */
     private static String sanitizeGranterName(String name) {
         if (name == null) {
             return "ModuDrive 사용자";
@@ -71,12 +71,11 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         return cleaned.length() > 40 ? cleaned.substring(0, 40) : cleaned;
     }
 
-    /** Strips CR/LF/NUL so a value can't inject an extra header line. */
     private static String headerSafe(String value) {
         return value == null ? "" : value.replaceAll("[\\r\\n\\u0000]", " ");
     }
 
-    /** Names must match file-service's {@code FileCategory}. */
+    /** 이름이 file-service의 {@code FileCategory}와 같아야 한다 */
     enum FileIcon {
         IMAGE, VIDEO, AUDIO, DOCUMENT, OTHER, FOLDER;
 

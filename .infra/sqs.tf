@@ -1,6 +1,4 @@
-# Mirror of .docker/localstack/init-aws.sh, so keep the two in step. Standard queues. A failed message
-# comes back after the visibility timeout and after 4 receives (1 try + 3 retries) moves to "-dlq",
-# where the DLQ alert picks it up and a person redrives it.
+# .docker/localstack/init-aws.sh와 같아야 하므로 함께 바꾼다
 locals {
   queues = toset([
     "member-signed-up",
@@ -17,7 +15,7 @@ resource "aws_sqs_queue" "dlq" {
   for_each = local.queues
 
   name = "${each.key}-dlq"
-  # Max retention, because a dead letter waits for a person and a long weekend shouldn't lose it.
+  # 사람이 처리할 때까지 남도록 최대 보관 기간으로 둔다
   message_retention_seconds = 1209600
 }
 

@@ -5,7 +5,7 @@ import com.moduDrive.file.domain.model.Role;
 
 import java.time.LocalDateTime;
 
-/** A file plus the caller's share context. Share fields are null when the caller owns the file. */
+/** 호출자가 소유자면 공유 관련 필드는 null이다 */
 public record FileView(
         File file,
         Role callerRole,

@@ -15,7 +15,7 @@ public interface LoginChallengePort {
 
     void issueCode(LoginChallengeId challengeId, String code);
 
-    /** After too many wrong codes the challenge stays, so a resend is enough. */
+    /** 틀린 횟수를 넘겨도 challenge는 남아 코드만 다시 받으면 된다 */
     LoginChallenge confirmChallenge(LoginChallengeId challengeId, String code);
 
     enum CodeRequest {

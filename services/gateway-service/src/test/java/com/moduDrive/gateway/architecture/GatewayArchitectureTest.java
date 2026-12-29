@@ -44,8 +44,7 @@ class GatewayArchitectureTest {
 
     @Test
     void loggersComeFromSlf4jAnnotation() {
-        // Lombok's field is "log" on a class. Catches a hand-written "logger"/"LOG" and a logger in an
-        // interface (a port); a hand-written field that happens to be named "log" still passes.
+        // Lombok은 클래스에 log 필드를 만들므로 직접 선언한 logger와 인터페이스의 logger를 잡는다
         ArchRule rule = fields().that().haveRawType(Logger.class)
                 .should().haveName("log")
                 .andShould().beDeclaredInClassesThat(not(INTERFACES))

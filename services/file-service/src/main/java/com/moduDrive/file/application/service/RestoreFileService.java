@@ -26,7 +26,7 @@ class RestoreFileService implements RestoreFileUseCase {
     @Transactional
     @Override
     public File restoreFile(RestoreFileCommand command) {
-        // Locked, so a concurrent purge finishes first.
+        // 동시에 진행 중인 영구 삭제가 먼저 끝나도록 잠근다
         File file = findFilePort.lockById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         fileAccessGuard.requireOwner(file, command.getCallerId());

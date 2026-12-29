@@ -6,10 +6,10 @@ import java.util.UUID;
 
 public interface ClaimStaleUploadsPort {
 
-    /** Concurrent claims never return the same block. */
+    /** 동시에 호출해도 같은 블록을 반환하지 않는다 */
     List<UploadedBlock> claimStale(Instant cutoff, int limit);
 
-    /** A block uploaded again since keeps its later time. */
+    /** 그사이 다시 올라온 블록은 더 늦은 시각을 유지한다 */
     void release(List<UploadedBlock> blocks, Instant uploadedAt);
 
     record UploadedBlock(UUID ownerId, String hash) {}

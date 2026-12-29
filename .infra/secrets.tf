@@ -1,5 +1,4 @@
-# Everything a task needs that isn't in its image, as SSM SecureString parameters, which are free unlike
-# Secrets Manager (kept for the RDS master password it rotates). ECS hands them to tasks as env vars.
+# SSM SecureString은 Secrets Manager와 달리 무료다
 locals {
   db_logins = {
     member       = "MEMBER_DB_PASSWORD"
@@ -24,7 +23,7 @@ resource "aws_ssm_parameter" "db_password" {
   value = random_password.db[each.key].result
 }
 
-# ElastiCache AUTH token, one per cluster: 16–128 chars, no @ " / or spaces.
+# ElastiCache AUTH 토큰은 16~128자이며 @, ", /, 공백을 쓸 수 없다
 resource "random_password" "redis" {
   for_each = var.redis_clusters
 
@@ -37,7 +36,7 @@ moved {
   to   = random_password.redis["auth"]
 }
 
-# auth keeps the stack's first name; each service gets its cluster's as REDIS_PASSWORD (ecs.tf).
+# auth는 처음 만든 파라미터 이름을 유지한다
 resource "aws_ssm_parameter" "redis_password" {
   for_each = var.redis_clusters
 
@@ -51,8 +50,7 @@ moved {
   to   = aws_ssm_parameter.redis_password["auth"]
 }
 
-# Discord webhooks are made in Discord, not here: the parameters exist so the Discord forwarder Lambda and
-# Grafana can point at them, and their value is set once by hand (aws ssm put-parameter --overwrite) and left alone.
+# webhook은 Discord에서 만들어 값을 한 번 직접 넣는다(aws ssm put-parameter --overwrite)
 resource "aws_ssm_parameter" "discord_webhook" {
   for_each = toset([for c in ["MESSAGING", "SERVICE", "INFRA", "ACCOUNT"] : "DISCORD_${c}_WEBHOOK_URL"])
 
@@ -65,8 +63,7 @@ resource "aws_ssm_parameter" "discord_webhook" {
   }
 }
 
-# The ping URL of the heartbeat check (healthchecks.io), made there and set by hand like the webhooks. The
-# Watchdog alert pings it every 5 minutes; when the pings stop, healthchecks.io alerts on its own.
+# ping URL은 healthchecks.io에서 만들어 직접 넣으며, ping이 끊기면 그쪽에서 알린다
 resource "aws_ssm_parameter" "heartbeat_url" {
   name  = "/${var.project}/HEARTBEAT_URL"
   type  = "SecureString"

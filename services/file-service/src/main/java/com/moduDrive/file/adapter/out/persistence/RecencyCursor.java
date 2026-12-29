@@ -9,10 +9,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** A position in a list ordered by {@code created_at desc, id desc}. */
 record RecencyCursor(LocalDateTime createdAt, UUID id) {
 
-    /** Sorts before every row, so the first page needs no query of its own. */
+    /** 모든 행보다 앞서므로 첫 페이지에 별도 쿼리가 필요 없다 */
     private static final RecencyCursor START = new RecencyCursor(LocalDateTime.of(9999, 12, 31, 0, 0), new UUID(-1, -1));
 
     static RecencyCursor decode(String cursor) {
@@ -32,7 +31,7 @@ record RecencyCursor(LocalDateTime createdAt, UUID id) {
                 .encodeToString((createdAt + "|" + id).getBytes(StandardCharsets.UTF_8));
     }
 
-    /** {@code rows} holds one row more than {@code limit} when there is a next page. */
+    /** 다음 페이지가 있으면 {@code rows}가 {@code limit}보다 한 행 많다 */
     static <E, T> CursorPage<T> page(List<E> rows, int limit, Function<E, RecencyCursor> position, Function<E, T> mapper) {
         List<E> content = rows.stream().limit(limit).toList();
         String next = rows.size() > limit ? position.apply(content.getLast()).encode() : null;

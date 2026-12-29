@@ -14,7 +14,7 @@ import java.util.UUID;
 
 interface SpringDataBlockRepository extends JpaRepository<BlockJpaEntity, BlockJpaEntity.Key> {
 
-    // Hash order, so overlapping commits can't deadlock.
+    // 겹치는 커밋이 교착되지 않도록 해시 순서로 잠근다
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from BlockJpaEntity b where b.id.ownerId = :ownerId and b.id.hash in :hashes order by b.id.hash")
     List<BlockJpaEntity> lockByOwnerIdAndHashes(@Param("ownerId") UUID ownerId,
@@ -24,7 +24,7 @@ interface SpringDataBlockRepository extends JpaRepository<BlockJpaEntity, BlockJ
     List<String> findHashesByOwnerIdAndHashes(@Param("ownerId") UUID ownerId,
                                               @Param("hashes") Collection<String> hashes);
 
-    // Upsert, because two commits of the same new block can both find it missing. Rows go in hash order.
+    // 같은 새 블록을 두 커밋이 함께 없다고 볼 수 있어 upsert하며, 해시 순서로 넣는다
     @Modifying
     @Query(value = "insert into block (owner_id, hash, size, ref_count) "
             + "select :ownerId, t.hash, t.size, t.cnt "
@@ -36,8 +36,7 @@ interface SpringDataBlockRepository extends JpaRepository<BlockJpaEntity, BlockJ
     void referenceAll(@Param("ownerId") UUID ownerId, @Param("hashes") String[] hashes,
                       @Param("sizes") Integer[] sizes, @Param("counts") Integer[] counts);
 
-    // Locks in hash order, then decrements; stamps unreferenced_at when the count reaches 0.
-    // Returns how many hashes had no row (should be 0).
+    // 해시 순서로 잠근 뒤 줄이며, 행이 없던 해시 수를 반환한다(정상이면 0)
     @Query(value = "with refs as (select t.hash, t.cnt from unnest(cast(:hashes as varchar[]), cast(:counts as int[])) "
             + "as t(hash, cnt)), "
             + "locked as materialized (select b.hash, r.cnt from block b join refs r "
@@ -50,9 +49,8 @@ interface SpringDataBlockRepository extends JpaRepository<BlockJpaEntity, BlockJ
     long releaseAll(@Param("ownerId") UUID ownerId, @Param("hashes") String[] hashes,
                     @Param("counts") Integer[] counts, @Param("now") LocalDateTime now);
 
-    // release() for every block of these files in one statement. MATERIALIZED keeps the ordered lock
-    // a separate pass; the UPDATE joins only `locked` so the planner can't pick a nested loop.
-    // Returns how many referenced blocks had no row (should be 0).
+    // MATERIALIZED로 잠금 순서를 지키고 UPDATE는 locked만 조인해 nested loop
+    // 계획을 피한다. 행이 없던 블록 수를 반환한다(정상이면 0).
     @Query(value = "with refs as (select v.owner_id, vb.hash, count(*) as cnt from file_version v "
             + "join file_version_block vb on vb.version_id = v.id where v.file_id = any(:fileIds) "
             + "group by v.owner_id, vb.hash), "
@@ -65,7 +63,7 @@ interface SpringDataBlockRepository extends JpaRepository<BlockJpaEntity, BlockJ
             nativeQuery = true)
     long releaseAllOf(@Param("fileIds") UUID[] fileIds, @Param("now") LocalDateTime now);
 
-    // SKIP LOCKED, because a row a commit holds is about to be referenced again.
+    // 커밋이 잡은 행은 곧 다시 참조되므로 건너뛴다
     @Query(value = "select * from block where ref_count = 0 and unreferenced_at < :cutoff "
             + "order by unreferenced_at limit :limit for update skip locked",
             nativeQuery = true)

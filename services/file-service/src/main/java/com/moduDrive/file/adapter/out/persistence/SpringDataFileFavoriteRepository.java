@@ -16,7 +16,7 @@ interface SpringDataFileFavoriteRepository extends JpaRepository<FileFavoriteJpa
 
     void deleteByUserIdAndFileId(UUID userId, UUID fileId);
 
-    // A derived deleteByFileId would delete row by row.
+    // 파생 deleteByFileId는 행마다 DELETE를 보낸다
     @Modifying
     @Query(value = "delete from file_favorite where file_id = any(:fileIds)", nativeQuery = true)
     void deleteByFileIds(@Param("fileIds") UUID[] fileIds);

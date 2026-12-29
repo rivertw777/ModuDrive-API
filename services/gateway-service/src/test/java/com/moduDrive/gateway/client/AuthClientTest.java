@@ -32,8 +32,7 @@ class AuthClientTest {
 
         @Test
         void failsWithTimeoutInsteadOfHangingForever() {
-            // A response that never completes, like an auth-service GC pause or a stalled Redis
-            // lookup. Without AuthClient's TimeLimiter this Mono would never terminate.
+            // 끝나지 않는 응답이라 TimeLimiter가 없으면 Mono가 종료되지 않는다
             WebClient stallingClient = WebClient.builder()
                     .exchangeFunction(request -> Mono.never())
                     .build();

@@ -10,10 +10,7 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
-/**
- * Adds the trace id to every response, including 401/403/fallbacks. Read from the server observation:
- * the reactive chain doesn't keep the span on the committing thread.
- */
+/** 응답을 커밋하는 스레드에 span이 없을 수 있어 서버 observation에서 읽는다 */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class TraceIdResponseFilter implements WebFilter {

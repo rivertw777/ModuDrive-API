@@ -9,6 +9,6 @@ import java.util.UUID;
 
 public record FindUploadedBlocksRequest(
         @NotNull UUID ownerId,
-        // 5GB / 4MB
+        // 5GB 파일을 4MB 블록으로 나눈 개수다
         @NotNull @Size(max = 1280) List<@NotNull @Pattern(regexp = "[0-9a-f]{64}") String> hashes
 ) {}

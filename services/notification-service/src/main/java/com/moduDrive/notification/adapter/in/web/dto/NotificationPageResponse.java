@@ -4,7 +4,7 @@ import com.moduDrive.notification.application.port.in.usecase.NotificationPage;
 
 import java.util.List;
 
-/** Field names match Spring Data's {@code Page} JSON. */
+/** 필드 이름이 Spring Data {@code Page}의 JSON과 같아야 한다 */
 public record NotificationPageResponse(
         List<NotificationResponse> content,
         int number,

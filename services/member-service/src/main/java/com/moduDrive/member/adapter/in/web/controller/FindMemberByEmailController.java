@@ -17,7 +17,7 @@ class FindMemberByEmailController {
 
     private final FindMemberByEmailUseCase findMemberByEmailUseCase;
 
-    /** Only says whether the email is a member: any signed-in user can call it. */
+    /** 로그인한 누구나 호출하므로 회원인지 여부만 답한다 */
     @GetMapping("/api/v1/member/find-by-email")
     public ApiResponse<Void> findMemberByEmail(@RequestParam String email) {
         findMemberByEmailUseCase.findMemberByEmail(new FindMemberByEmailCommand(new MemberEmail(email)));

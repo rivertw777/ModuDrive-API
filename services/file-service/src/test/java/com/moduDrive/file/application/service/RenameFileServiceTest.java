@@ -90,7 +90,6 @@ class RenameFileServiceTest {
 
             File result = renameFileService.renameFile(command);
 
-            // old full path "/1/docs/report.pdf" -> new full path "/1/docs/renamed.pdf"
             then(directoryCascader).should()
                     .movePath(any(), eq("/1/docs/report.pdf"), eq("/1/docs/renamed.pdf"));
         }

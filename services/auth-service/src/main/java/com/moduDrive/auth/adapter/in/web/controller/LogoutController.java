@@ -18,7 +18,7 @@ class LogoutController {
     private final LogoutUseCase logoutUseCase;
     private final SessionCookieFactory sessionCookieFactory;
 
-    // A missing or already-expired session still ends with the cookie cleared, so this never fails.
+    // 세션이 없거나 만료돼도 쿠키는 지워야 하므로 실패하지 않는다
     @PostMapping("/api/v1/auth/logout")
     public ApiResponse<Void> logout(HttpServletRequest httpServletRequest,
                                     HttpServletResponse httpServletResponse) {

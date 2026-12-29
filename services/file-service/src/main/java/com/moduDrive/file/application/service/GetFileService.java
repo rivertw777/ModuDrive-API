@@ -41,7 +41,7 @@ class GetFileService implements GetFileUseCase {
             return FileView.owned(file);
         }
 
-        // No grant means LINK access: the owner isn't shown to a link-only visitor.
+        // 링크로만 들어온 사람에게는 소유자를 보여 주지 않는다
         FileShare grant = access.grant();
         if (grant == null) {
             MemberSummary unknown = FindMemberByIdPort.UNKNOWN_MEMBER;

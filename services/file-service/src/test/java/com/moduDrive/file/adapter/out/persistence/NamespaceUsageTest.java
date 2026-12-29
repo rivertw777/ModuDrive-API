@@ -32,8 +32,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The drive usage counter on real Postgres with real transactions: the slice's per-test rollback
- * transaction is off, so each step commits and the rows are cleaned up. */
+/** 단계마다 실제로 커밋되도록 테스트별 롤백 트랜잭션을 끄고 행을 직접 지운다 */
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({NamespacePersistenceAdapter.class, FilePersistenceAdapter.class, FileMapper.class, AuditingConfig.class})
@@ -108,7 +107,7 @@ class NamespaceUsageTest {
         @Test
         @DisplayName("동시에 20개가 1MiB씩 더해도 10MiB 한도에서 정확히 10개만 성공한다")
         void concurrentAddsNeverPassTheQuota() throws Exception {
-            // A thread each, so all 20 really are in flight at once (the common pool has cores - 1).
+            // 공용 풀은 코어 수만큼만 돌아 20개가 동시에 실행되지 않으므로 스레드를 따로 둔다
             ExecutorService pool = Executors.newFixedThreadPool(20);
             CyclicBarrier start = new CyclicBarrier(20);
             List<CompletableFuture<Boolean>> adds = IntStream.range(0, 20)

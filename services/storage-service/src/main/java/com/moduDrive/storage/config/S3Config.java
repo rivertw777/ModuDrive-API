@@ -26,12 +26,12 @@ import java.util.stream.Stream;
 @EnableConfigurationProperties(StorageProperties.class)
 public class S3Config {
 
-    /** An endpoint means LocalStack; without one, real S3 with the default credential chain. */
+    /** endpoint가 있으면 LocalStack, 없으면 실제 S3를 쓴다 */
     @Bean
     public S3Client s3Client(StorageProperties properties, OpenTelemetry openTelemetry, BulkheadRegistry bulkheads) {
         StorageProperties.S3Properties s3 = properties.getS3();
         boolean customEndpoint = StringUtils.hasText(s3.getEndpoint());
-        // A connection per bulkhead seat; the SDK default (50) is smaller.
+        // SDK 기본 커넥션 수(50)가 bulkhead 자리보다 적다
         int connections = Stream.of("s3Lookup", "s3Read", "s3Delete")
                 .mapToInt(name -> bulkheads.bulkhead(name).getBulkheadConfig().getMaxConcurrentCalls())
                 .sum();
@@ -54,7 +54,7 @@ public class S3Config {
         }
         S3Client client = builder.build();
 
-        // Real buckets are provisioned by Terraform and the task role has no CreateBucket permission.
+        // 실제 버킷은 Terraform이 만들며 태스크 역할에는 CreateBucket 권한이 없다
         if (customEndpoint) {
             createBucketIfMissing(client, s3.getBucket(), s3.getRegion());
         }
@@ -80,7 +80,7 @@ public class S3Config {
         try {
             client.headBucket(b -> b.bucket(bucket));
         } catch (NoSuchBucketException e) {
-            // S3 wants the region spelled out for every region but us-east-1, its default.
+            // us-east-1이 아니면 S3에 리전을 지정해야 한다
             try {
                 client.createBucket(b -> {
                     b.bucket(bucket);
@@ -89,7 +89,7 @@ public class S3Config {
                     }
                 });
             } catch (BucketAlreadyOwnedByYouException ignored) {
-                // LocalStack's init script created it between our head and create.
+                // 확인과 생성 사이에 LocalStack의 init 스크립트가 만들었다
             }
         }
     }

@@ -18,7 +18,7 @@ class PurgeFileService implements PurgeFileUseCase {
     private final FileAccessGuard fileAccessGuard;
     private final FilePurger filePurger;
 
-    // Not @Transactional because purgeRoot opens its own.
+    // purgeRoot가 트랜잭션을 직접 연다
     @Override
     public void purgeFile(PurgeFileCommand command) {
         File file = findFilePort.findById(command.getFileId())

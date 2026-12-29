@@ -6,7 +6,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-/** No {@code svg}, because as a top-level document it runs {@code <script>}. */
+/** svg는 문서로 열리면 script가 실행되므로 넣지 않는다 */
 final class FileMimeTypes {
 
     private static final Map<String, MediaType> BY_EXTENSION = Map.ofEntries(
@@ -39,7 +39,7 @@ final class FileMimeTypes {
                 : BY_EXTENSION.getOrDefault(ext, MediaType.APPLICATION_OCTET_STREAM);
     }
 
-    /** ASCII {@code filename=} plus RFC 6266 {@code filename*} for non-ASCII names. */
+    /** ASCII가 아닌 이름을 위해 RFC 6266의 {@code filename*}을 함께 보낸다 */
     static String inlineDisposition(String fileName) {
         String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
         String asciiFallback = fileName.replaceAll("[^\\x20-\\x7E]", "_");

@@ -17,7 +17,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Transactional outbox, opt-in via {@code modudrive.messaging.outbox.enabled}. */
 @AutoConfiguration
 @AutoConfigurationPackage
 @ConditionalOnClass(EntityManagerFactory.class)

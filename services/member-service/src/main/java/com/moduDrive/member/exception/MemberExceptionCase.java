@@ -13,7 +13,7 @@ public enum MemberExceptionCase implements ExceptionCase {
     MEMBER_NOT_FOUND(HttpStatus.BAD_REQUEST, "회원 정보를 찾을 수 없습니다."),
     INVALID_CREDENTIALS(HttpStatus.BAD_REQUEST, "이메일 또는 비밀번호가 일치하지 않습니다."),
     INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "인증 코드가 일치하지 않습니다."),
-    // 410 so WEB can tell "type it again" from "this code is gone, ask for a new one" without parsing the message.
+    // WEB이 코드를 다시 입력할지 새로 받을지 상태 코드로 구분한다
     VERIFICATION_CODE_EXPIRED(HttpStatus.GONE, "인증 코드가 만료되었습니다. 코드를 다시 받아 주세요."),
     VERIFICATION_ATTEMPTS_EXCEEDED(HttpStatus.GONE, "인증 코드 입력 횟수를 초과했습니다. 코드를 다시 받아 주세요."),
     EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "이메일 인증이 완료되지 않았습니다."),

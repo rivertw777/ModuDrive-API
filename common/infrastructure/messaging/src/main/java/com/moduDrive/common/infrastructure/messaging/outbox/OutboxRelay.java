@@ -25,19 +25,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Sends PENDING {@code outbox_event} rows in batches per queue, at least once, with the row id as deduplication id.
- * A transient failure leaves the rest for the next tick, and a {@link PermanentPublishException} marks the row FAILED.
- * {@code FOR UPDATE SKIP LOCKED} lets several instances run at once.
- */
+/** 최소 한 번 전송하며, {@code FOR UPDATE SKIP LOCKED}로 여러 인스턴스가 동시에 돌 수 있다 */
 @Slf4j
 class OutboxRelay {
 
     static final int BATCH_SIZE = 100;
-    // SQS's SendMessageBatch limit.
+    // SQS SendMessageBatch의 한도다
     static final int SEND_BATCH_SIZE = 10;
     static final Duration SENT_RETENTION = Duration.ofDays(7);
-    // Hibernate's value for SKIP LOCKED (org.hibernate.Timeouts.SKIP_LOCKED_MILLI).
+    // Hibernate가 SKIP LOCKED로 해석하는 값이다
     private static final int SKIP_LOCKED = -2;
     private static final TypeReference<Map<String, String>> TRACE_HEADERS = new TypeReference<>() {};
 
@@ -60,7 +56,6 @@ class OutboxRelay {
         this.metrics = metrics;
     }
 
-    // Polls every second, so an event waits up to ~1s.
     void start() {
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("outbox-relay").factory());
         executor.scheduleWithFixedDelay(() -> {
@@ -68,11 +63,11 @@ class OutboxRelay {
                 relay();
                 metrics.refresh();
             } catch (Exception e) {
-                // An escaped exception would cancel the schedule for good.
+                // 예외가 빠져나가면 이후 실행이 모두 취소된다
                 log.error("Outbox relay tick failed", e);
             }
         }, 1, 1, TimeUnit.SECONDS);
-        // Same thread as the relay, so a purge never races a send; hourly keeps each delete small.
+        // relay와 같은 스레드에서 돌아 삭제와 전송이 겹치지 않는다
         executor.scheduleWithFixedDelay(() -> {
             try {
                 purgeSent();
@@ -97,7 +92,7 @@ class OutboxRelay {
                     .setMaxResults(BATCH_SIZE)
                     .getResultList();
 
-            // Rows stay in id order within each queue; no event relies on order across queues.
+            // 순서는 큐 안에서만 지키며 큐 사이의 순서에 기대는 이벤트는 없다
             Map<String, List<Rebuilt>> byQueue = new LinkedHashMap<>();
             for (OutboxEventJpaEntity row : rows) {
                 try {
@@ -105,7 +100,7 @@ class OutboxRelay {
                             ClassUtils.forName(row.getPayloadType(), ClassUtils.getDefaultClassLoader()));
                     byQueue.computeIfAbsent(row.getQueue(), q -> new ArrayList<>()).add(new Rebuilt(row, event));
                 } catch (Exception e) {
-                    // Retrying won't fix it (e.g. the event class was renamed while the row waited).
+                    // 이벤트 클래스 이름이 바뀐 경우처럼 재시도해도 풀리지 않는다
                     log.error("Outbox row can't be rebuilt, parking it: id={}, type={}", row.getId(), row.getPayloadType(), e);
                     row.markFailed(e);
                 }
@@ -122,7 +117,7 @@ class OutboxRelay {
         });
     }
 
-    /** @return false when a transient failure means the rest should wait for the next tick */
+    /** false면 일시적 실패이므로 나머지는 다음 실행에 보낸다 */
     private boolean sendBatch(String queue, List<Rebuilt> batch) {
         List<TracedSend> sends = new ArrayList<>(batch.size());
         Map<String, RuntimeException> failures;
@@ -133,8 +128,7 @@ class OutboxRelay {
             failures = messagePublisher.publishBatch(queue, sends.stream().map(TracedSend::message).toList());
         } catch (Exception e) {
             sends.forEach(send -> send.stop(e));
-            // Nothing known sent. One by one finds the row to blame if it's the message (too large, won't
-            // serialize), and stops at the first send if it's the broker.
+            // 하나씩 보내야 문제가 메시지에 있는지 브로커에 있는지 가려진다
             log.warn("Outbox batch send failed, sending one by one: queue={}, rows={}", queue, batch.size(), e);
             return sendEach(batch);
         }
@@ -148,7 +142,7 @@ class OutboxRelay {
             } else if (failure instanceof PermanentPublishException) {
                 park(rebuilt.row(), failure);
             } else {
-                // Its batch-mates already went out, so only this row waits for the next tick.
+                // 같은 배치의 나머지는 이미 전송돼 이 행만 다음 실행을 기다린다
                 log.warn("Outbox send failed, will retry: id={}, queue={}", rebuilt.row().getId(), queue, failure);
                 carryOn = false;
             }
@@ -173,7 +167,6 @@ class OutboxRelay {
         return true;
     }
 
-    /** Deletes SENT rows past {@link #SENT_RETENTION}. PENDING and FAILED rows are never purged. */
     void purgeSent() {
         int purged = transactionTemplate.execute(status -> entityManager
                 .createQuery("delete from OutboxEventJpaEntity e where e.status = :sent and e.sentAt < :cutoff")
@@ -185,7 +178,7 @@ class OutboxRelay {
         }
     }
 
-    /** Spring Cloud AWS doesn't trace batch sends, so the relay and producer spans are opened here. */
+    /** Spring Cloud AWS가 배치 전송을 추적하지 않아 span을 직접 연다 */
     private TracedSend startSend(String queue, Rebuilt rebuilt) {
         Map<String, String> stored = traceHeaders(rebuilt.row());
         Observation relay = relayObservation(stored).start();
@@ -200,7 +193,7 @@ class OutboxRelay {
                 rebuilt.event(), injected.isEmpty() ? stored : injected));
     }
 
-    /** Unreadable headers cost the trace, not the send: retrying can't fix them and the row would block every tick. */
+    /** 읽을 수 없는 헤더 때문에 전송이 막히지 않도록 trace만 포기한다 */
     private Map<String, String> traceHeaders(OutboxEventJpaEntity row) {
         if (row.getTraceHeaders() == null) {
             return Map.of();
@@ -218,12 +211,11 @@ class OutboxRelay {
     }
 
     private void send(OutboxEventJpaEntity row, Object event) {
-        // An Observation, not a span in scope: the async publisher parents its send span on the current Observation.
+        // 비동기 publisher가 현재 Observation을 부모로 삼으므로 span이 아닌 Observation을 연다
         relayObservation(traceHeaders(row))
                 .observe(() -> messagePublisher.publish(row.getQueue(), deduplicationId(row), event));
     }
 
-    /** Continues the trace of the request that recorded the row. */
     private Observation relayObservation(Map<String, String> traceHeaders) {
         ReceiverContext<Map<String, String>> context = new ReceiverContext<>(Map::get);
         context.setCarrier(traceHeaders);
@@ -250,7 +242,6 @@ class OutboxRelay {
         }
     }
 
-    /** The broker error itself, not the wrappers around it. */
     private static Throwable rootCause(Throwable failure) {
         Throwable cause = failure;
         while (cause.getCause() != null && cause.getCause() != cause) {

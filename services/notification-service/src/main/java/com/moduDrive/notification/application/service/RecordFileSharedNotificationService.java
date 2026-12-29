@@ -19,7 +19,6 @@ class RecordFileSharedNotificationService implements RecordFileSharedNotificatio
     private final FindNotificationPort findNotificationPort;
     private final SaveNotificationPort saveNotificationPort;
 
-    /** A concurrent duplicate hits the {@code event_id} unique constraint and is swallowed here. */
     @Transactional
     @Override
     public void recordFileSharedNotification(RecordFileSharedNotificationCommand command) {
@@ -35,7 +34,7 @@ class RecordFileSharedNotificationService implements RecordFileSharedNotificatio
         try {
             saveNotificationPort.insertNotification(notification);
         } catch (DuplicateKeyException e) {
-            // Only the unique-key violation. Other constraint failures mean a malformed event and must propagate.
+            // 유니크 위반만 무시하며, 다른 제약 위반은 잘못된 이벤트이므로 전파한다
             log.debug("Notification already recorded concurrently: eventId={}", command.getEventId().value());
         }
     }

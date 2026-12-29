@@ -1,9 +1,7 @@
-# AWS counterpart of .docker/observability/otel-collector-config.yaml. Exports to Grafana Cloud.
-# Rendered by Terraform: $${...} is Terraform's.
+# .docker/observability/otel-collector-config.yaml의 AWS판이므로 함께 바꾼다. $${...}는 Terraform이 채운다.
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
-  # The token is the task's GRAFANA_CLOUD_TOKEN (from SSM); each endpoint has its own user.
   basicauth/otlp:
     client_auth:
       username: "${grafana_cloud.otlp_user}"
@@ -12,7 +10,7 @@ extensions:
     client_auth:
       username: "${grafana_cloud.prometheus_user}"
       password: $${env:GRAFANA_CLOUD_TOKEN}
-  # Task IPs change on every deploy, so targets are discovered.
+  # 배포할 때마다 태스크 IP가 바뀌므로 대상을 찾아서 수집한다
   ecs_observer:
     cluster_name: ${cluster}
     cluster_region: ${region}
@@ -36,15 +34,15 @@ receivers:
           file_sd_configs:
             - files: [/tmp/ecs_sd_targets.yaml]
           relabel_configs:
-            # "member-service" ...: what the alert rules and messages name a service by (instance is a task IP).
+            # instance가 태스크 IP라서 알림은 이 이름으로 서비스를 가리킨다
             - source_labels: [__meta_ecs_container_name]
               target_label: service
-          # Only what the alerts and dashboards read. A new alert's metric must be added here first.
+          # 여기 없는 지표는 버려지므로 새 알림이 쓰는 지표를 먼저 추가한다
           metric_relabel_configs:
             - source_labels: [__name__]
               regex: 'modudrive_.*|resilience4j_circuitbreaker_state|resilience4j_circuitbreaker_not_permitted_calls_total|resilience4j_circuitbreaker_calls_seconds_count|resilience4j_retry_calls_total|resilience4j_timelimiter_calls_total|http_client_requests_seconds_.*|spring_cloud_gateway_requests_seconds_.*|http_server_requests_seconds_.*|jvm_memory_used_bytes|jvm_memory_max_bytes|jvm_gc_live_data_size_bytes|jvm_gc_max_data_size_bytes|jvm_gc_pause_seconds_.*|jvm_threads_live_threads|jvm_classes_loaded_classes|process_cpu_usage|hikaricp_connections_.*|lettuce_seconds_.*'
               action: keep
-            # Feign's labels renamed to the server metrics' uri, status, method.
+            # Feign의 라벨 이름을 서버 지표의 uri, status, method에 맞춘다
             - source_labels: [http_url]
               regex: '(.+)'
               target_label: uri
@@ -59,15 +57,14 @@ receivers:
 
 processors:
   batch: {}
-  # AWS SDK spans carry no peer.service.
+  # AWS SDK span에는 peer.service가 없어 직접 채운다
   transform/aws-peer-service:
     trace_statements:
       - set(span.attributes["peer.service"], span.attributes["rpc.service"]) where span.attributes["rpc.system"] == "aws-api" and span.attributes["peer.service"] == nil
-  # Errors, over 1s, and 5% of the rest. decision_wait outlasts the gateway's 15s time limiter.
+  # 느린 요청의 span이 모두 도착하도록 decision_wait를 gateway의 15초 제한보다 길게 둔다
   tail_sampling:
     decision_wait: 30s
     policies:
-      # Health checks and scrapes are dropped.
       - name: health-checks
         type: drop
         drop:
@@ -78,7 +75,7 @@ processors:
                 key: uri
                 values: ['/actuator/.*', '/readyz']
                 enabled_regex_matching: true
-      # The health check's Redis INFO is a trace of its own.
+      # 헬스 체크의 Redis INFO는 별도 trace가 된다
       - name: redis-health-checks
         type: drop
         drop:
@@ -92,7 +89,7 @@ processors:
         type: status_code
         status_code:
           status_codes: [ERROR]
-      # Spring doesn't mark a handled 5xx span as ERROR.
+      # Spring은 처리된 5xx의 span을 ERROR로 표시하지 않는다
       - name: server-errors
         type: string_attribute
         string_attribute:
@@ -109,12 +106,11 @@ processors:
           sampling_percentage: 5
 
 exporters:
-  # Traces to Tempo and logs to Loki, through the stack's OTLP gateway (/v1/traces, /v1/logs).
   otlp_http/grafana-cloud:
     endpoint: ${grafana_cloud.otlp_url}
     auth:
       authenticator: basicauth/otlp
-  # Metrics by remote write rather than OTLP, so they land with the same names and labels as local.
+  # OTLP로 보내면 지표 이름과 라벨이 로컬과 달라져 remote write를 쓴다
   prometheus_remote_write:
     endpoint: ${grafana_cloud.prometheus_url}/api/prom/push
     auth:
@@ -131,7 +127,6 @@ service:
       receivers: [prometheus]
       processors: [batch]
       exporters: [prometheus_remote_write]
-    # Logs are not sampled.
     logs:
       receivers: [otlp]
       processors: [batch]

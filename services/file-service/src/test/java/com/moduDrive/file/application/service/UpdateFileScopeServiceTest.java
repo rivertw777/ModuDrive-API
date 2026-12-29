@@ -103,7 +103,7 @@ class UpdateFileScopeServiceTest {
             assertThat(result.getLinkRole()).isNull();
         }
 
-        // Email invites are never touched by a scope change: the service has no FileShare port.
+        // 범위 변경은 이메일 초대를 건드리지 않아 서비스에 FileShare port가 없다
     }
 
     @Nested
@@ -133,7 +133,7 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void doesNotSweepWhenTheDirectoryWasAlreadyRestricted() {
-            // A RESTRICTED->RESTRICTED request must not sweep descendants; that would kill their own link scopes for no change.
+            // 바뀐 것이 없을 때 하위를 제한하면 하위의 링크 공유가 사라진다
             File directory = File.withId(new FileId(fileId), new FileNamespaceId(namespaceId),
                     new FileName("a"), new FilePath("/"), new FileOwnerId(ownerId),
                     null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
@@ -147,7 +147,6 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void leavesDescendantsAloneWhenRestrictingAPlainFile() {
-            // makeFile() is a leaf file, not a directory: no subtree to sweep.
             File linkedFile = makeFile();
             linkedFile.enableLinkSharing();
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(linkedFile));
@@ -175,7 +174,7 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void restrictsTheAncestorToo() {
-            // FileAccessGuard's link fallback still gives VIEWER through the ancestor, so leaving it LINK would answer RESTRICTED for a public file.
+            // 조상이 LINK로 남으면 응답은 RESTRICTED인데 파일은 계속 공개된다
             File linkedFile = makeFile();
             linkedFile.enableLinkSharing();
             File ancestor = makeLinkedAncestor("a", "/");
@@ -192,7 +191,7 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void sweepsTheAncestorsOwnSubtreeToo() {
-            // Restricting the ancestor must make everything under it non-public, including a sibling with its own LINK scope.
+            // 자체 링크가 있는 형제 파일도 함께 비공개가 돼야 한다
             File linkedFile = makeFile();
             linkedFile.enableLinkSharing();
             File ancestor = makeLinkedAncestor("a", "/");
@@ -207,8 +206,7 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void sweepsOnlyTheRootMostLinkedAncestorsSubtree() {
-            // g(LINK) > p(LINK) > the file. Sweeping g already reaches p and everything under it, so
-            // sweeping p again would rewrite the same rows twice.
+            // 위쪽 g를 제한하면 p의 하위까지 포함되므로 p를 다시 처리하면 안 된다
             File linkedFile = makeFile();
             linkedFile.enableLinkSharing();
             File grandParent = makeLinkedAncestor("g", "/");
@@ -226,7 +224,7 @@ class UpdateFileScopeServiceTest {
 
         @Test
         void cleansTheAncestorEvenWhenTheFileWasAlreadyRestricted() {
-            // A no-op for the file itself, but the ancestor check must still run.
+            // 파일은 바뀌지 않아도 조상 확인은 실행돼야 한다
             File alreadyRestricted = makeFile();
             File ancestor = makeLinkedAncestor("a", "/");
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(alreadyRestricted));

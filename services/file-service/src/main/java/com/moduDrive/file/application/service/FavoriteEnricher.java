@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Fills the {@code favorite} flag for one caller, one query per list. */
 @Component
 @RequiredArgsConstructor
 class FavoriteEnricher {

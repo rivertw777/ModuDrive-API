@@ -10,10 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Saves the event to {@code outbox_event} for {@link OutboxRelay} to send. Joins the caller's transaction
- * (or opens one), so the event commits or rolls back with the business change.
- */
+/** 호출자의 트랜잭션에 참여해 이벤트가 비즈니스 변경과 함께 커밋되거나 롤백된다 */
 public class OutboxEventRecorder {
 
     private final EntityManager entityManager;

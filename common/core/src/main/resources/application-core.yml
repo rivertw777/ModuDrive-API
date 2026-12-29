@@ -1,6 +1,5 @@
-# Imported by every service (spring.config.import in each application.yml).
 spring:
-  # Concurrency is bounded by the Hikari pool, Feign's connection pool and the bulkheads.
+  # 동시 실행 수는 Hikari 풀, Feign 커넥션 풀, bulkhead가 제한한다
   threads:
     virtual:
       enabled: true

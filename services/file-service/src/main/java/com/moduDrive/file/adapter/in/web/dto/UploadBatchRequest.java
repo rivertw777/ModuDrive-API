@@ -20,7 +20,7 @@ public record UploadBatchRequest(
         Map<String, @NotNull ConflictResolution> resolutions
 ) {
     public record Item(
-            /** The cap also bounds nesting depth, so parsing can't go quadratic. */
+            /** 길이 제한이 중첩 깊이도 막아 파싱이 제곱으로 느려지지 않는다 */
             @NotBlank @Size(max = 255) String relativePath,
             @NotNull Boolean directory,
 

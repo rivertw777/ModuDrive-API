@@ -70,8 +70,7 @@ class ListTrashServiceTest {
 
         @Test
         void hidesDescendantsOfADeletedDirectory() {
-            // "폴더" (deleted, at /1) and "b.txt" nested inside it (deleted, path "/1/폴더") were
-            // both cascaded to TRASHED when the folder was trashed: only the folder is a trash root.
+            // 폴더와 함께 버려진 하위 파일은 휴지통 최상위에 나오지 않아야 한다
             File directory = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
                     new FileName("폴더"), new FilePath("/1"),
                     new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(true));

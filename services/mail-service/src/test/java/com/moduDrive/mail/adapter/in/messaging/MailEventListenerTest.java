@@ -72,7 +72,7 @@ class MailEventListenerTest {
             try {
                 listener.onSignUpVerificationRequested(event, "outbox-1");
             } catch (IllegalStateException expected) {
-                // the listener lets it out so the message is retried
+                // 재시도되도록 리스너가 예외를 그대로 던진다
             }
 
             then(processedEvents).should().release(MemberQueues.SIGN_UP_VERIFICATION_MAIL_REQUESTED, "outbox-1");

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Anonymous. Bound as String so a malformed value 404s like a wrong one. */
+/** 잘못된 형식도 틀린 값과 같이 404가 되도록 String으로 받는다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

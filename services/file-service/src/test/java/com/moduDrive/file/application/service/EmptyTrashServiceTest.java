@@ -70,7 +70,7 @@ class EmptyTrashServiceTest {
 
             then(filePurger).should().purgeRoot(file, userId);
             then(filePurger).should().purgeRoot(directory, userId);
-            // nestedFile is under the purged directory, not a root; DirectoryCascader.purge (inside FilePurger) handles it.
+            // 하위 항목은 FilePurger 안에서 함께 지워진다
             then(filePurger).should(Mockito.never()).purgeRoot(eq(nestedFile), any());
         }
     }

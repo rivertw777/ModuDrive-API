@@ -4,8 +4,7 @@ services:
 
   postgres:
     image: postgres:18-alpine
-    # Statements past 500ms are logged with their plan, without parameter values (they carry PII).
-    # Lock waits past 1s are logged with the holder's PID.
+    # 파라미터 값은 개인정보가 될 수 있어 느린 쿼리 로그에 남기지 않는다
     command: >
       postgres
       -c shared_preload_libraries=pg_stat_statements,auto_explain
@@ -24,7 +23,6 @@ services:
       - POSTGRES_DB=postgres
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      # Per-service logins, created by postgres/postgres_init.sh
       - MEMBER_DB_PASSWORD=${MEMBER_DB_PASSWORD:?}
       - FILE_DB_PASSWORD=${FILE_DB_PASSWORD:?}
       - NOTIFICATION_DB_PASSWORD=${NOTIFICATION_DB_PASSWORD:?}
@@ -57,7 +55,6 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Local inbox for every mail LocalStack's SES accepts: http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.31.4
     networks:
@@ -66,18 +63,18 @@ services:
       - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
-  # LocalStack's own SMTP relay is Ultimate-plan only.
+  # LocalStack의 자체 SMTP 전달은 Ultimate 요금제에서만 된다
   ses-to-mailpit:
     image: python:3.13-alpine
     networks:
       - modudrive_network
     command: ["python", "-u", "/app/ses-to-mailpit.py"]
     volumes:
-      # The folder, not the file: a single-file mount breaks once the file is replaced (see localstack below).
+      # 파일 하나만 마운트하면 파일이 교체됐을 때 연결이 끊긴다
       - ./mailpit:/app:ro
     restart: unless-stopped
 
-  # SQS, S3, SES and SNS. In memory only: after a restart, `make reset` (Postgres keeps the file rows).
+  # 메모리에만 저장하므로 재시작하면 make reset으로 Postgres의 파일 행까지 비워야 한다
   localstack:
     image: localstack/localstack:2026.08.3
     networks:
@@ -91,14 +88,14 @@ services:
       - AWS_DEFAULT_REGION=${SQS_REGION}
       - STORAGE_S3_BUCKET=${STORAGE_S3_BUCKET}
       - STORAGE_S3_REGION=${STORAGE_S3_REGION}
-      # The browser PUTs blocks to the bucket from here.
+      # 브라우저가 이 주소에서 버킷으로 블록을 PUT한다
       - CLIENT_URL=${CLIENT_URL}
-      # Check presigned URL signatures like AWS does.
+      # AWS처럼 presigned URL의 서명을 검사하게 한다
       - S3_SKIP_SIGNATURE_VALIDATION=0
       - MAIL_FROM=${MAIL_FROM}
     volumes:
       - localstack_data:/var/lib/localstack
-      # The folder, not the file: a single-file mount breaks on a Docker Desktop (WSL) restart and exits 127.
+      # 파일 하나만 마운트하면 Docker Desktop(WSL) 재시작 뒤 127로 종료된다
       - ./localstack:/etc/localstack/init/ready.d:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -sf localhost:4566/_localstack/init/ready | grep -Eq '\"completed\": *true'"]

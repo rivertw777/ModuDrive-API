@@ -32,7 +32,7 @@ class FallbackController {
     }
 
     private ResponseEntity<ApiResponse<Object>> handleCircuitBreakerException(Throwable ex) {
-        // A 504 from the service is answered like the gateway's own timeout.
+        // 서비스의 504도 gateway의 시간 초과와 같은 답을 준다
         if (ex instanceof TimeoutException
                 || ex instanceof HttpStatusCodeException e && e.getStatusCode().value() == 504) {
             return createErrorResponse(CircuitBreakerExceptionCase.CONNECTION_TIMEOUT);

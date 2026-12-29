@@ -21,7 +21,7 @@ public class BaseTimeEntity {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    /** From the {@code X_USER_ID} header (AuditingConfig#auditorAware); null outside an HTTP request. */
+    /** HTTP 요청 밖에서는 null이다 */
     @CreatedBy
     @Column(updatable = false)
     private UUID createdBy;
@@ -37,7 +37,7 @@ public class BaseTimeEntity {
     @Column
     private LocalDateTime deletedAt;
 
-    /** Set by the caller that soft-deletes; Spring Data has no {@code @DeletedBy}. */
+    /** Spring Data에 {@code @DeletedBy}가 없어 소프트 삭제하는 쪽이 직접 넣는다 */
     @Column
     private UUID deletedBy;
 

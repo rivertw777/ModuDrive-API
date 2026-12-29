@@ -10,7 +10,7 @@ SEARCHERS = int(os.environ.get("SEARCHERS", "20"))
 SECONDS = int(os.environ.get("SECONDS", "60"))
 QUERY = os.environ.get("QUERY", "회의록_123")
 METRICS = "http://file-service:9464/actuator/prometheus"
-MARK = 1000000000000000  # quota 1e15: scenario.sh cleanup deletes these drives
+MARK = 1000000000000000  # scenario.sh cleanup이 이 용량으로 벤치 드라이브를 찾아 지운다
 BIG_USER = uuid.uuid5(uuid.NAMESPACE_URL, "modudrive-bench/slow-query/big")
 SMALL_USER = uuid.uuid5(uuid.NAMESPACE_URL, "modudrive-bench/slow-query/small")
 WORDS = "회의록 보고서 견적서 계약서 기획안 report invoice draft final photo notes budget".split()
@@ -29,7 +29,7 @@ def drive(cur, user, files):
                 "values (%s,%s,%s,%s,%s,now(),now(),false)", (ns, user, f"/{user}", MARK, files * 1000))
     words = "array[" + ",".join(f"'{w}'" for w in WORDS) + "]"
     exts = "array[" + ",".join(f"'{e}'" for e in EXTS) + "]"
-    # %%: psycopg reads a lone % as a placeholder.
+    # psycopg가 % 하나를 자리 표시로 읽어 %%로 쓴다
     name = f"({words})[1+g%%{len(WORDS)}]||'_'||g||'.'||({exts})[1+(g/{len(WORDS)})%%{len(EXTS)}]"
     path = "'/'" if files <= 1000 else "'/d'||(g%%1000)"
     cur.execute(f"insert into file({COLS}) select gen_random_uuid(),%s,%s,{name},{path},false,1000,null,'UPLOADED',"
@@ -67,7 +67,6 @@ def main():
     search = f"/api/v1/files/search?query={urllib.parse.quote(QUERY)}"
     folder = "/api/v1/directories?path=%2F"
 
-    # Alone first, for one search's time and the folder list's normal time (after a warm-up each).
     http("GET", search, BIG_USER), http("GET", folder, SMALL_USER)
     s, alone_search, body = http("GET", search, BIG_USER)
     hits = len(json.loads(body)["data"]) if s == 200 else None
@@ -83,8 +82,7 @@ def main():
             searches.append({"status": st, "ms": ms})
 
     def probe():
-        # One thread per call, each at its own second, so a call stuck for 3s doesn't push the later ones
-        # past the load.
+        # 3초씩 막힌 호출이 뒤의 호출을 밀지 않도록 호출마다 스레드를 쓴다
         def call(i):
             st, ms, _ = http("GET", folder, SMALL_USER)
             probes.append({"at": i, "status": st, "ms": ms})

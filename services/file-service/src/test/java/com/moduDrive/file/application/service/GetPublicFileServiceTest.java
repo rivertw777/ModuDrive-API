@@ -21,8 +21,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 
-/** Token validation itself lives in {@link PublicFileResolverTest}; this only pins that the use
- * case defers to it rather than re-deriving the rules. */
+/** 토큰 검증은 {@link PublicFileResolverTest}가 맡고 여기서는 위임만 확인한다 */
 @ExtendWith(MockitoExtension.class)
 class GetPublicFileServiceTest {
 

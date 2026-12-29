@@ -1,25 +1,19 @@
-# Monitoring. Metrics, logs and traces go to Grafana Cloud, with the same alert rules as local.
-# AWS-side alarms go to one SNS topic that a small Lambda posts to Discord.
 locals {
-  # The rules in monitoring/alert-rules.yaml use the same queries and thresholds as
-  # .docker/observability/alert-rules.yaml, with only the hints changed for AWS.
+  # 규칙은 .docker/observability/alert-rules.yaml과 같으며 안내 문구만 AWS용이다
   alert_rules = templatefile("${path.module}/monitoring/alert-rules.yaml", {
     project  = var.project
     services = keys(local.service_ports)
   })
 }
 
-# ---------------------------------------------------------------------------------------------------
-# Grafana Cloud. The token (access policy with metrics, logs, traces, rules and alerts write) is made
-# on grafana.com and put by hand before the first apply:
-#   aws ssm put-parameter --name /<project>/GRAFANA_CLOUD_TOKEN --type SecureString --value <token>
+# grafana.com에서 metrics, logs, traces, rules, alerts 쓰기 권한으로 만들고 첫 apply 전에 직접 넣는다
+# aws ssm put-parameter --name /<project>/GRAFANA_CLOUD_TOKEN --type SecureString --value <token>
 data "aws_ssm_parameter" "grafana_cloud_token" {
   name = "/${var.project}/GRAFANA_CLOUD_TOKEN"
 }
 
-# Dashboards go through the stack's Grafana API, which takes a Grafana service account token (Admin: setting
-# the org's home dashboard needs it), also made by hand:
-#   aws ssm put-parameter --name /<project>/GRAFANA_SETUP_TOKEN --type SecureString --value <glsa_…>
+# 조직의 홈 대시보드를 바꾸려면 Admin 권한이 필요하며 첫 apply 전에 직접 넣는다
+# aws ssm put-parameter --name /<project>/GRAFANA_SETUP_TOKEN --type SecureString --value <glsa_…>
 data "aws_ssm_parameter" "grafana_setup_token" {
   name = "/${var.project}/GRAFANA_SETUP_TOKEN"
 }
@@ -34,8 +28,7 @@ data "aws_ssm_parameter" "heartbeat_url" {
   name = aws_ssm_parameter.heartbeat_url.name
 }
 
-# Rules and alertmanager config go up through the Mimir APIs, since the AWS provider has no say there. The
-# rule namespace is replaced whole, so a group dropped here is dropped there too.
+# AWS provider로는 올릴 수 없어 Mimir API를 쓰며, 네임스페이스를 통째로 바꿔 여기서 뺀 그룹은 지워진다
 resource "terraform_data" "grafana_cloud_alerts" {
   triggers_replace = [
     local.alert_rules,
@@ -70,8 +63,7 @@ resource "terraform_data" "grafana_cloud_alerts" {
   }
 }
 
-# The local dashboards (.docker/observability/grafana/dashboards/) into the ModuDrive folder. The folder is
-# synced whole, as local provisions it: a dashboard whose file is gone is deleted there too.
+# 폴더를 통째로 맞추므로 파일이 없어진 대시보드는 Grafana에서도 지워진다
 locals {
   dashboards = { for f in fileset("${path.module}/../.docker/observability/grafana/dashboards", "*.json") :
   f => file("${path.module}/../.docker/observability/grafana/dashboards/${f}") }
@@ -98,7 +90,7 @@ resource "terraform_data" "grafana_cloud_dashboards" {
       try:
           call("POST", "/api/folders", {"uid": "modudrive", "title": "ModuDrive"})
       except urllib.error.HTTPError as e:
-          if e.code not in (409, 412):  # already there
+          if e.code not in (409, 412):  # 이미 있다
               raise
       uids = set()
       for name, text in os.environ.items():
@@ -109,7 +101,7 @@ resource "terraform_data" "grafana_cloud_dashboards" {
       for hit in call("GET", "/api/search?type=dash-db&folderUIDs=modudrive"):
           if hit["uid"] not in uids:
               call("DELETE", "/api/dashboards/uid/" + hit["uid"])
-      # PUT replaces every preference, so the home dashboard and the time zone for Explore and traces are set together.
+      # PUT이 모든 설정을 덮어쓰므로 홈 대시보드와 시간대를 함께 보낸다
       call("PUT", "/api/org/preferences", {"homeDashboardUID": "modudrive-overview", "timezone": "Asia/Seoul"})
     EOT
     environment = merge(
@@ -123,8 +115,7 @@ resource "terraform_data" "grafana_cloud_dashboards" {
 }
 
 locals {
-  # .docker/observability/alertmanager.yml with the webhook URLs inline: a hosted alertmanager reads no files.
-  # A channel whose URL isn't in yet goes to service's, as it does locally.
+  # 호스팅된 alertmanager는 파일을 읽지 못해 webhook URL을 본문에 넣으며, URL이 없는 채널은 service로 보낸다
   discord_webhook = { for k, p in data.aws_ssm_parameter.discord_webhook : k => p.value }
   heartbeat_url   = data.aws_ssm_parameter.heartbeat_url.value
   grafana_cloud_alertmanager = templatefile("${path.module}/monitoring/alertmanager-grafana-cloud.yaml", {
@@ -141,9 +132,7 @@ locals {
   })
 }
 
-# ---------------------------------------------------------------------------------------------------
-# Alerts → Discord. The CloudWatch alarms and Budgets publish here. Not encrypted: they can't publish to a
-# topic under the AWS-managed SNS key, and the messages are alert text, not data.
+# CloudWatch 알람과 Budgets는 AWS 관리형 키로 암호화한 토픽에 발행하지 못한다
 resource "aws_sns_topic" "alerts" {
   name = "${var.project}-alerts"
 }
@@ -175,7 +164,7 @@ data "archive_file" "discord_forwarder" {
   output_path = "${path.module}/.terraform/discord_forwarder.zip"
 }
 
-# Outside the VPC, because it only needs SSM and Discord and shouldn't depend on the NAT it may be warning about.
+# NAT 장애도 알려야 하므로 NAT에 기대지 않도록 VPC 밖에 둔다
 resource "aws_lambda_function" "discord_forwarder" {
   function_name    = "${var.project}-discord-forwarder"
   role             = aws_iam_role.discord_forwarder.arn
@@ -244,21 +233,19 @@ resource "aws_sns_topic_subscription" "discord_forwarder" {
   endpoint  = aws_lambda_function.discord_forwarder.arn
 }
 
-# Where budget alerts and forwarder failures are mailed. Read from SSM, because the repo and its Actions logs are
-# public. Put it by hand before the first apply ("none" means no mail):
-#   aws ssm put-parameter --name /<project>/ALERT_EMAIL --type SecureString --value <address>
+# 저장소와 Actions 로그가 공개라 주소를 SSM에 두며, 첫 apply 전에 직접 넣는다("none"이면 메일을 보내지 않는다)
+# aws ssm put-parameter --name /<project>/ALERT_EMAIL --type SecureString --value <address>
 data "aws_ssm_parameter" "alert_email" {
   name = "/${var.project}/ALERT_EMAIL"
 }
 
 locals {
   alert_email = strcontains(data.aws_ssm_parameter.alert_email.value, "@") ? data.aws_ssm_parameter.alert_email.value : null
-  # Whether there is one isn't secret, and count can't take a sensitive value.
+  # count에는 민감한 값을 쓸 수 없어 주소가 있는지만 꺼낸다
   alert_mail = nonsensitive(local.alert_email != null)
 }
 
-# The forwarder failing (Discord refusing a revoked webhook, say) drops the alert after the async retries,
-# and the alarm saying so can't go through it, so it goes by mail alone.
+# forwarder가 실패했다는 알림은 forwarder로 보낼 수 없어 메일로만 보낸다
 resource "aws_sns_topic" "forwarder_failures" {
   count = local.alert_mail ? 1 : 0
 
@@ -291,14 +278,12 @@ resource "aws_cloudwatch_metric_alarm" "discord_forwarder_errors" {
   ok_actions          = [aws_sns_topic.forwarder_failures[0].arn]
 }
 
-# ---------------------------------------------------------------------------------------------------
-# AWS-side alarms, for what the app's own metrics can't see. Names stay ASCII (SNS subjects are built
-# from them); the description's "title: details" is what reaches Discord.
+# 알람 이름은 SNS 제목이 되므로 ASCII로 쓰며, Discord에는 description의 "제목: 내용"이 나온다
 locals {
   alarm_actions = [aws_sns_topic.alerts.arn]
 }
 
-# A consumer that's slow or stuck: messages wait in the queue without failing, so no DLQ alert fires.
+# 소비자가 느리거나 멈추면 메시지가 실패하지 않아 DLQ 알림이 울리지 않는다
 resource "aws_cloudwatch_metric_alarm" "queue_age" {
   for_each = local.queues
 
@@ -317,7 +302,7 @@ resource "aws_cloudwatch_metric_alarm" "queue_age" {
   ok_actions          = local.alarm_actions
 }
 
-# The ALB answers 502/503/504 itself when the gateway is down or unreachable, so the app's 5xx rule never sees them.
+# gateway가 죽으면 ALB가 직접 5xx를 답해 앱의 5xx 규칙에는 잡히지 않는다
 resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   alarm_name          = "alb-5xx"
   alarm_description   = "ALB 5xx: ALB가 5분에 5xx를 10건 넘게 직접 응답 — gateway 태스크 상태 확인"
@@ -350,7 +335,7 @@ resource "aws_cloudwatch_metric_alarm" "gateway_unhealthy" {
   ok_actions          = local.alarm_actions
 }
 
-# The NAT instance: if it stops, events, mail and new tasks wait. EC2 recovers it on its own; this says it happened.
+# EC2가 스스로 복구하므로 멈췄다는 사실만 알린다
 resource "aws_cloudwatch_metric_alarm" "nat_instance" {
   alarm_name          = "nat-instance-status"
   alarm_description   = "NAT 인스턴스 상태 검사 실패: 바깥으로 나가는 통신(SQS·SES·이미지 받기)이 멈춤 — EC2 자동 복구를 기다리거나 인스턴스 재시작"
@@ -366,9 +351,8 @@ resource "aws_cloudwatch_metric_alarm" "nat_instance" {
   ok_actions          = local.alarm_actions
 }
 
-# A task running out of room, measured by the container itself (off-heap memory included), which the app's
-# metrics can't see. CPU waits out 15 minutes because every JVM start briefly peaks above 100%.
-# Memory alarms on one 5-minute peak, because past the container limit the task is OOM-killed, not slowed.
+# JVM 기동 때 CPU가 잠깐 100%를 넘으므로 15분을 기다린다
+# 메모리는 한도를 넘으면 느려지지 않고 바로 종료되므로 5분 최댓값 한 번에 알린다
 resource "aws_cloudwatch_metric_alarm" "service_cpu" {
   for_each = local.service_ports
 
@@ -405,8 +389,7 @@ resource "aws_cloudwatch_metric_alarm" "service_memory" {
   ok_actions          = local.alarm_actions
 }
 
-# RDS and Redis from the inside. Storage needs none: it grows up to max_allocated_storage.
-# RDS runs burstable classes in unlimited mode: out of credits it isn't throttled, it bills the surplus.
+# unlimited 모드라서 크레딧이 떨어지면 느려지는 대신 추가 요금이 나간다
 resource "aws_cloudwatch_metric_alarm" "db_cpu_credit" {
   for_each = { for k, v in aws_db_instance.postgres : k => v if startswith(v.instance_class, "db.t") }
 
@@ -424,7 +407,7 @@ resource "aws_cloudwatch_metric_alarm" "db_cpu_credit" {
   ok_actions          = local.alarm_actions
 }
 
-# Under ~64 MB Postgres is swapping. Each pooled connection is a backend process (db_pool_size).
+# 약 64MB 아래면 Postgres가 스왑하며, 커넥션마다 프로세스가 하나씩 뜬다(db_pool_size)
 resource "aws_cloudwatch_metric_alarm" "db_memory" {
   for_each = aws_db_instance.postgres
 
@@ -442,7 +425,7 @@ resource "aws_cloudwatch_metric_alarm" "db_memory" {
   ok_actions          = local.alarm_actions
 }
 
-# Valkey runs noeviction, so once it's full, writes fail, and logins, uploads and download quotas fail with them.
+# noeviction이라 꽉 차면 쓰기가 실패해 로그인, 업로드, 다운로드 한도까지 실패한다
 resource "aws_cloudwatch_metric_alarm" "redis_memory" {
   for_each = aws_elasticache_replication_group.redis
 
@@ -460,8 +443,8 @@ resource "aws_cloudwatch_metric_alarm" "redis_memory" {
   ok_actions          = local.alarm_actions
 }
 
-# Checks from outside, the way a user comes in, since every alarm above sees from inside and misses a broken
-# record or an expired certificate. Route 53 publishes the status only in us-east-1, hence a second topic there.
+# 위 알람은 내부에서만 보므로 DNS와 인증서 장애는 외부에서 확인한다
+# Route 53은 상태를 us-east-1에만 발행해 토픽을 하나 더 둔다
 resource "aws_route53_health_check" "api" {
   count = local.domain_based ? 1 : 0
 
@@ -519,8 +502,6 @@ resource "aws_cloudwatch_metric_alarm" "api_unreachable" {
   ok_actions          = [aws_sns_topic.alerts_us_east_1[0].arn]
 }
 
-# ---------------------------------------------------------------------------------------------------
-# Budget, the alert a trial account needs first.
 resource "aws_budgets_budget" "monthly" {
   name         = "${var.project}-monthly"
   budget_type  = "COST"
@@ -528,8 +509,7 @@ resource "aws_budgets_budget" "monthly" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
-  # Usage before credits. On the free plan credits net the bill to $0, and the account closes
-  # once they run out, so this watches the credits burning, not the (zero) bill.
+  # 무료 플랜은 크레딧으로 청구액이 0이 되고 크레딧을 다 쓰면 계정이 닫히므로 크레딧 적용 전 사용량을 본다
   cost_types {
     include_credit = false
   }
@@ -555,10 +535,7 @@ resource "aws_budgets_budget" "monthly" {
   depends_on = [aws_sns_topic_policy.alerts]
 }
 
-# ---------------------------------------------------------------------------------------------------
-# The central collector runs as one task. Every span of a trace has to reach the same process for tail
-# sampling to work as it does locally, and a sidecar per task would scatter them.
-# If it's down, telemetry pauses and the services carry on (they export async and drop on failure).
+# tail sampling은 한 trace의 span이 모두 한 프로세스에 모여야 하므로 태스크를 하나만 둔다
 resource "aws_cloudwatch_log_group" "otel_collector" {
   name              = "/ecs/${var.project}/otel-collector"
   retention_in_days = 14
@@ -570,7 +547,7 @@ resource "aws_iam_role" "otel_collector" {
 }
 
 data "aws_iam_policy_document" "otel_collector" {
-  # ecs_observer finds the tasks to scrape. List/Describe calls don't take resource ARNs here.
+  # List와 Describe는 리소스 단위 권한을 지원하지 않는다
   statement {
     actions = [
       "ecs:ListTasks", "ecs:ListServices", "ecs:DescribeTasks", "ecs:DescribeServices",
@@ -594,13 +571,12 @@ resource "aws_ecs_task_definition" "otel_collector" {
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.otel_collector.arn
 
-  # Graviton, like the services: both collector images are published for arm64.
   runtime_platform {
     operating_system_family = "LINUX"
     cpu_architecture        = "ARM64"
   }
 
-  # Where ecs_observer writes its target list (otel-collector.yaml).
+  # ecs_observer가 대상 목록을 여기에 쓴다(otel-collector.yaml)
   volume {
     name = "tmp"
   }
@@ -609,16 +585,14 @@ resource "aws_ecs_task_definition" "otel_collector" {
     name      = "otel-collector"
     essential = true
 
-    # The upstream contrib build, as locally. Distroless, so there's no container health check. The deployment
-    # circuit breaker still catches a crash.
+    # 셸이 없는 이미지라 컨테이너 헬스 체크를 둘 수 없고, 배포 서킷 브레이커가 기동 실패를 잡는다
     image       = "otel/opentelemetry-collector-contrib:0.159.0"
     command     = ["--config=env:OTEL_CONFIG"]
     environment = [{ name = "OTEL_CONFIG", value = local.otel_collector_config }]
     secrets     = [{ name = "GRAFANA_CLOUD_TOKEN", valueFrom = data.aws_ssm_parameter.grafana_cloud_token.arn }]
 
-    # The image's own user has nowhere to write, because every directory is root's and Fargate mounts
-    # the scratch volume root-owned 0755. So uid 0, but without a single capability and on a read-only
-    # root filesystem, so it can write that one volume and nothing else.
+    # Fargate가 볼륨을 root 소유 0755로 마운트해 이미지의 기본 사용자로는 쓰지 못한다
+    # 대신 capability를 모두 빼고 루트 파일시스템을 읽기 전용으로 둔다
     user                   = "0"
     readonlyRootFilesystem = true
     mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
@@ -670,13 +644,12 @@ resource "aws_ecs_service" "otel_collector" {
     rollback = true
   }
 
-  # Scaled by night_stop.tf when set.
+  # night_stop.tf가 개수를 바꾼다
   lifecycle {
     ignore_changes = [desired_count]
   }
 
-  # otel-collector:4318, the services' default OTLP endpoint (application-observability.yml), the
-  # same name as in compose.
+  # 서비스의 기본 OTLP 주소가 compose와 같은 otel-collector:4318이다(application-observability.yml)
   service_connect_configuration {
     enabled   = true
     namespace = aws_service_discovery_http_namespace.main.arn
@@ -694,8 +667,7 @@ resource "aws_ecs_service" "otel_collector" {
   depends_on = [aws_route.private_nat_instance]
 }
 
-# Created before the old one goes: a description change replaces the group, and the running collector
-# holds the old one until its task moves.
+# description을 바꾸면 그룹이 교체되는데 실행 중인 collector가 이전 그룹을 잡고 있어 새 그룹을 먼저 만든다
 resource "aws_security_group" "otel_collector" {
   name_prefix = "${var.project}-otel-collector-"
   description = "Central OTel collector"
@@ -706,7 +678,6 @@ resource "aws_security_group" "otel_collector" {
   }
 }
 
-# Every service sends its spans here…
 resource "aws_vpc_security_group_ingress_rule" "otel_collector" {
   for_each = aws_security_group.service
 
@@ -717,7 +688,6 @@ resource "aws_vpc_security_group_ingress_rule" "otel_collector" {
   to_port                      = 4318
 }
 
-# …and the collector scrapes every service's actuator port.
 resource "aws_vpc_security_group_ingress_rule" "otel_collector_scrape" {
   for_each = aws_security_group.service
 

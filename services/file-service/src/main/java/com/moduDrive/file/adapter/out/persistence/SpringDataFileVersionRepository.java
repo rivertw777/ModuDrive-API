@@ -20,7 +20,7 @@ interface SpringDataFileVersionRepository extends JpaRepository<FileVersionJpaEn
 
     List<FileVersionJpaEntity> findByUploadIdIn(Collection<UUID> uploadIds);
 
-    // The blocklist goes first because a bulk delete doesn't cascade to the element collection.
+    // 벌크 삭제는 element collection을 함께 지우지 않아 블록 목록을 먼저 지운다
     @Modifying
     @Query(value = "delete from file_version_block where version_id in "
             + "(select id from file_version where file_id = any(:fileIds))", nativeQuery = true)
@@ -38,7 +38,7 @@ interface SpringDataFileVersionRepository extends JpaRepository<FileVersionJpaEn
     @Query(value = "delete from file_version where id = any(:ids)", nativeQuery = true)
     void deleteByIds(@Param("ids") UUID[] ids);
 
-    // Candidates only; findVersionsToPrune decides exactly.
+    // 후보만 찾으며 정확한 대상은 findVersionsToPrune이 정한다
     @Query(value = "select v.file_id from file_version v where v.file_id > :after "
             + "group by v.file_id "
             + "having count(*) > :keep or (count(*) > 1 and min(v.created_at) < :cutoff) "
@@ -47,7 +47,7 @@ interface SpringDataFileVersionRepository extends JpaRepository<FileVersionJpaEn
     List<UUID> findFileIdsWithVersionsToPrune(@Param("cutoff") LocalDateTime cutoff, @Param("keep") int keep,
                                               @Param("after") UUID after, @Param("limit") int limit);
 
-    // Never the current version. Live files only: a trashed file's versions go with its purge.
+    // 현재 버전은 제외하며, 휴지통 파일의 버전은 영구 삭제 때 함께 지운다
     @Query(value = "select v.* from file_version v join file f on f.id = v.file_id "
             + "where v.file_id = :fileId and f.status = 'UPLOADED' and v.id is distinct from f.current_version_id "
             + "and (v.created_at < :cutoff or v.id not in ("

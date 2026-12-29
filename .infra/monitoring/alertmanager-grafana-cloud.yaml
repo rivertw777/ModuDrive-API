@@ -1,5 +1,4 @@
-# Grafana Cloud alertmanager (monitoring.tf). It is .docker/observability/alertmanager.yml with the webhook URLs
-# inline, and routing, channels and the message (discord.tmpl) are the same. Rendered by Terraform (templatefile).
+# webhook URL 말고는 .docker/observability/alertmanager.yml과 같아야 한다
 alertmanager_config: |
   route:
     receiver: service
@@ -20,12 +19,12 @@ alertmanager_config: |
         matchers: [channel="infra"]
 %{ if night_stop ~}
         mute_time_intervals: [night]
-      # The root route can't take a mute interval, so the rest goes through this one.
+      # root 라우트에는 mute 시간을 걸 수 없어 나머지를 이 라우트로 받는다
       - receiver: service
         mute_time_intervals: [night]
 %{ endif ~}
 %{ if night_stop ~}
-  # The stack sleeps 00:00–08:00 (night_stop.tf) and has until 08:20 to come back.
+  # 밤에 정지한 스택(night_stop.tf)이 다시 뜰 시간을 08:20까지 준다
   time_intervals:
     - name: night
       time_intervals:
@@ -41,7 +40,7 @@ alertmanager_config: |
   templates:
     - discord
   receivers:
-    # No URL in SSM yet: the pings are dropped, as local.
+    # SSM에 URL이 없으면 ping을 보내지 않는다
     - name: heartbeat
 %{ if heartbeat_url != null ~}
       webhook_configs:

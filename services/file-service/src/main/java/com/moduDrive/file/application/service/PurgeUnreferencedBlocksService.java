@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** An unreferenced block is kept for a day, so re-committing the same bytes just references it again. */
+/** 같은 내용을 다시 올리면 재사용할 수 있도록 참조 없는 블록을 하루 동안 둔다 */
 @UseCase
 @RequiredArgsConstructor
 class PurgeUnreferencedBlocksService implements PurgeUnreferencedBlocksUseCase {

@@ -5,9 +5,9 @@ import java.util.UUID;
 
 public interface RecordUploadedBlockPort {
 
-    /** Call before signing the URLs: an unscheduled upload would stay in S3 forever. */
+    /** URL을 서명하기 전에 호출해야 커밋되지 않은 블록이 S3에 영원히 남지 않는다 */
     void scheduleSweep(UUID ownerId, Collection<String> hashes);
 
-    /** All or none. Uncommitted blocks count toward no drive quota, so this caps them. */
+    /** 커밋되지 않은 블록은 드라이브 용량에 잡히지 않아 따로 제한하며, 전부 세거나 하나도 세지 않는다 */
     boolean tryCountUploads(UUID ownerId, int count, int limit);
 }

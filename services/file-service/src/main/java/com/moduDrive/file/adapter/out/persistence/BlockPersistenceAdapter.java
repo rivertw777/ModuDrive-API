@@ -63,7 +63,7 @@ class BlockPersistenceAdapter implements LockCommittedBlocksPort, FindCommittedB
     @Override
     public void releaseBlocks(List<FileVersion> versions) {
         LocalDateTime now = LocalDateTime.now();
-        // Summed and in hash order, the order a commit locks in, to avoid deadlocks.
+        // 교착을 피하려고 커밋이 잠그는 해시 순서로 합산한다
         Map<UUID, Map<String, Integer>> countsByOwner = new TreeMap<>();
         for (FileVersion version : versions) {
             Map<String, Integer> counts = countsByOwner.computeIfAbsent(version.getOwnerId(), owner -> new TreeMap<>());
@@ -73,7 +73,7 @@ class BlockPersistenceAdapter implements LockCommittedBlocksPort, FindCommittedB
             long missing = blockRepository.releaseAll(ownerId, counts.keySet().toArray(String[]::new),
                     counts.values().toArray(Integer[]::new), now);
             if (missing > 0) {
-                // Versions pointing at blocks with no row: references were lost somewhere.
+                // 블록 행이 없는 버전은 참조 수가 어긋났다는 뜻이다
                 log.error("{} released block(s) of owner {} have no row", missing, ownerId);
             }
         });
@@ -86,7 +86,7 @@ class BlockPersistenceAdapter implements LockCommittedBlocksPort, FindCommittedB
         }
         long missing = blockRepository.releaseAllOf(fileIds.toArray(UUID[]::new), LocalDateTime.now());
         if (missing > 0) {
-            // Versions pointing at blocks with no row: references were lost somewhere.
+            // 블록 행이 없는 버전은 참조 수가 어긋났다는 뜻이다
             log.error("{} released block(s) of {} purged file(s) have no row", missing, fileIds.size());
         }
     }

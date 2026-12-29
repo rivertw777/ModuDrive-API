@@ -14,7 +14,7 @@ modudrive:
       enabled: true
   mail:
     from: ${MAIL_FROM}
-    # SES Send events confirm a send that timed out.
+    # SES Send 이벤트로 시간 초과된 전송이 실제로 나갔는지 확인한다
     configuration-set: mail-events
 
 client:

@@ -26,7 +26,7 @@ class RenameFileService implements RenameFileUseCase {
     @Transactional
     @Override
     public File renameFile(RenameFileCommand command) {
-        // Locked, so a concurrent trash can't interleave.
+        // 동시에 휴지통으로 가지 않도록 잠근다
         File file = findFilePort.lockById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
 

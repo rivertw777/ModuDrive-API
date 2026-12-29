@@ -57,7 +57,7 @@ class PurgeExpiredTrashServiceTest {
 
             purgeExpiredTrashService.purgeExpiredTrash();
 
-            // A system-triggered sweep has no caller, so deletedBy is null.
+            // 자동 정리에는 호출자가 없다
             then(filePurger).should().purgeRoot(fileInA, null);
             then(filePurger).should().purgeRoot(directoryInA, null);
             then(filePurger).should().purgeRoot(fileInB, null);

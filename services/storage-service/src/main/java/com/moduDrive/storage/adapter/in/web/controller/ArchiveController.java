@@ -26,7 +26,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-/** Prepare (checked, JSON) then a plain link to a token, so the browser downloads natively. */
+/** 오류는 준비 단계에서 JSON으로 답하고, 다운로드는 브라우저가 직접 하도록 토큰 링크로 나눈다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor
@@ -51,7 +51,7 @@ class ArchiveController {
         return ApiResponse.success(new ArchiveTokenResponse(token));
     }
 
-    /** Public for both flavors, because the single-use token is the credential. */
+    /** 일회용 토큰이 인증을 대신하므로 공개한다 */
     @GetMapping("/api/v1/storage/public/archive/{token}")
     public ResponseEntity<StreamingResponseBody> downloadArchive(@PathVariable String token) {
         Archive archive = openArchiveUseCase.open(token);
@@ -61,7 +61,7 @@ class ArchiveController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(archive.fileName(), StandardCharsets.UTF_8).build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store");
-        // Lets the browser detect a truncated download.
+        // 브라우저가 중간에 끊긴 다운로드를 알아챌 수 있게 한다
         if (archive.contentLength() != null) {
             response.contentLength(archive.contentLength());
         }

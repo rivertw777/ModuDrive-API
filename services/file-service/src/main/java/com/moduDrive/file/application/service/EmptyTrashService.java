@@ -27,7 +27,7 @@ class EmptyTrashService implements EmptyTrashUseCase {
     private final FindFilePort findFilePort;
     private final FilePurger filePurger;
 
-    // Each root is purged in its own transaction, so this method is not @Transactional.
+    // 휴지통 항목마다 따로 커밋하도록 @Transactional을 붙이지 않는다
     @Override
     public void emptyTrash(EmptyTrashCommand command) {
         Namespace namespace = findNamespacePort.findByUserId(command.getUserId())
@@ -36,7 +36,7 @@ class EmptyTrashService implements EmptyTrashUseCase {
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         List<File> deleted = findFilePort.findTrashedNotPurged(namespaceId);
 
-        // Only the roots, because purging a directory cascades.
+        // 폴더를 지우면 하위도 함께 지워지므로 최상위 항목만 고른다
         Set<String> deletedDirectoryFullPaths = deleted.stream()
                 .filter(File::isDirectory)
                 .map(File::fullPath)

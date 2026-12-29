@@ -1,26 +1,13 @@
-# JRE, not JDK: nothing in a running service needs a compiler or jcmd, so they aren't shipped.
-# Two stages: the first can start the app once to record a Java AOT cache (the classes it loads and
-# links on startup), and the image then starts from that cache, so a new task (scale-out, crash, Spot
-# replacement) serves sooner. Recording costs 1–2 minutes per image, so only the deploy builds it
-# (AOT=true, deploy.yml); local images skip it.
+# AOT 캐시를 기록하면 기동이 빨라지지만 이미지마다 1~2분이 더 걸려 배포(deploy.yml)에서만 AOT=true로 켠다
 FROM eclipse-temurin:25-jre-alpine AS aot
 ARG JAR_FILE
 ARG AOT=false
 COPY ${JAR_FILE} /build/app.jar
-# The cache is tied to the classpath, so it's recorded on the unpacked jar, at the path the image runs it.
+# 캐시가 클래스패스에 묶여 있어 실행할 때와 같은 경로에 풀어 놓은 jar로 기록한다
 RUN java -Djarmode=tools -jar /build/app.jar extract --destination /app
 WORKDIR /app
-# Training run: refresh the context and exit before anything starts (listeners, schedulers). There's no
-# DB, Redis or broker here, so nothing may connect: Flyway and schema checks are off, Hibernate is told
-# the dialect instead of asking the DB, and the URLs are placeholders nothing opens. The variables are the
-# services' settings without a default (application*.yml). A new one fails this build until it's added.
-# jvm.args carries -XX:AOTCache only when there is one: the JVM logs errors at startup for a missing cache.
-# No GC flag: the JVM picks SerialGC under 2 CPUs and G1 above. On demo's half vCPU, forcing G1 made
-# young pauses several times longer with no full GC to avoid. Compact object headers (8 bytes instead of 12)
-# shrink the heap. The training run reads the same file: a cache recorded with other header settings is
-# refused at startup (a different GC is fine: the runner records with G1, demo runs Serial).
-# Every service runs on Korean time: LocalDateTime.now() and the `timestamp` columns hold KST wall time, and
-# pgjdbc opens each DB session in this zone too. timestamptz/Instant values are absolute either way.
+# 학습 실행에는 DB, Redis, 브로커가 없어 접속하는 설정을 모두 끄며, 기본값 없는 설정을 추가하면 여기에도 넣어야 한다
+# timestamp 컬럼이 KST를 담으므로 시간대를 바꾸면 안 되고, 캐시가 거부되지 않도록 학습과 실행이 같은 jvm.args를 읽는다
 RUN printf -- "-XX:+UseCompactObjectHeaders\n-Duser.timezone=Asia/Seoul\n" > jvm.args && [ "$AOT" != true ] || { \
     CLIENT_URL=http://localhost MAIL_FROM=training@localhost MODUDRIVE_FILE_DEFAULT_QUOTA_BYTES=1 \
     REDIS_HOST=localhost REDIS_PORT=6379 REDIS_PASSWORD=training \
@@ -34,11 +21,9 @@ RUN printf -- "-XX:+UseCompactObjectHeaders\n-Duser.timezone=Asia/Seoul\n" > jvm
     && echo "-XX:AOTCache=app.aot" >> jvm.args; }
 
 FROM eclipse-temurin:25-jre-alpine
-# Not root: a compromised process can't change the image's files or bind low ports. On AWS the root
-# filesystem is also read-only (ecs.tf), with only /tmp writable.
+# root로 실행하지 않아야 침해된 프로세스가 이미지의 파일을 바꾸지 못한다
 RUN addgroup -S app && adduser -S -G app app
-# /tmp is a volume so Fargate copies this mode onto the scratch volume it mounts there. Otherwise
-# that volume comes up root-owned 0755 and the app user can't write (Tomcat's temp dir, uploads).
+# 볼륨으로 선언하지 않으면 Fargate가 /tmp를 root 소유 0755로 마운트해 app 사용자가 쓰지 못한다
 RUN chmod 1777 /tmp
 VOLUME ["/tmp"]
 USER app

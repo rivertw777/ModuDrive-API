@@ -6,7 +6,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Under ShedLock, since the sweep walks every file and concurrent instances would only repeat each other. */
+/** 모든 파일을 훑는 작업이라 여러 인스턴스가 반복하지 않도록 ShedLock을 건다 */
 @Component
 @RequiredArgsConstructor
 class FileVersionRetentionScheduler {

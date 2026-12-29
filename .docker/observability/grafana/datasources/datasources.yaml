@@ -1,6 +1,6 @@
 apiVersion: 1
 
-# An old data source without a uid left in the volume would fail provisioning, so delete it first.
+# 볼륨에 uid 없는 이전 데이터 소스가 남아 있으면 프로비저닝이 실패하므로 먼저 지운다
 deleteDatasources:
   - name: Prometheus
     orgId: 1
@@ -13,7 +13,7 @@ datasources:
     url: http://prometheus:9090
     isDefault: true
     jsonData:
-      timeInterval: 60s # the collector's scrape interval
+      timeInterval: 60s # collector의 수집 간격과 같다
       exemplarTraceIdDestinations:
         - name: trace_id
           datasourceUid: tempo
@@ -24,10 +24,8 @@ datasources:
     access: proxy
     url: http://tempo:3200
     jsonData:
-      # The service graph reads the traces_service_graph_* metrics the collector's connector writes.
       serviceMap:
         datasourceUid: prometheus
-      # Trace to all its logs, across services, by the trace_id structured metadata.
       tracesToLogsV2:
         datasourceUid: loki
         customQuery: true
@@ -40,7 +38,6 @@ datasources:
     url: http://loki:3100
     jsonData:
       derivedFields:
-        # Log lines open Tempo by the trace_id structured metadata.
         - datasourceUid: tempo
           matcherType: label
           matcherRegex: trace_id

@@ -14,7 +14,7 @@ public class Namespace {
     private final UUID userId;
     private final String rootPath;
     private final long quotaBytes;
-    /** Trash included. Only a hint: the conditional UPDATE is the real check. */
+    /** 휴지통을 포함한 참고 값이며 실제 한도는 조건부 UPDATE가 막는다 */
     private final long usedBytes;
 
     public static Namespace create(NamespaceUserId userId, NamespaceQuotaBytes quotaBytes) {

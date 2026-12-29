@@ -10,7 +10,7 @@ import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-/** For append-only tables that need only creation auditing, not {@link BaseTimeEntity}'s update/soft-delete columns. */
+/** 추가만 하는 테이블용이라 수정과 삭제 감사 컬럼이 없다 */
 @Getter
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)
@@ -20,7 +20,7 @@ public class CreatedAtEntity {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    /** From the {@code X_USER_ID} header (AuditingConfig#auditorAware); null outside an HTTP request. */
+    /** HTTP 요청 밖에서는 null이다 */
     @CreatedBy
     @Column(updatable = false)
     private UUID createdBy;

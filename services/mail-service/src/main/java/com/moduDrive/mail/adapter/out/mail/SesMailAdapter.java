@@ -18,8 +18,7 @@ import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.services.ses.SesClient;
 import software.amazon.awssdk.services.ses.model.MessageTag;
 
-/** Uses SendRawEmail directly because Spring Cloud AWS's JavaMailSender can't set message tags. Each mail
- * carries its delivery id as the {@link #DELIVERY_TAG} tag, which comes back in SES's Send event. */
+/** Spring Cloud AWS의 JavaMailSender는 메시지 태그를 넣지 못해 SendRawEmail을 직접 쓴다 */
 @Component
 class SesMailAdapter implements SendMailPort {
 
@@ -48,7 +47,7 @@ class SesMailAdapter implements SendMailPort {
             throw new MailRejectedException(e.getClass().getName());
         }
 
-        // 400 (not throttling): refused for good. Timeout: may still go out. Anything else: safe to retry.
+        // 시간 초과는 메일이 나갔을 수 있어 다른 실패와 구분한다
         try {
             sesClient.sendRawEmail(r -> r
                     .rawMessage(m -> m.data(SdkBytes.fromByteArray(raw.toByteArray())))
@@ -56,7 +55,7 @@ class SesMailAdapter implements SendMailPort {
                     .tags(MessageTag.builder().name(DELIVERY_TAG).value(deliveryId).build()));
         } catch (AwsServiceException e) {
             if (e.statusCode() == 400 && !e.isThrottlingException()) {
-                // SES's message can quote the recipient; log the error code only.
+                // SES 메시지에 수신자가 들어 있을 수 있어 오류 코드만 남긴다
                 String code = e.awsErrorDetails() == null ? "HTTP 400" : e.awsErrorDetails().errorCode();
                 throw new MailRejectedException(
                         e.getClass().getSimpleName() + ": " + code + " (request id " + e.requestId() + ")");

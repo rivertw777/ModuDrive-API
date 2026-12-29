@@ -60,7 +60,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     @Override
     public List<File> saveFiles(List<File> files) {
         List<FileJpaEntity> entities = files.stream().map(this::toEntity).toList();
-        // Callers' same-name pre-checks aren't atomic; the slot constraint is.
+        // 호출자의 이름 중복 확인은 원자적이지 않아 슬롯 제약이 최종으로 막는다
         return saveAndTranslateSlotConflict(entities).stream().map(fileMapper::mapFileToDomain).toList();
     }
 
@@ -102,7 +102,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
         return entity;
     }
 
-    /** Only the slot constraint becomes FILE_ALREADY_EXISTS; anything else is a bug. */
+    /** 슬롯 제약 위반만 FILE_ALREADY_EXISTS로 바꾸며 나머지는 버그다 */
     private List<FileJpaEntity> saveAndTranslateSlotConflict(List<FileJpaEntity> entities) {
         try {
             return fileRepository.saveAllAndFlush(entities);
@@ -128,7 +128,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
         if (fileIds.isEmpty()) {
             return;
         }
-        // Only rows still TRASHED, so a file restored meanwhile keeps its data.
+        // 그사이 복원된 파일이 지워지지 않도록 아직 TRASHED인 행만 잠근다
         UUID[] ids = fileRepository.lockTrashedIds(fileIds.stream().map(FileId::value).toArray(UUID[]::new))
                 .toArray(UUID[]::new);
         if (ids.length == 0) {
@@ -137,11 +137,11 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
 
         fileRepository.markPurged(ids, LocalDateTime.now(), deletedBy);
         deleteAttachments(ids);
-        // Last, like the commit's usage update.
+        // 커밋처럼 사용량 행을 마지막에 잠근다
         namespaceRepository.releaseUsedBytesOf(ids);
     }
 
-    // No FK cascades, so one bulk delete per table.
+    // FK cascade가 없어 테이블마다 지운다
     private void deleteAttachments(UUID[] fileIds) {
         fileVersionRepository.deleteBlocklistsByFileIds(fileIds);
         fileVersionRepository.deleteByFileIds(fileIds);
@@ -177,12 +177,12 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 LocalDateTime.now(), currentAuditor());
     }
 
-    // Locked top-down first, as a commit does: the UPDATE alone locks in scan order and could deadlock.
+    // UPDATE만으로는 스캔 순서로 잠겨 교착될 수 있어 커밋처럼 위에서부터 먼저 잠근다
     private void lockSubtree(NamespaceId namespaceId, String prefix) {
         fileRepository.lockSubtreeIds(namespaceId.value(), prefix, escapeLikePattern(prefix));
     }
 
-    // A bulk UPDATE bypasses JPA auditing.
+    // 벌크 UPDATE는 JPA 감사를 거치지 않는다
     private UUID currentAuditor() {
         return auditorAware.getCurrentAuditor().orElse(null);
     }
@@ -252,7 +252,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 cb.not(root.get("status").in(FileStatus.REMOVED)));
     }
 
-    /** Directories first, then the field, then the id. All non-null: keyset scrolling breaks on nulls. */
+    /** 키셋 스크롤은 null에서 깨지므로 모든 정렬 키가 null이 아니어야 한다 */
     private static Sort directoryListingSort(DirectorySort sort) {
         Sort.Order directoriesFirst = Sort.Order.desc("directory");
         return switch (sort) {
@@ -351,7 +351,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
             return new Location(file.getNamespaceId(), file.getPath());
         }
 
-        /** "/a/b" gives the folders ("/", "a") and ("/a", "b"), root-most first. */
+        /** 루트에 가까운 순서로 반환한다 */
         List<Slot> ancestorSlots() {
             if (path == null || "/".equals(path)) {
                 return List.of();
@@ -384,7 +384,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .toList();
     }
 
-    /** Escapes LIKE metacharacters so a directory name can't widen the subtree match. */
+    /** 폴더 이름의 LIKE 특수문자가 하위 경로 조건을 넓히지 못하게 한다 */
     static String escapeLikePattern(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
@@ -470,7 +470,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
                 .toList();
     }
 
-    // The group-by can scan all of file_version, so it gets the cascade's longer timeout.
+    // file_version 전체를 훑을 수 있어 제한 시간을 늘린다
     @Override
     @Transactional
     public List<UUID> findFileIdsWithVersionsToPrune(LocalDateTime cutoff, int keep, UUID afterFileId, int limit) {

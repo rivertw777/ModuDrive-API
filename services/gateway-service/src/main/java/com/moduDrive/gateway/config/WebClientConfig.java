@@ -12,8 +12,8 @@ import reactor.netty.resources.ConnectionProvider;
 @Configuration
 class WebClientConfig {
 
-    // No client-level timeouts, because AuthClient's TimeLimiter bounds the whole call.
-    // Idle limit below Service Connect's, which closes idle connections.
+    // 전체 시간은 AuthClient의 TimeLimiter가 제한한다. 유휴 제한은 Service
+    // Connect보다 짧아야 끊긴 연결을 재사용하지 않는다.
     @Bean
     WebClient authWebClient(WebClient.Builder builder, @Value("${clients.auth-service.url}") String authServiceUrl) {
         ConnectionProvider pool = ConnectionProvider.builder("auth")

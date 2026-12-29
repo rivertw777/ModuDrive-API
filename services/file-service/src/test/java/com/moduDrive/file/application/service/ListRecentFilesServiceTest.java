@@ -100,7 +100,6 @@ class ListRecentFilesServiceTest {
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
             assertThat(result).extracting(v -> v.file().getId()).containsExactly(activeFileId);
-            // The recent-files response surfaces "when opened", not the file's updatedAt.
             assertThat(result.get(0).accessedAt()).isEqualTo(accessedAt);
         }
 
@@ -151,7 +150,7 @@ class ListRecentFilesServiceTest {
                     .willReturn(List.of(makeAccess(otherUsersFileId)));
             given(findFilePort.findFilesByIds(List.of(new FileId(otherUsersFileId))))
                     .willReturn(List.of(makeFile(otherUsersFileId, otherNamespaceId, FileStatus.UPLOADED)));
-            // defaults() already stubs effectiveRoles to empty: no access, direct or inherited.
+            // defaults()가 effectiveRoles를 비워 두어 접근 권한이 없다
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
@@ -188,8 +187,7 @@ class ListRecentFilesServiceTest {
                     .willReturn(List.of(makeAccess(inheritedFileId)));
             given(findFilePort.findFilesByIds(List.of(new FileId(inheritedFileId))))
                     .willReturn(List.of(inherited));
-            // No direct share on this file at all: access comes only from an ancestor folder's
-            // grant, exactly like opening it via GetFileService does.
+            // 직접 공유 없이 상위 폴더의 공유로만 접근한다
             given(fileAccessGuard.effectiveRoles(List.of(inherited), userId)).willReturn(Map.of(inherited.getId(), Role.EDITOR));
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);

@@ -1,15 +1,14 @@
-# S3 fault proxy: storage-service and the presigned PUTs -> :8080 -> localstack:4566.
-# Failure mode switched on :8081, /?m=<mode>&s=<sec>&ops=<op,...|all>&after=<n>:
-#   ops    which S3 calls fail: get | head | list | put | delete | bucket (HeadBucket etc.), others pass
-#   after  the first n matching calls pass, the rest fail (e.g. after=1: the 2nd block of a download)
+# storage-service와 presigned PUT은 :8080으로 접속하고, 장애 모드는
+# :8081(/?m=<mode>&s=<sec>&ops=<op,...|all>&after=<n>)에서 바꾼다
+# after는 처음 n번을 통과시킨다는 뜻이며, bucket은 HeadBucket 같은 버킷 호출이다
 import http.client, http.server, select, socket, socketserver, sys, threading, time
 from urllib.parse import urlsplit, parse_qs
 
 UPSTREAM = ("localstack", 4566)
 state = {"mode": "pass", "sec": 0, "ops": "all", "after": 0, "seen": 0}
-inflight = 0  # S3 calls open at once: each holds one of the caller's connections
+inflight = 0
 lock = threading.Lock()
-# Host is passed on as sent: it's in the SigV4 signature, which LocalStack checks on presigned URLs.
+# Host는 SigV4 서명에 들어 있어 받은 그대로 넘긴다
 HOP = {"connection", "keep-alive", "transfer-encoding", "content-length"}
 
 def err(code, msg):
@@ -56,7 +55,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
                 mode = "pass"
             sec = state["sec"]
             open_now = inflight
-        # One write per line, because print() from several threads interleaves its text and newline.
+        # print()는 여러 스레드에서 본문과 줄바꿈이 섞이므로 한 번에 쓴다
         sys.stdout.write(f"{time.strftime('%H:%M:%S')} S3 {name} {url.path[:80]} mode={mode} inflight={open_now}\n"); sys.stdout.flush()
 
         if mode == "hang":
@@ -67,15 +66,15 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         if mode == "slow":
             time.sleep(sec)
         status, headers, payload = self.forward(body)
-        if mode == "lost":  # S3 did the work; the caller never hears back
+        if mode == "lost":  # S3는 처리했지만 호출자는 응답을 받지 못한다
             return self.hold()
-        if mode == "drop":  # S3 did the work; the connection drops before the answer
+        if mode == "drop":  # S3는 처리했지만 응답 전에 연결이 끊긴다
             self.close_connection = True
             return
         if mode == "corrupt" and payload:
             payload = payload[:len(payload) // 2] + bytes([payload[len(payload) // 2] ^ 0xFF]) + payload[len(payload) // 2 + 1:]
         if mode == "cut" and payload:
-            # Full Content-Length promised, half the bytes sent, then the connection drops.
+            # Content-Length를 다 약속하고 절반만 보낸 뒤 끊는다
             self.send_response(status)
             for k, v in headers: self.send_header(k, v)
             self.send_header("Content-Length", str(len(payload)))
@@ -105,7 +104,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             r = conn.getresponse()
             payload = r.read()
             headers = [(k, v) for k, v in r.getheaders() if k.lower() not in HOP]
-            if self.command == "HEAD":  # no body, but the object's size is the answer
+            if self.command == "HEAD":  # 본문은 없지만 객체 크기가 응답이다
                 headers.append(("Content-Length", r.getheader("Content-Length", "0")))
             return r.status, headers, payload
         finally:

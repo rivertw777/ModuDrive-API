@@ -37,19 +37,17 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
-    /** Retry-After on every 503, the gateway's included. Matches the circuit breaker's
-     * waitDurationInOpenState, so a client that waits this long retries as the circuit lets a probe through. */
+    /** 서킷의 waitDurationInOpenState와 같아야 재시도가 서킷이 시험 호출을 받는 시점에 맞는다 */
     public static final String RETRY_AFTER_SECONDS = "10";
 
-    /** Set on a 503 caused by a dependency (S3) rather than this service, so callers' circuits don't
-     * count it. A 503 without it (DB down, no healthy instance) still counts. */
+    /** S3 같은 의존성 때문에 난 503을 호출자의 서킷이 이 서비스의 실패로 세지 않게 한다 */
     public static final String DEPENDENCY_UNAVAILABLE_HEADER = "X-Dependency-Unavailable";
 
     private static final String FEIGN_ERROR_MESSAGE = "외부 서비스 오류";
 
     private final JsonMapper jsonMapper;
 
-    // Registered at 0 on startup: increase() misses a counter's first sample.
+    // increase()가 카운터의 첫 증가를 놓치므로 기동 시 0으로 등록한다
     private final Counter statementCancelled = Metrics.counter("modudrive.db.query.cancelled", "reason", "statement");
     private final Counter lockCancelled = Metrics.counter("modudrive.db.query.cancelled", "reason", "lock");
 
@@ -89,7 +87,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(status).body(response);
     }
 
-    // A body that isn't our ApiResponse, like a proxy's HTML error page, still gets an ApiResponse back.
+    // 프록시의 HTML 오류 페이지처럼 ApiResponse가 아닌 본문도 올 수 있다
     private String messageOf(String responseJson) {
         try {
             JsonNode message = jsonMapper.readTree(responseJson).path("message");
@@ -118,8 +116,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
-    // The client used a method the path doesn't take (GET on a POST-only endpoint). Without this the
-    // catch-all below answers 500, which the gateway's error-rate alert reads as an outage.
+    // 없으면 아래 공통 핸들러가 500으로 답해 gateway 오류율 알림이 울린다
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiResponse<Object>> handleHttpRequestMethodNotSupportedException(HttpRequestMethodNotSupportedException e) {
         ApiResponse<Object> response = ApiResponse.error(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다.");
@@ -129,7 +126,7 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
-    // DB or Redis unreachable. 503, not 500, so a caller's circuit breaker counts it and its retry resends it.
+    // 500이 아닌 503이어야 호출자의 서킷 브레이커가 실패로 센다
     @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
     public ResponseEntity<ApiResponse<Object>> handleInfrastructureUnavailable(Exception e) {
         log.error("Infrastructure unavailable", e);
@@ -140,8 +137,7 @@ public class GlobalExceptionHandler {
         return retryAfter(response).body(response);
     }
 
-    // statement_timeout, lock_timeout or a broken deadlock. A retry can pass, so 503.
-    // WARN with the stack trace: it carries the SQL to tune.
+    // 재시도하면 성공할 수 있어 503으로 답하고, 튜닝할 SQL이 스택 트레이스에 있어 함께 남긴다
     @ExceptionHandler({QueryTimeoutException.class, PessimisticLockingFailureException.class})
     public ResponseEntity<ApiResponse<Object>> handleStatementCancelled(DataAccessException e) {
         log.warn("Query cancelled: statement or lock wait timed out", e);
@@ -155,18 +151,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGlobalException(Exception e) {
-        // The client hung up (cancelled download, closed tab): there's no one left to answer.
+        // 클라이언트가 이미 연결을 끊어 응답을 받을 상대가 없다
         if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
             return null;
         }
-        // Keep Spring's own 4xx status, or scanners probing random paths would trip the error-rate alert.
+        // 4xx를 유지해야 임의 경로를 훑는 스캐너가 오류율 알림을 울리지 않는다
         if (e instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
             HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
             String message = status == HttpStatus.NOT_FOUND ? "요청한 경로를 찾을 수 없습니다." : "잘못된 요청입니다.";
             ApiResponse<Object> response = ApiResponse.error(status, message);
             return ResponseEntity.status(status).body(response);
         }
-        // Never echo e.getMessage(), since it can carry infra detail like DB constraint names.
+        // e.getMessage()에는 DB 제약 이름 같은 내부 정보가 있어 응답에 넣지 않는다
         log.error("Unhandled exception", e);
         ApiResponse<Object> response = ApiResponse.error(
                 HttpStatus.INTERNAL_SERVER_ERROR,
@@ -177,7 +173,7 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
-    // The missing header is one the gateway sets, so its name stays internal.
+    // gateway가 넣는 내부 헤더라서 이름을 응답에 드러내지 않는다
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ApiResponse<Object>> handleMissingRequestHeaderException(MissingRequestHeaderException e) {
         ApiResponse<Object> response = ApiResponse.error(HttpStatus.BAD_REQUEST, "필수 요청 헤더가 없습니다.");

@@ -15,7 +15,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Optional;
 
-/** All HttpOnly, Secure, SameSite=Strict. The session cookie has no Max-Age; Redis decides its lifetime. */
+/** 세션 쿠키의 수명은 Redis가 정하므로 Max-Age를 두지 않는다 */
 @Component
 class SessionCookieFactory {
 

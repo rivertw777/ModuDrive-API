@@ -7,6 +7,6 @@ import java.util.Optional;
 
 public interface ShareFileUseCase {
 
-    /** Empty for a guest invite. */
+    /** 비회원 초대면 비어 있다 */
     Optional<FileShare> shareFile(ShareFileCommand command);
 }

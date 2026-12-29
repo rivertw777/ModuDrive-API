@@ -60,7 +60,7 @@ class LoginServiceTest {
 
     private final MemberAuthData memberAuthData = MemberAuthDataTestFixture.aMemberAuthData();
 
-    /** Password is right; the attempt was counted on {@code countedOn}'s count (null = the shared one). */
+    /** {@code countedOn}이 null이면 공용 횟수에 센 것이다 */
     private void givenPasswordMatches(DeviceId countedOn) {
         given(loginAttemptPort.tryAttempt(EMAIL, countedOn)).willReturn(true);
         given(authenticateMemberPort.authenticateMember(EMAIL, PASSWORD)).willReturn(memberAuthData);

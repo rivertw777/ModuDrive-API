@@ -69,8 +69,7 @@ class ListSharedDirectoryServiceTest {
                 null, null, status, new FileIsDirectory(directory));
     }
 
-    /** A child the caller owns, since every file in a namespace shares one owner. It is the owner browsing
-     * their own folder through the shared-directory route, as {@link WhenAccessible#markFavoriteAppliesToAnOwnedChildToo} needs. */
+    /** 드라이브의 파일은 소유자가 모두 같아, 소유자가 공유 폴더 경로로 보는 경우가 된다 */
     private File ownEntry(String name, String path, boolean directory, FileStatus status) {
         return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
                 new FileName(name), new FilePath(path), new FileOwnerId(callerId),

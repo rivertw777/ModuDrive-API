@@ -15,7 +15,7 @@ final class InlineResponses {
     private InlineResponses() {
     }
 
-    /** Only {@code bytes=start-[end]}; anything else gets the whole body. */
+    /** {@code bytes=start-[end]} 형식만 받으며 나머지는 전체를 보낸다 */
     record RequestedRange(long start, Long end) {
 
         static RequestedRange parse(String header) {

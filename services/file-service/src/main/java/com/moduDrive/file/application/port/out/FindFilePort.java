@@ -18,7 +18,7 @@ public interface FindFilePort {
 
     Optional<File> findById(FileId fileId);
 
-    /** Missing ids are left out; the order is not the order of the ids. */
+    /** 없는 id는 빠지며 순서는 ids와 다를 수 있다 */
     List<File> findFilesByIds(Collection<FileId> fileIds);
 
     List<File> findActiveByNamespaceIdAndPath(NamespaceId namespaceId, String path);
@@ -31,20 +31,20 @@ public interface FindFilePort {
 
     Set<String> findActiveNamesByNamespaceIdAndPath(NamespaceId namespaceId, String path);
 
-    /** Locks the row so the file can't be trashed while a commit adds a version. */
+    /** 커밋이 버전을 추가하는 동안 휴지통으로 가지 않도록 행을 잠근다 */
     Optional<File> lockActiveByNamespaceIdAndPathAndName(NamespaceId namespaceId, String path, String name);
 
     List<File> lockActiveByNamespaceIdAndPathAndNames(NamespaceId namespaceId, String path, Collection<String> names);
 
     Optional<File> lockById(FileId fileId);
 
-    /** Every folder above the file, root-most first, in one query. */
+    /** 루트에 가까운 순서로 반환한다 */
     List<File> findActiveAncestorDirectories(NamespaceId namespaceId, String path);
 
-    /** The same for many files in one query, by file id. Every file has an entry. */
+    /** 조상이 없는 파일도 결과에 항목이 있다 */
     Map<UUID, List<File>> findActiveAncestorDirectories(Collection<File> files);
 
-    /** Only TRASHED rows, since locking live rows could deadlock with a commit. */
+    /** 활성 행까지 잠그면 커밋과 교착될 수 있어 TRASHED만 잠근다 */
     List<File> lockTrashedByNamespaceIdAndPathStartingWith(NamespaceId namespaceId, String pathPrefix);
 
     List<File> findByNamespaceIdAndPathStartingWith(NamespaceId namespaceId, String pathPrefix);

@@ -28,7 +28,6 @@ class VerifyLoginController {
     public ApiResponse<Void> verifyLogin(@Valid @RequestBody VerifyLoginRequest request,
                                          HttpServletRequest httpServletRequest,
                                          HttpServletResponse httpServletResponse) {
-        // The challenge cookie was never issued or has expired.
         val challengeId = sessionCookieFactory.readLoginChallengeId(httpServletRequest)
                 .orElseThrow(() -> new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_EXPIRED));
         val command = new VerifyLoginCommand(

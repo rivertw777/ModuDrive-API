@@ -19,7 +19,7 @@ class NotificationEventListener {
     private final RecordFileSharedNotificationUseCase recordFileSharedNotificationUseCase;
     private final ProcessedEvents processedEvents;
 
-    /** The "already handled" record commits with the notification row, so a failed attempt rolls back both. */
+    /** 실패하면 알림 행과 처리 기록이 함께 롤백된다 */
     @Transactional
     @SqsListener(FileQueues.FILE_SHARED)
     void onFileShared(FileSharedNotified event,

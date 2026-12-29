@@ -15,7 +15,6 @@ class UnmarkedServiceUnavailableFilterTest {
 
     private final UnmarkedServiceUnavailableFilter filter = new UnmarkedServiceUnavailableFilter();
 
-    /** The route answering with this status (and the dependency mark, when asked). */
     private static MockServerWebExchange answered(HttpStatus status, boolean marked) {
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/storage/x").build());
         exchange.getResponse().setStatusCode(status);

@@ -1,6 +1,5 @@
-# The stack sleeps 00:00–08:00 KST: tasks scale to zero, then RDS stops, and RDS starts again before the tasks do.
-# The NAT instance stays up, because after a stop/start it came back without masquerading.
-# The alarms a sleeping stack trips are muted until the services have had time to start.
+# RDS는 태스크보다 나중에 정지하고 먼저 켜진다
+# NAT 인스턴스는 정지했다 켜면 masquerade가 풀려 정지하지 않는다
 locals {
   night_timezone = "Asia/Seoul"
   night_sleep    = "cron(0 0 * * ? *)"
@@ -96,7 +95,6 @@ resource "aws_iam_role_policy" "night_stop" {
   })
 }
 
-# Everything the scheduler stops and starts, as SDK calls (universal targets).
 locals {
   night_calls = {
     for k, v in merge(
@@ -128,7 +126,7 @@ resource "aws_scheduler_schedule" "night" {
   }
 }
 
-# api-unreachable lives in us-east-1 (monitoring.tf), and a universal target calls its own region.
+# api-unreachable 알람은 us-east-1에 있고 스케줄러는 자기 리전의 API만 부른다
 resource "aws_scheduler_schedule" "night_us_east_1" {
   for_each = var.night_stop && local.domain_based ? {
     alarms-off = { at = local.night_sleep, api = "cloudwatch:disableAlarmActions" }
