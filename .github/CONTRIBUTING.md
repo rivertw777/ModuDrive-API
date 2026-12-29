@@ -18,6 +18,7 @@ Examples:
 ### Rules
 
 - Create an issue before starting any work
+- Fill in a template from `.github/ISSUE_TEMPLATE`: `bug.md` for bugs, `task.md` for everything else
 - Reference the issue number in the branch name and commit message
 - Link the issue in the PR body with `Closes #<issue-number>`
 
@@ -66,6 +67,7 @@ Scopes:
 ## 4. Pull Request
 
 - Title: same format as commit message
+- Body: fill in `.github/pull_request_template.md`
 - One PR = one purpose
 - dev → prod: Squash merge
 - feature → dev: Merge commit
