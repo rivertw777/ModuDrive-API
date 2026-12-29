@@ -9,6 +9,7 @@ import com.moduDrive.member.domain.model.Member.MemberIsValid;
 import com.moduDrive.member.domain.model.Member.MemberName;
 import com.moduDrive.member.domain.model.Member.MemberPassword;
 import com.moduDrive.member.domain.model.Member.MemberRoles;
+import com.moduDrive.member.domain.model.Role;
 import com.moduDrive.member.exception.MemberExceptionCase;
 import com.moduDrive.member.fixture.MemberTestFixture;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -124,6 +126,30 @@ class MemberPersistenceAdapterTest {
                     .isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
                     .isEqualTo(MemberExceptionCase.MEMBER_NOT_FOUND);
+        }
+    }
+
+    @Nested
+    @DisplayName("여러 ID로 회원을 조회할 때")
+    class WhenFindingByIds {
+
+        private MemberId saved(String email, List<Role> roles) {
+            return new MemberId(springDataMemberRepository.saveAndFlush(new MemberJpaEntity(memberName.nameValue(),
+                    email, memberPassword.passwordValue(), roles, true)).getId());
+        }
+
+        @Test
+        @DisplayName("역할이 여러 개여도 회원은 한 번씩만 나오고, 없는 ID는 빠진다")
+        void returnsEachFoundMemberOnce() {
+            MemberId first = saved("a@modudrive.com", List.of(Role.values()));
+            MemberId second = saved("b@modudrive.com", List.of(Role.MEMBER));
+            saved("c@modudrive.com", List.of(Role.MEMBER));
+
+            List<Member> members = memberPersistenceAdapter.findMembersByIds(
+                    List.of(first, second, new MemberId(UUID.randomUUID())));
+
+            assertThat(members).extracting(Member::getId)
+                    .containsExactlyInAnyOrder(first.idValue(), second.idValue());
         }
     }
 }
