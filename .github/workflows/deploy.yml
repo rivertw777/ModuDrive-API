@@ -1,5 +1,6 @@
 # terraform (demo only): plan and apply .infra/ with envs/demo.tfvars.
-# deploy: test, build and push the changed services' images, then roll each service to a new task definition.
+# deploy: build and push the changed services' images, then roll each service to a new task definition.
+# Tests don't run here: ci.yml has to pass before a pull request can merge into dev.
 #
 # Which environment: push to demo → demo, push to prod → prod (app only), or run it by hand for any.
 # Each environment is a GitHub environment holding AWS_DEPLOY_ROLE_ARN (terraform output
@@ -129,7 +130,7 @@ jobs:
         with:
           fetch-depth: 0 # the diff below needs the previous head
 
-      # Which services' code changed since the last push to this branch: only those are tested, built and
+      # Which services' code changed since the last push to this branch: only those are built and
       # pushed. The build files and the Dockerfile reach every service. A manual run, or a
       # previous head that isn't in the history (force push), builds everything.
       - id: changes
@@ -138,18 +139,16 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           if [ "${{ github.event_name }}" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"; echo "all=true" >> "$GITHUB_OUTPUT"
+            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"
             echo "Building every service (no previous head to compare)"; exit 0
           fi
           files=$(git diff --name-only --no-renames "$BEFORE" HEAD) # a move counts for both modules
           if grep -qE '^(build\.gradle$|settings\.gradle$|gradle/|gradle\.properties$|gradlew|\.docker/Dockerfile$)' <<< "$files"; then
-            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"; echo "all=true" >> "$GITHUB_OUTPUT"
+            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"
             echo "Shared code changed: building every service"; exit 0
           fi
           # A changed common module reaches the services whose project(':…') dependencies lead to it, directly
           # or through another common module. A file under common/ outside any module builds everything.
-          # The tests of every common module it reaches run too (modules): only the chosen services are built
-          # below, and a service's build compiles the common modules but doesn't test them.
           FILES="$files" python3 - <<'EOF'
           import os, pathlib, re
           files, services = os.environ["FILES"].splitlines(), os.environ["SERVICES"].split()
@@ -162,11 +161,10 @@ jobs:
               return m in changed or any(reaches(d, (*seen, m)) for d in deps.get(m, ()) if d not in seen)
           everything = None in changed
           build = services if everything else [s for s in services if reaches(f"services/{s}-service")]
-          modules = sorted(":" + m.replace("/", ":") for m in deps if m.startswith("common/") and reaches(m))
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"build={' '.join(build)}\nmodules={' '.join(modules)}\nall={str(everything).lower()}\n")
+              out.write(f"build={' '.join(build)}\n")
           print("File outside any module: building every service" if everything
-                else f"Changed services: {' '.join(build) or 'none'}; common modules: {' '.join(modules) or 'none'}")
+                else f"Changed services: {' '.join(build) or 'none'}")
           EOF
 
       - uses: aws-actions/configure-aws-credentials@v4
@@ -210,21 +208,6 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
-
-      # Persistence tests run on Testcontainers Postgres (Docker is on the runner); the SQS queue
-      # test needs a LocalStack token: a repository secret, the same for every environment.
-      - name: Test and build
-        if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
-        run: |
-          if [ "${{ steps.changes.outputs.all }}" = true ]; then
-            ./gradlew build
-          else
-            modules="${{ steps.changes.outputs.modules }}"
-            ./gradlew $(printf ':services:%s-service:build ' ${{ steps.build.outputs.services }}) \
-              ${modules:+$(printf '%s:build ' $modules)}
-          fi
-        env:
-          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 
       # Only a service kept on X86_64 needs it: its image builds here under QEMU, slower.
       - uses: docker/setup-qemu-action@v3

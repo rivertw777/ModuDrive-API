@@ -425,7 +425,7 @@ terraform plan -var-file=envs/demo.tfvars -var image_tag=<지금 배포된 커�
 5. GitHub 저장소 Settings에 배포가 쓸 값을 넣는다.
    - Environments → 해당 환경(`demo`, `prod`): 변수 `AWS_DEPLOY_ROLE_ARN`(출력 `github_deploy_role_arn`). 계정마다 역할이 달라 환경마다 넣는다. prod에는 승인자(required reviewers)를 건다.
    - Environments → `demo-terraform`(demo만): 변수 `AWS_TERRAFORM_ROLE_ARN`(출력 `github_terraform_role_arn`)과 `TF_STATE_BUCKET`(상태 버킷 이름). 배포 브랜치를 `demo`로 제한한다.
-   - Secrets and variables → Actions → Repository secrets: `LOCALSTACK_AUTH_TOKEN`. 배포 전에 도는 테스트 중 SQS 큐 설정 테스트가 LocalStack을 띄울 때 쓴다. 환경과 상관없는 값이라 저장소에 한 번만 넣는다.
+   - Secrets and variables → Actions → Repository secrets: `LOCALSTACK_AUTH_TOKEN`. PR마다 도는 CI(`ci.yml`)의 SQS 큐 설정 테스트가 LocalStack을 띄울 때 쓴다. 환경과 상관없는 값이라 저장소에 한 번만 넣는다.
 
 계정에 GitHub OIDC provider가 이미 있으면 4번에서 실패한다. 그땐 `terraform import aws_iam_openid_connect_provider.github <ARN>`으로 가져온다.
 
@@ -453,7 +453,7 @@ demo는 `dev`를 `demo` 브랜치로 병합(PR)하면 인프라와 코드가 같
 #### deploy job
 
 1. 이전 push와 비교해 코드가 바뀐 서비스를 고른다. `common/`, 빌드 설정(`build.gradle`, `settings.gradle`, `gradle/`), `.docker/Dockerfile`이 바뀌었거나 수동 실행이면 7개 전부다.
-2. 고른 서비스만 테스트하고 이미지를 빌드해 ECR에 올린다. 태그는 커밋 SHA이고, 이미 올라간 태그는 건너뛴다. 이미지는 Java AOT 캐시를 담는다(`--build-arg AOT=true`, `.docker/Dockerfile`). 빌드할 때 앱을 한 번 띄워 기동 때 읽는 클래스를 기록해 두고, 기동할 때 그 캐시를 읽는다. 기록에 이미지마다 1~2분이 들어 로컬 이미지는 건너뛴다.
+2. 고른 서비스만 이미지를 빌드해 ECR에 올린다. 태그는 커밋 SHA이고, 이미 올라간 태그는 건너뛴다. 이미지는 Java AOT 캐시를 담는다(`--build-arg AOT=true`, `.docker/Dockerfile`). 빌드할 때 앱을 한 번 띄워 기동 때 읽는 클래스를 기록해 두고, 기동할 때 그 캐시를 읽는다. 기록에 이미지마다 1~2분이 들어 로컬 이미지는 건너뛴다.
 3. 서비스마다 태스크 정의의 최신 리비전을 가져와 이미지만 바꾼 새 리비전을 등록하고, 서비스를 그 리비전으로 바꾼다. 고르지 않은 서비스는 최신 리비전이 실행 중인 것과 이미지 말고도 다를 때(Terraform이 바꾼 환경 변수, 크기)만 실행 중인 이미지로 바꾼다.
 4. 바꾼 서비스가 안정될 때까지 기다린다. 배포 서킷 브레이커가 롤백했으면 실패로 끝난다.
 
