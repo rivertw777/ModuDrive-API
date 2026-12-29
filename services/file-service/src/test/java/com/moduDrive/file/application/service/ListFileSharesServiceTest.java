@@ -12,6 +12,7 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +24,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,7 +72,8 @@ class ListFileSharesServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of(share));
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of());
-            given(findMemberByIdPort.findMemberByIdOrUnknown(sharedWithUserId)).willReturn(summary);
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(sharedWithUserId)))
+                    .willReturn(Map.of(sharedWithUserId, summary));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
@@ -100,7 +104,8 @@ class ListFileSharesServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of(share));
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of());
-            given(findMemberByIdPort.findMemberByIdOrUnknown(sharedWithUserId)).willReturn(FindMemberByIdPort.UNKNOWN_MEMBER);
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(sharedWithUserId)))
+                    .willReturn(Map.of(sharedWithUserId, FindMemberByIdPort.UNKNOWN_MEMBER));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
@@ -126,9 +131,9 @@ class ListFileSharesServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of());
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of(parentDir));
-            given(findFileSharePort.findByFileId(new FileId(parentId))).willReturn(List.of(inherited));
-            given(findMemberByIdPort.findMemberByIdOrUnknown(grantee))
-                    .willReturn(new MemberSummary("guest", "guest@modudrive.com"));
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parentId)))).willReturn(List.of(inherited));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(grantee)))
+                    .willReturn(Map.of(grantee, new MemberSummary("guest", "guest@modudrive.com")));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
@@ -147,9 +152,9 @@ class ListFileSharesServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of(direct));
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of(parentDir));
-            given(findFileSharePort.findByFileId(new FileId(parentId))).willReturn(List.of(inherited));
-            given(findMemberByIdPort.findMemberByIdOrUnknown(grantee))
-                    .willReturn(new MemberSummary("guest", "guest@modudrive.com"));
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parentId)))).willReturn(List.of(inherited));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(grantee)))
+                    .willReturn(Map.of(grantee, new MemberSummary("guest", "guest@modudrive.com")));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
@@ -172,10 +177,10 @@ class ListFileSharesServiceTest {
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of());
             // ancestorDirectories returns root-most first
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of(parentDir, nearDir));
-            given(findFileSharePort.findByFileId(new FileId(parentId))).willReturn(List.of(rootGrant));
-            given(findFileSharePort.findByFileId(new FileId(nearId))).willReturn(List.of(nearGrant));
-            given(findMemberByIdPort.findMemberByIdOrUnknown(grantee))
-                    .willReturn(new MemberSummary("guest", "guest@modudrive.com"));
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parentId), new FileId(nearId))))
+                    .willReturn(List.of(nearGrant, rootGrant));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(grantee)))
+                    .willReturn(Map.of(grantee, new MemberSummary("guest", "guest@modudrive.com")));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
@@ -195,16 +200,16 @@ class ListFileSharesServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of());
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of(parentDir));
-            given(findFileSharePort.findByFileId(new FileId(parentId))).willReturn(List.of(pendingGuestInvite));
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parentId)))).willReturn(List.of(pendingGuestInvite));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
             assertThat(result.inheritedShares()).hasSize(1);
             assertThat(result.inheritedShares().get(0).share()).isEqualTo(pendingGuestInvite);
             assertThat(result.inheritedShares().get(0).source()).isEqualTo(parentDir);
-            // No sharedWithUserId to look up: member-service is never consulted for a guest row.
+            // No sharedWithUserId to look up: a guest row is never asked for.
             assertThat(result.memberSummaries()).isEmpty();
-            then(findMemberByIdPort).shouldHaveNoInteractions();
+            then(findMemberByIdPort).should().findMembersByIdsOrUnknown(Set.of());
         }
 
         @Test
@@ -213,7 +218,7 @@ class ListFileSharesServiceTest {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of());
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of(parentDir));
-            given(findFileSharePort.findByFileId(new FileId(parentId))).willReturn(List.of());
+            given(findFileSharePort.findByFileIdIn(List.of(new FileId(parentId)))).willReturn(List.of());
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
@@ -232,22 +237,14 @@ class ListFileSharesServiceTest {
                 null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
         private final ListFileSharesCommand directoryCommand = new ListFileSharesCommand(directoryId, ownerId);
 
-        private File descendantFile(String name) {
-            return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
-                    new FileName(name), new FilePath(directory.fullPath()), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
-        }
-
         @Test
         @DisplayName("하위 항목 중 하나라도 공유 중이면 hasSharedDescendant=true")
         void flagsTrueWhenAnyDescendantIsShared() {
-            File child = descendantFile("child.txt");
             given(findFilePort.findById(directoryCommand.getFileId())).willReturn(Optional.of(directory));
             given(findFileSharePort.findByFileId(directoryCommand.getFileId())).willReturn(List.of());
             given(fileAccessGuard.ancestorDirectories(directory)).willReturn(List.of());
-            given(findFilePort.findByNamespaceIdAndPathStartingWith(any(), eq(directory.fullPath())))
-                    .willReturn(List.of(child));
-            given(findFileSharePort.existsByFileIdIn(List.of(new FileId(child.getId())))).willReturn(true);
+            given(findFileSharePort.existsBelowDirectory(new NamespaceId(namespaceId), directory.fullPath()))
+                    .willReturn(true);
 
             FileSharesView result = listFileSharesService.listFileShares(directoryCommand);
 
@@ -255,34 +252,17 @@ class ListFileSharesServiceTest {
         }
 
         @Test
-        @DisplayName("하위 항목이 있어도 아무도 공유돼 있지 않으면 hasSharedDescendant=false")
+        @DisplayName("하위에 공유된 항목이 없으면 hasSharedDescendant=false")
         void flagsFalseWhenNoDescendantIsShared() {
-            File child = descendantFile("child.txt");
             given(findFilePort.findById(directoryCommand.getFileId())).willReturn(Optional.of(directory));
             given(findFileSharePort.findByFileId(directoryCommand.getFileId())).willReturn(List.of());
             given(fileAccessGuard.ancestorDirectories(directory)).willReturn(List.of());
-            given(findFilePort.findByNamespaceIdAndPathStartingWith(any(), eq(directory.fullPath())))
-                    .willReturn(List.of(child));
-            given(findFileSharePort.existsByFileIdIn(List.of(new FileId(child.getId())))).willReturn(false);
+            given(findFileSharePort.existsBelowDirectory(new NamespaceId(namespaceId), directory.fullPath()))
+                    .willReturn(false);
 
             FileSharesView result = listFileSharesService.listFileShares(directoryCommand);
 
             assertThat(result.hasSharedDescendant()).isFalse();
-        }
-
-        @Test
-        @DisplayName("하위 항목이 없으면 existsByFileIdIn을 호출하지 않고 곧장 false")
-        void skipsShareLookupWhenSubtreeIsEmpty() {
-            given(findFilePort.findById(directoryCommand.getFileId())).willReturn(Optional.of(directory));
-            given(findFileSharePort.findByFileId(directoryCommand.getFileId())).willReturn(List.of());
-            given(fileAccessGuard.ancestorDirectories(directory)).willReturn(List.of());
-            given(findFilePort.findByNamespaceIdAndPathStartingWith(any(), eq(directory.fullPath())))
-                    .willReturn(List.of());
-
-            FileSharesView result = listFileSharesService.listFileShares(directoryCommand);
-
-            assertThat(result.hasSharedDescendant()).isFalse();
-            then(findFileSharePort).should(org.mockito.Mockito.never()).existsByFileIdIn(any());
         }
     }
 

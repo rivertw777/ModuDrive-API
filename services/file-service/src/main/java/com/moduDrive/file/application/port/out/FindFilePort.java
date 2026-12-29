@@ -9,12 +9,17 @@ import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 public interface FindFilePort {
 
     Optional<File> findById(FileId fileId);
+
+    /** Missing ids are left out; the order is not the order of the ids. */
+    List<File> findFilesByIds(Collection<FileId> fileIds);
 
     List<File> findActiveByNamespaceIdAndPath(NamespaceId namespaceId, String path);
 
@@ -35,6 +40,9 @@ public interface FindFilePort {
 
     /** Every folder above the file, root-most first, in one query. */
     List<File> findActiveAncestorDirectories(NamespaceId namespaceId, String path);
+
+    /** The same for many files in one query, by file id. Every file has an entry. */
+    Map<UUID, List<File>> findActiveAncestorDirectories(Collection<File> files);
 
     /** Only TRASHED rows, since locking live rows could deadlock with a commit. */
     List<File> lockTrashedByNamespaceIdAndPathStartingWith(NamespaceId namespaceId, String pathPrefix);

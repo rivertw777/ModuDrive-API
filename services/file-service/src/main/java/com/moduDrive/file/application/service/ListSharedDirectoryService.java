@@ -48,13 +48,14 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
             throw new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND);
         }
 
-        Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIds(callerId);
         // Children inherit the directory's resolved role and grant.
         Role inheritedRole = access.role();
         FileShare inheritedGrant = access.grant();
 
         List<File> children = findFilePort
                 .findActiveByNamespaceIdAndPath(new NamespaceId(directory.getNamespaceId()), directory.fullPath());
+        Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIdsAmong(
+                callerId, children.stream().map(File::getId).toList());
 
         Map<UUID, FileShare> directGrants = findFileSharePort
                 .findBySharedWithUserIdAndFileIdIn(callerId, children.stream().map(child -> new FileId(child.getId())).toList())

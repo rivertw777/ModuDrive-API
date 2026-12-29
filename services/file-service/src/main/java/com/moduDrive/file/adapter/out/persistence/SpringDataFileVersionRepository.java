@@ -30,6 +30,14 @@ interface SpringDataFileVersionRepository extends JpaRepository<FileVersionJpaEn
     @Query(value = "delete from file_version where file_id = any(:fileIds)", nativeQuery = true)
     void deleteByFileIds(@Param("fileIds") UUID[] fileIds);
 
+    @Modifying
+    @Query(value = "delete from file_version_block where version_id = any(:ids)", nativeQuery = true)
+    void deleteBlocklistsByIds(@Param("ids") UUID[] ids);
+
+    @Modifying
+    @Query(value = "delete from file_version where id = any(:ids)", nativeQuery = true)
+    void deleteByIds(@Param("ids") UUID[] ids);
+
     // Candidates only; findVersionsToPrune decides exactly.
     @Query(value = "select v.file_id from file_version v where v.file_id > :after "
             + "group by v.file_id "

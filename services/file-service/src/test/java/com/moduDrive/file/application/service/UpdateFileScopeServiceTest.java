@@ -120,34 +120,15 @@ class UpdateFileScopeServiceTest {
             return directory;
         }
 
-        private File makeDescendant(String name) {
-            return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
-                    new FileName(name), new FilePath("/a"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
-        }
-
         @Test
         void turnsOffADescendantsOwnIndependentLinkToo() {
             File directory = makeLinkedDirectory();
-            // b: shared with its own separate LINK, not merely inherited from `a`.
-            File descendantWithOwnLink = makeDescendant("b");
-            descendantWithOwnLink.enableLinkSharing();
-            // c: never had its own scope; already RESTRICTED, only ever reachable via `a`.
-            File alreadyRestrictedDescendant = makeDescendant("c");
-
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(directory));
-            given(findFilePort.findByNamespaceIdAndPathStartingWith(
-                    new NamespaceId(namespaceId), directory.fullPath()))
-                    .willReturn(List.of(descendantWithOwnLink, alreadyRestrictedDescendant));
             given(saveFilePort.saveFile(any(File.class))).willAnswer(inv -> inv.getArgument(0));
 
             updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED));
 
-            assertThat(descendantWithOwnLink.getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
-            assertThat(descendantWithOwnLink.getLinkRole()).isNull();
-            then(saveFilePort).should().saveFile(descendantWithOwnLink);
-            // No scope of its own to clear; restricting `a` already cuts its only (inherited) access path.
-            then(saveFilePort).should(never()).saveFile(alreadyRestrictedDescendant);
+            then(saveFilePort).should().restrictLinkedSubtree(new NamespaceId(namespaceId), "/a");
         }
 
         @Test
@@ -161,8 +142,7 @@ class UpdateFileScopeServiceTest {
 
             updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED));
 
-            then(findFilePort).should(never())
-                    .findByNamespaceIdAndPathStartingWith(any(NamespaceId.class), any(String.class));
+            then(saveFilePort).should(never()).restrictLinkedSubtree(any(), any());
         }
 
         @Test
@@ -175,8 +155,7 @@ class UpdateFileScopeServiceTest {
 
             updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED));
 
-            then(findFilePort).should(never())
-                    .findByNamespaceIdAndPathStartingWith(any(NamespaceId.class), any(String.class));
+            then(saveFilePort).should(never()).restrictLinkedSubtree(any(), any());
         }
     }
 
@@ -217,21 +196,13 @@ class UpdateFileScopeServiceTest {
             File linkedFile = makeFile();
             linkedFile.enableLinkSharing();
             File ancestor = makeLinkedAncestor("a", "/");
-            File siblingWithOwnLink = File.withId(new FileId(UUID.randomUUID()),
-                    new FileNamespaceId(namespaceId), new FileName("sibling.pdf"), new FilePath("/a"),
-                    new FileOwnerId(ownerId), null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
-            siblingWithOwnLink.enableLinkSharing();
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(linkedFile));
             given(fileAccessGuard.ancestorDirectories(linkedFile)).willReturn(List.of(ancestor));
-            given(findFilePort.findByNamespaceIdAndPathStartingWith(
-                    new NamespaceId(namespaceId), ancestor.fullPath()))
-                    .willReturn(List.of(siblingWithOwnLink));
             given(saveFilePort.saveFile(any(File.class))).willAnswer(inv -> inv.getArgument(0));
 
             updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED));
 
-            assertThat(siblingWithOwnLink.getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
-            then(saveFilePort).should().saveFile(siblingWithOwnLink);
+            then(saveFilePort).should().restrictLinkedSubtree(new NamespaceId(namespaceId), "/a");
         }
 
         @Test
@@ -242,26 +213,15 @@ class UpdateFileScopeServiceTest {
             linkedFile.enableLinkSharing();
             File grandParent = makeLinkedAncestor("g", "/");
             File parent = makeLinkedAncestor("p", "/g");
-            // A separate instance, as a real repository returns, so the walk still sees p as LINK.
-            File parentAsLoadedBySweep = File.withId(new FileId(parent.getId()), new FileNamespaceId(namespaceId),
-                    new FileName("p"), new FilePath("/g"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
-            parentAsLoadedBySweep.enableLinkSharing();
             given(findFilePort.findById(new FileId(fileId))).willReturn(Optional.of(linkedFile));
             given(fileAccessGuard.ancestorDirectories(linkedFile)).willReturn(List.of(grandParent, parent));
-            given(findFilePort.findByNamespaceIdAndPathStartingWith(
-                    new NamespaceId(namespaceId), grandParent.fullPath()))
-                    .willReturn(List.of(parentAsLoadedBySweep));
             given(saveFilePort.saveFile(any(File.class))).willAnswer(inv -> inv.getArgument(0));
 
             updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED));
 
-            then(findFilePort).should(never())
-                    .findByNamespaceIdAndPathStartingWith(any(NamespaceId.class), eq(parent.fullPath()));
-            // Exactly three writes, for the file itself, g, and p's row once.
-            then(saveFilePort).should(times(3)).saveFile(any(File.class));
+            then(saveFilePort).should(times(1)).restrictLinkedSubtree(any(), any());
+            then(saveFilePort).should().restrictLinkedSubtree(new NamespaceId(namespaceId), "/g");
             then(saveFilePort).should(never()).saveFile(parent);
-            assertThat(parentAsLoadedBySweep.getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
         }
 
         @Test

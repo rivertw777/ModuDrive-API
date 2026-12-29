@@ -1,7 +1,9 @@
 package com.moduDrive.file.adapter.out.persistence;
 
 import com.moduDrive.common.infrastructure.jpa.config.AuditingConfig;
-import com.moduDrive.file.application.port.out.FileFavoritePort;
+import com.moduDrive.file.application.port.in.usecase.CursorPage;
+import com.moduDrive.file.application.port.out.FileFavoritePort.FavoriteEntry;
+import com.moduDrive.file.domain.model.FileStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
 // The @DataJpaTest slice drops AuditingConfig; without it @CreatedDate never fires and the recency ordering is untestable.
@@ -21,6 +24,9 @@ class FileFavoritePersistenceAdapterTest {
 
     @Autowired
     private FileFavoritePersistenceAdapter fileFavoritePersistenceAdapter;
+
+    @Autowired
+    private SpringDataFileRepository fileRepository;
 
     private final UUID userId = UUID.randomUUID();
 
@@ -43,37 +49,49 @@ class FileFavoritePersistenceAdapterTest {
     }
 
     @Nested
-    @DisplayName("즐겨찾기 파일 id를 조회할 때")
-    class WhenListingFavoriteFileIds {
+    @DisplayName("즐겨찾기 목록을 조회할 때")
+    class WhenListingFavorites {
 
-        @Test
-        @DisplayName("최근 즐겨찾기한 순으로 반환한다")
-        void mostRecentFirst() {
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-            UUID third = UUID.randomUUID();
-
-            fileFavoritePersistenceAdapter.favorite(userId, first);
-            fileFavoritePersistenceAdapter.favorite(userId, second);
-            fileFavoritePersistenceAdapter.favorite(userId, third);
-
-            assertThat(List.copyOf(fileFavoritePersistenceAdapter.favoriteFileIds(userId)))
-                    .containsExactly(third, second, first);
+        private UUID starred(FileStatus status) {
+            UUID fileId = fileRepository.save(new FileJpaEntity(
+                    UUID.randomUUID(), UUID.randomUUID() + ".txt", "/", UUID.randomUUID(), status, false)).getId();
+            fileFavoritePersistenceAdapter.favorite(userId, fileId);
+            return fileId;
         }
 
         @Test
-        @DisplayName("즐겨찾기한 날짜를 함께, 같은 순서로 반환한다")
-        void recencyEntriesCarryFavoritedAt() {
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
+        @DisplayName("최근 즐겨찾기한 순으로 끊어 읽고, 휴지통 파일은 빼고, 마지막 페이지엔 커서가 없다")
+        void pagesMostRecentFirst() {
+            UUID first = starred(FileStatus.UPLOADED);
+            UUID second = starred(FileStatus.UPLOADED);
+            starred(FileStatus.TRASHED);
+            UUID third = starred(FileStatus.UPLOADED);
 
-            fileFavoritePersistenceAdapter.favorite(userId, first);
-            fileFavoritePersistenceAdapter.favorite(userId, second);
+            CursorPage<FavoriteEntry> page = fileFavoritePersistenceAdapter.findFavoritesPage(userId, null, 2);
+            CursorPage<FavoriteEntry> last = fileFavoritePersistenceAdapter.findFavoritesPage(userId, page.nextCursor(), 2);
 
-            List<FileFavoritePort.FavoriteEntry> entries = fileFavoritePersistenceAdapter.favoritesByRecency(userId);
+            assertThat(page.content()).extracting(FavoriteEntry::fileId).containsExactly(third, second);
+            assertThat(page.content()).allMatch(entry -> entry.favoritedAt() != null);
+            assertThat(last.content()).extracting(FavoriteEntry::fileId).containsExactly(first);
+            assertThat(last.nextCursor()).isNull();
+        }
 
-            assertThat(entries).extracting(FileFavoritePort.FavoriteEntry::fileId).containsExactly(second, first);
-            assertThat(entries).allMatch(e -> e.favoritedAt() != null);
+        @Test
+        @DisplayName("변조된 커서는 거부한다")
+        void rejectsATamperedCursor() {
+            assertThatThrownBy(() -> fileFavoritePersistenceAdapter.findFavoritesPage(userId, "not-a-cursor", 2))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("주어진 파일 중 별표한 것만 돌려준다")
+        void findsStarsAmongTheGivenFiles() {
+            UUID starredHere = starred(FileStatus.UPLOADED);
+            starred(FileStatus.UPLOADED);
+
+            assertThat(fileFavoritePersistenceAdapter.favoriteFileIdsAmong(userId, List.of(starredHere, UUID.randomUUID())))
+                    .containsExactly(starredHere);
+            assertThat(fileFavoritePersistenceAdapter.favoriteFileIdsAmong(userId, List.of())).isEmpty();
         }
     }
 }
