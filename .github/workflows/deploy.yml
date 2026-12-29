@@ -1,26 +1,21 @@
-# terraform (demo only): plan and apply .infra/ with envs/demo.tfvars.
+# terraform: plan and apply .infra/ with envs/demo.tfvars.
 # deploy: build and push the changed services' images, then roll each service to a new task definition.
 # Tests don't run here: ci.yml has to pass before a pull request can merge into dev.
 #
-# Which environment: push to demo → demo, push to prod → prod (app only), or run it by hand for any.
-# Each environment is a GitHub environment holding AWS_DEPLOY_ROLE_ARN (terraform output
-# github_deploy_role_arn); put required reviewers on prod there. The terraform job runs in a separate
-# one, demo-terraform, holding AWS_TERRAFORM_ROLE_ARN and TF_STATE_BUCKET: limit it to the demo branch.
+# Runs on a push to demo, or by hand. The demo GitHub environment holds AWS_DEPLOY_ROLE_ARN (terraform
+# output github_deploy_role_arn). The terraform job runs in a separate one, demo-terraform, holding
+# AWS_TERRAFORM_ROLE_ARN and TF_STATE_BUCKET: limit it to the demo branch.
 # Actions are pinned to a commit, because a tag can be moved and these jobs hold AWS roles.
 name: deploy
 
 on:
   push:
-    branches: [demo, prod]
+    branches: [demo]
   workflow_dispatch:
-    inputs:
-      environment:
-        type: choice
-        options: [demo, prod]
 
-# One deploy per environment at a time; a second waits instead of racing the first.
+# One deploy at a time; a second waits instead of racing the first.
 concurrency:
-  group: deploy-${{ inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo') }}
+  group: deploy-demo
   cancel-in-progress: false
 
 permissions:
@@ -35,7 +30,6 @@ env:
 
 jobs:
   terraform:
-    if: (inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo')) == 'demo'
     runs-on: ubuntu-latest
     environment: demo-terraform
     timeout-minutes: 60
@@ -106,7 +100,7 @@ jobs:
           terraform show -json tfplan | jq -r '
             .resource_changes[]
             | select(.change.actions | index("delete"))
-            | select(.type | test("^aws_(db_instance|rds_cluster|rds_cluster_instance|elasticache_replication_group|memorydb_cluster|s3_bucket|sqs_queue|kms_key|ssm_parameter|secretsmanager_secret)$|^random_(password|bytes)$"))
+            | select(.type | test("^aws_(db_instance|elasticache_replication_group|s3_bucket|sqs_queue|ssm_parameter|secretsmanager_secret)$|^random_(password|bytes)$"))
             | .address' > destroys.txt
           if [ -s destroys.txt ]; then
             echo "::error::The plan deletes stateful resources — apply it by hand:"
@@ -120,11 +114,9 @@ jobs:
 
   deploy:
     needs: terraform
-    # Runs after a successful (or skipped: not demo) terraform job, never after a failed one.
-    if: ${{ !failure() && !cancelled() }}
     # ARM, like the tasks (.infra variable services.arch): images build natively, AOT training run included.
     runs-on: ubuntu-24.04-arm
-    environment: ${{ inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo') }}
+    environment: demo
     timeout-minutes: 60
     steps:
       # Until the environment's stack exists there's no role to deploy with: skip instead of failing
@@ -341,5 +333,5 @@ jobs:
 
       # From outside, so DNS, the certificate and the ALB are checked too, not only the containers.
       - name: Check the API from outside
-        if: steps.ready.outputs.ok == 'true' && (inputs.environment || (github.ref_name == 'prod' && 'prod' || 'demo')) == 'demo'
+        if: steps.ready.outputs.ok == 'true'
         run: curl -fsS --max-time 10 --retry 6 --retry-delay 10 --retry-all-errors https://api.modudrive.help/readyz

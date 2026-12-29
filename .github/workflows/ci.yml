@@ -1,10 +1,10 @@
 # Tests and Checkstyle for every pull request, and a Terraform check when .infra/ changes. PRs into demo
-# and prod are left out: they carry code that already passed here on its way into dev.
+# are left out: they carry code that already passed here on its way into dev.
 name: ci
 
 on:
   pull_request:
-    branches-ignore: [demo, prod]
+    branches-ignore: [demo]
 
 # A new push to the PR replaces the run before it.
 concurrency:

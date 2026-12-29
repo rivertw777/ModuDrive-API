@@ -17,8 +17,8 @@ terraform {
     }
   }
 
-  # State lives in an S3 bucket made once by hand per account, with use_lockfile locking in S3 itself:
-  #   terraform init -reconfigure -backend-config=envs/<env>.backend.hcl
+  # State lives in an S3 bucket made once by hand with use_lockfile locking in S3 itself:
+  #   terraform init -reconfigure -backend-config=envs/demo.backend.hcl
   backend "s3" {
     key          = "modudrive/terraform.tfstate"
     use_lockfile = true

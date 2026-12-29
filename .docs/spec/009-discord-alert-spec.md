@@ -487,7 +487,7 @@ Budgets는 AWS가 만든 문장을 그대로 보낸다.
 | DB CPU 크레딧 부족 | `#infra` | t 계열 DB의 크레딧이 바닥나기 직전 — RDS는 무제한 모드라 느려지지 않고, 넘게 쓴 CPU만큼 추가 요금이 나간다 | `db-cpu-credit-<인스턴스>`: RDS `CPUCreditBalance` 최소 `< 30` | 10분 (5분 × 2) |
 | Redis 메모리 높음 | `#infra` | Redis가 차 갈 때 — noeviction이라 가득 차면 쓰기(로그인·업로드)가 실패한다 | `redis-memory-<클러스터>`: ElastiCache `DatabaseMemoryUsagePercentage` 최대 `> 80`% | 5분 |
 | NAT 인스턴스 상태 검사 실패 | `#infra` | NAT가 멈춰 바깥 통신(SQS·SES·이미지 받기)만 끊길 때 — 서비스는 떠 있다 | `nat-instance-status`: EC2 `StatusCheckFailed` 최대 `> 0` | 3분 (1분 × 3) |
-| 외부 접속 실패 | `#service` | 바깥에서 API에 들어오지 못할 때 — DNS·인증서·WAF·ALB·gateway 중 어디가 막혀도 (안쪽 지표로는 안 보인다) | `api-unreachable`: Route 53 헬스 체크(`https://api.<도메인>/readyz`를 30초마다, 3번 연속 실패면 비정상)의 `HealthCheckStatus` 최소 `< 1` | 2분 (1분 × 2), 헬스 체크 판정 1분 30초가 앞에 붙는다 |
+| 외부 접속 실패 | `#service` | 바깥에서 API에 들어오지 못할 때 — DNS·인증서·ALB·gateway 중 어디가 막혀도 (안쪽 지표로는 안 보인다) | `api-unreachable`: Route 53 헬스 체크(`https://api.<도메인>/readyz`를 30초마다, 3번 연속 실패면 비정상)의 `HealthCheckStatus` 최소 `< 1` | 2분 (1분 × 2), 헬스 체크 판정 1분 30초가 앞에 붙는다 |
 | 예산 초과 | `#account` | 이번 달 사용액이 예산의 80%를 넘었거나, 월말 예상이 100%를 넘을 때. 크레딧을 빼기 전 금액으로 본다 — 무료 플랜은 크레딧이 청구액을 0으로 만들고, 다 쓰면 계정이 닫힌다 (알림 메일 주소가 있으면 메일로도) | Budgets: 실제 `>= 80`%, 예상 `>= 100`% | AWS가 비용을 집계할 때 (하루 몇 번) |
 
 외부 접속 실패는 도메인(`domain_name`)이 있는 환경에만 있다.
