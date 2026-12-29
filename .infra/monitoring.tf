@@ -1,14 +1,11 @@
-# Monitoring. Demo sends everything to Grafana Cloud, and prod uses AMP, X-Ray and CloudWatch Logs; either way
-# the alert rules match local. AWS-side alarms go to one SNS topic that a small Lambda posts to Discord.
+# Monitoring. Metrics, logs and traces go to Grafana Cloud, with the same alert rules as local.
+# AWS-side alarms go to one SNS topic that a small Lambda posts to Discord.
 locals {
-  grafana_cloud = var.grafana_cloud != null
-
   # The rules in monitoring/alert-rules.yaml use the same queries and thresholds as
   # .docker/observability/alert-rules.yaml, with only the hints changed for AWS.
   alert_rules = templatefile("${path.module}/monitoring/alert-rules.yaml", {
     project  = var.project
     services = keys(local.service_ports)
-    loki     = local.grafana_cloud
   })
 }
 
@@ -17,8 +14,6 @@ locals {
 # on grafana.com and put by hand before the first apply:
 #   aws ssm put-parameter --name /<project>/GRAFANA_CLOUD_TOKEN --type SecureString --value <token>
 data "aws_ssm_parameter" "grafana_cloud_token" {
-  count = local.grafana_cloud ? 1 : 0
-
   name = "/${var.project}/GRAFANA_CLOUD_TOKEN"
 }
 
@@ -26,32 +21,26 @@ data "aws_ssm_parameter" "grafana_cloud_token" {
 # the org's home dashboard needs it), also made by hand:
 #   aws ssm put-parameter --name /<project>/GRAFANA_SETUP_TOKEN --type SecureString --value <glsa_…>
 data "aws_ssm_parameter" "grafana_setup_token" {
-  count = local.grafana_cloud ? 1 : 0
-
   name = "/${var.project}/GRAFANA_SETUP_TOKEN"
 }
 
 data "aws_ssm_parameter" "discord_webhook" {
-  for_each = local.grafana_cloud ? aws_ssm_parameter.discord_webhook : {}
+  for_each = aws_ssm_parameter.discord_webhook
 
   name = each.value.name
 }
 
 data "aws_ssm_parameter" "heartbeat_url" {
-  count = local.grafana_cloud ? 1 : 0
-
   name = aws_ssm_parameter.heartbeat_url.name
 }
 
 # Rules and alertmanager config go up through the Mimir APIs, since the AWS provider has no say there. The
 # rule namespace is replaced whole, so a group dropped here is dropped there too.
 resource "terraform_data" "grafana_cloud_alerts" {
-  count = local.grafana_cloud ? 1 : 0
-
   triggers_replace = [
     local.alert_rules,
     local.grafana_cloud_alertmanager,
-    sha256(data.aws_ssm_parameter.grafana_cloud_token[0].value),
+    sha256(data.aws_ssm_parameter.grafana_cloud_token.value),
   ]
 
   provisioner "local-exec" {
@@ -74,7 +63,7 @@ resource "terraform_data" "grafana_cloud_alerts" {
         ALERTMANAGER_URL    = var.grafana_cloud.alertmanager_url
         ALERTMANAGER_USER   = var.grafana_cloud.alertmanager_user
         ALERTMANAGER_CONFIG = local.grafana_cloud_alertmanager
-        TOKEN               = data.aws_ssm_parameter.grafana_cloud_token[0].value
+        TOKEN               = data.aws_ssm_parameter.grafana_cloud_token.value
       },
       { for i, g in yamldecode(local.alert_rules).groups : "RULE_GROUP_${i}" => yamlencode(g) },
     )
@@ -89,11 +78,9 @@ locals {
 }
 
 resource "terraform_data" "grafana_cloud_dashboards" {
-  count = local.grafana_cloud ? 1 : 0
-
   triggers_replace = [
     local.dashboards,
-    sha256(data.aws_ssm_parameter.grafana_setup_token[0].value),
+    sha256(data.aws_ssm_parameter.grafana_setup_token.value),
   ]
 
   provisioner "local-exec" {
@@ -128,7 +115,7 @@ resource "terraform_data" "grafana_cloud_dashboards" {
     environment = merge(
       {
         GRAFANA_URL = var.grafana_cloud.grafana_url
-        TOKEN       = data.aws_ssm_parameter.grafana_setup_token[0].value
+        TOKEN       = data.aws_ssm_parameter.grafana_setup_token.value
       },
       { for f, text in local.dashboards : "DASHBOARD_${trimsuffix(f, ".json")}" => text },
     )
@@ -139,8 +126,8 @@ locals {
   # .docker/observability/alertmanager.yml with the webhook URLs inline: a hosted alertmanager reads no files.
   # A channel whose URL isn't in yet goes to service's, as it does locally.
   discord_webhook = { for k, p in data.aws_ssm_parameter.discord_webhook : k => p.value }
-  heartbeat_url   = one(data.aws_ssm_parameter.heartbeat_url[*].value)
-  grafana_cloud_alertmanager = local.grafana_cloud ? templatefile("${path.module}/monitoring/alertmanager-grafana-cloud.yaml", {
+  heartbeat_url   = data.aws_ssm_parameter.heartbeat_url.value
+  grafana_cloud_alertmanager = templatefile("${path.module}/monitoring/alertmanager-grafana-cloud.yaml", {
     heartbeat_url = startswith(local.heartbeat_url, "https://") ? local.heartbeat_url : null
     webhooks = {
       for c in ["messaging", "service", "infra"] : c => (
@@ -151,56 +138,12 @@ locals {
     }
     discord_template = file("${path.module}/monitoring/discord.tmpl")
     night_stop       = var.night_stop
-  }) : null
-}
-
-# ---------------------------------------------------------------------------------------------------
-# AWS metrics go to AMP. No customer key even when hardened, because metric labels carry no user data (no userId
-# or fileId), and AMP's own key keeps the query side free of KMS grants.
-resource "aws_prometheus_workspace" "main" {
-  count = local.grafana_cloud ? 0 : 1
-
-  alias = var.project
-}
-
-resource "aws_prometheus_rule_group_namespace" "alerts" {
-  count = local.grafana_cloud ? 0 : 1
-
-  name         = "alerts"
-  workspace_id = aws_prometheus_workspace.main[0].id
-  data         = local.alert_rules
-}
-
-resource "aws_prometheus_alert_manager_definition" "alerts" {
-  count = local.grafana_cloud ? 0 : 1
-
-  workspace_id = aws_prometheus_workspace.main[0].id
-  definition = templatefile("${path.module}/monitoring/alertmanager.yaml", {
-    topic_arn        = aws_sns_topic.alerts.arn
-    region           = var.region
-    discord_template = file("${path.module}/monitoring/discord.tmpl")
   })
 }
 
-moved {
-  from = aws_prometheus_workspace.main
-  to   = aws_prometheus_workspace.main[0]
-}
-
-moved {
-  from = aws_prometheus_rule_group_namespace.alerts
-  to   = aws_prometheus_rule_group_namespace.alerts[0]
-}
-
-moved {
-  from = aws_prometheus_alert_manager_definition.alerts
-  to   = aws_prometheus_alert_manager_definition.alerts[0]
-}
-
 # ---------------------------------------------------------------------------------------------------
-# Alerts → Discord. Everything that can alert publishes here: AMP's alertmanager (without Grafana
-# Cloud), the CloudWatch alarms, Budgets and GuardDuty. Not encrypted: CloudWatch and Budgets can't publish to a topic under
-# the AWS-managed SNS key, and the messages are alert text, not data.
+# Alerts → Discord. The CloudWatch alarms and Budgets publish here. Not encrypted: they can't publish to a
+# topic under the AWS-managed SNS key, and the messages are alert text, not data.
 resource "aws_sns_topic" "alerts" {
   name = "${var.project}-alerts"
 }
@@ -215,10 +158,8 @@ data "aws_iam_policy_document" "alerts_topic" {
     actions   = ["sns:Publish", "sns:GetTopicAttributes"]
     resources = [aws_sns_topic.alerts.arn]
     principals {
-      type = "Service"
-      identifiers = [
-        "aps.amazonaws.com", "cloudwatch.amazonaws.com", "budgets.amazonaws.com", "events.amazonaws.com",
-      ]
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com", "budgets.amazonaws.com"]
     }
     condition {
       test     = "StringEquals"
@@ -251,7 +192,6 @@ resource "aws_lambda_function" "discord_forwarder" {
       SERVICE_WEBHOOK_PARAM   = aws_ssm_parameter.discord_webhook["DISCORD_SERVICE_WEBHOOK_URL"].name
       INFRA_WEBHOOK_PARAM     = aws_ssm_parameter.discord_webhook["DISCORD_INFRA_WEBHOOK_URL"].name
       ACCOUNT_WEBHOOK_PARAM   = aws_ssm_parameter.discord_webhook["DISCORD_ACCOUNT_WEBHOOK_URL"].name
-      HEARTBEAT_URL_PARAM     = aws_ssm_parameter.heartbeat_url.name
     }
   }
 
@@ -260,7 +200,6 @@ resource "aws_lambda_function" "discord_forwarder" {
 
 resource "aws_cloudwatch_log_group" "discord_forwarder" {
   name              = "/aws/lambda/${var.project}-discord-forwarder"
-  kms_key_id        = local.kms_key_arn
   retention_in_days = 14
 }
 
@@ -283,14 +222,7 @@ data "aws_iam_policy_document" "discord_forwarder" {
   }
   statement {
     actions   = ["ssm:GetParameter"]
-    resources = concat([for p in aws_ssm_parameter.discord_webhook : p.arn], [aws_ssm_parameter.heartbeat_url.arn])
-  }
-  dynamic "statement" {
-    for_each = var.hardened ? [1] : []
-    content {
-      actions   = ["kms:Decrypt"]
-      resources = [local.kms_key_arn]
-    }
+    resources = [for p in aws_ssm_parameter.discord_webhook : p.arn]
   }
 }
 
@@ -345,7 +277,7 @@ resource "aws_cloudwatch_metric_alarm" "discord_forwarder_errors" {
   count = local.alert_mail ? 1 : 0
 
   alarm_name          = "discord-forwarder-errors"
-  alarm_description   = "Discord 전달 실패: discord-forwarder Lambda가 실패해 CloudWatch 경보·예산·GuardDuty 알림이 Discord에 안 감 — 로그 확인 (aws logs tail /aws/lambda/${var.project}-discord-forwarder --since 1h), 웹후크가 폐기됐으면 SSM 값 교체"
+  alarm_description   = "Discord 전달 실패: discord-forwarder Lambda가 실패해 CloudWatch 경보·예산 알림이 Discord에 안 감 — 로그 확인 (aws logs tail /aws/lambda/${var.project}-discord-forwarder --since 1h), 웹후크가 폐기됐으면 SSM 값 교체"
   namespace           = "AWS/Lambda"
   metric_name         = "Errors"
   dimensions          = { FunctionName = aws_lambda_function.discord_forwarder.function_name }
@@ -418,15 +350,13 @@ resource "aws_cloudwatch_metric_alarm" "gateway_unhealthy" {
   ok_actions          = local.alarm_actions
 }
 
-# demo's NAT instance: if it stops, events, mail and new tasks wait. EC2 recovers it on its own; this says it happened.
+# The NAT instance: if it stops, events, mail and new tasks wait. EC2 recovers it on its own; this says it happened.
 resource "aws_cloudwatch_metric_alarm" "nat_instance" {
-  count = var.nat == "instance" ? 1 : 0
-
   alarm_name          = "nat-instance-status"
   alarm_description   = "NAT 인스턴스 상태 검사 실패: 바깥으로 나가는 통신(SQS·SES·이미지 받기)이 멈춤 — EC2 자동 복구를 기다리거나 인스턴스 재시작"
   namespace           = "AWS/EC2"
   metric_name         = "StatusCheckFailed"
-  dimensions          = { InstanceId = aws_instance.nat[0].id }
+  dimensions          = { InstanceId = aws_instance.nat.id }
   statistic           = "Maximum"
   period              = 60
   evaluation_periods  = 3
@@ -575,7 +505,7 @@ resource "aws_cloudwatch_metric_alarm" "api_unreachable" {
   provider = aws.us_east_1
 
   alarm_name          = "api-unreachable"
-  alarm_description   = "외부 접속 실패: 바깥에서 https://api.${var.domain_name}/readyz 확인이 2분째 실패, 사용자가 서비스에 못 들어옴 — DNS·인증서·WAF·ALB·gateway 순서로 확인 (curl -sv https://api.${var.domain_name}/readyz)"
+  alarm_description   = "외부 접속 실패: 바깥에서 https://api.${var.domain_name}/readyz 확인이 2분째 실패, 사용자가 서비스에 못 들어옴 — DNS·인증서·ALB·gateway 순서로 확인 (curl -sv https://api.${var.domain_name}/readyz)"
   namespace           = "AWS/Route53"
   metric_name         = "HealthCheckStatus"
   dimensions          = { HealthCheckId = aws_route53_health_check.api[0].id }
@@ -587,33 +517,6 @@ resource "aws_cloudwatch_metric_alarm" "api_unreachable" {
   treat_missing_data  = "breaching"
   alarm_actions       = [aws_sns_topic.alerts_us_east_1[0].arn]
   ok_actions          = [aws_sns_topic.alerts_us_east_1[0].arn]
-}
-
-# High-severity GuardDuty findings (hardened, audit.tf), as one line of text.
-resource "aws_cloudwatch_event_rule" "guardduty" {
-  count = var.hardened ? 1 : 0
-
-  name = "${var.project}-guardduty-high"
-  event_pattern = jsonencode({
-    source        = ["aws.guardduty"]
-    "detail-type" = ["GuardDuty Finding"]
-    detail        = { severity = [{ numeric = [">=", 7] }] }
-  })
-}
-
-resource "aws_cloudwatch_event_target" "guardduty" {
-  count = var.hardened ? 1 : 0
-
-  rule = aws_cloudwatch_event_rule.guardduty[0].name
-  arn  = aws_sns_topic.alerts.arn
-  input_transformer {
-    input_paths = {
-      severity = "$.detail.severity"
-      type     = "$.detail.type"
-      title    = "$.detail.title"
-    }
-    input_template = "\"🚨  **GuardDuty 위협 탐지** (심각도 <severity>)\\n\\n**유형**: <type>\\n\\n**내용**: <title>\""
-  }
 }
 
 # ---------------------------------------------------------------------------------------------------
@@ -658,7 +561,6 @@ resource "aws_budgets_budget" "monthly" {
 # If it's down, telemetry pauses and the services carry on (they export async and drop on failure).
 resource "aws_cloudwatch_log_group" "otel_collector" {
   name              = "/ecs/${var.project}/otel-collector"
-  kms_key_id        = local.kms_key_arn
   retention_in_days = 14
 }
 
@@ -668,20 +570,6 @@ resource "aws_iam_role" "otel_collector" {
 }
 
 data "aws_iam_policy_document" "otel_collector" {
-  dynamic "statement" {
-    for_each = local.grafana_cloud ? [] : [1]
-    content {
-      actions   = ["aps:RemoteWrite"]
-      resources = [aws_prometheus_workspace.main[0].arn]
-    }
-  }
-  dynamic "statement" {
-    for_each = local.grafana_cloud ? [] : [1]
-    content {
-      actions   = ["xray:PutTraceSegments", "xray:PutTelemetryRecords", "xray:GetSamplingRules", "xray:GetSamplingTargets"]
-      resources = ["*"]
-    }
-  }
   # ecs_observer finds the tasks to scrape. List/Describe calls don't take resource ARNs here.
   statement {
     actions = [
@@ -717,9 +605,16 @@ resource "aws_ecs_task_definition" "otel_collector" {
     name = "tmp"
   }
 
-  container_definitions = jsonencode([merge({
+  container_definitions = jsonencode([{
     name      = "otel-collector"
     essential = true
+
+    # The upstream contrib build, as locally. Distroless, so there's no container health check. The deployment
+    # circuit breaker still catches a crash.
+    image       = "otel/opentelemetry-collector-contrib:0.159.0"
+    command     = ["--config=env:OTEL_CONFIG"]
+    environment = [{ name = "OTEL_CONFIG", value = local.otel_collector_config }]
+    secrets     = [{ name = "GRAFANA_CLOUD_TOKEN", valueFrom = data.aws_ssm_parameter.grafana_cloud_token.arn }]
 
     # The image's own user has nowhere to write, because every directory is root's and Fargate mounts
     # the scratch volume root-owned 0755. So uid 0, but without a single capability and on a read-only
@@ -741,35 +636,13 @@ resource "aws_ecs_task_definition" "otel_collector" {
         awslogs-stream-prefix = "ecs"
       }
     }
-    }, {
-    # The upstream contrib build, as locally, because it has the Grafana Cloud exporters and auth that ADOT lacks.
-    # Distroless, so there's no container health check. The deployment circuit breaker still catches a crash.
-    grafana_cloud = {
-      image       = "otel/opentelemetry-collector-contrib:0.159.0"
-      command     = ["--config=env:OTEL_CONFIG"]
-      environment = [{ name = "OTEL_CONFIG", value = local.otel_collector_config }]
-      secrets     = [{ name = "GRAFANA_CLOUD_TOKEN", valueFrom = one(data.aws_ssm_parameter.grafana_cloud_token[*].arn) }]
-    }
-    aws = {
-      image = "public.ecr.aws/aws-observability/aws-otel-collector:v0.49.0"
-      # ADOT reads its whole config from this variable.
-      environment = [{ name = "AOT_CONFIG_CONTENT", value = local.otel_collector_config }]
-      healthCheck = {
-        command     = ["/healthcheck"]
-        interval    = 30
-        timeout     = 5
-        retries     = 3
-        startPeriod = 30
-      }
-    }
-  }[local.grafana_cloud ? "grafana_cloud" : "aws"])])
+  }])
 }
 
 locals {
   otel_collector_config = templatefile("${path.module}/monitoring/otel-collector.yaml", {
     region          = var.region
     cluster         = aws_ecs_cluster.main.name
-    amp_endpoint    = local.grafana_cloud ? null : aws_prometheus_workspace.main[0].prometheus_endpoint
     scrape_interval = var.otel_collector.scrape_interval
     grafana_cloud   = var.grafana_cloud
   })
@@ -815,21 +688,10 @@ resource "aws_ecs_service" "otel_collector" {
         dns_name = "otel-collector"
         port     = 4318
       }
-
-      dynamic "tls" {
-        for_each = var.hardened ? [1] : []
-        content {
-          issuer_cert_authority {
-            aws_pca_authority_arn = aws_acmpca_certificate_authority_certificate.service_connect[0].certificate_authority_arn
-          }
-          role_arn = aws_iam_role.ecs_infrastructure[0].arn
-          kms_key  = local.kms_key_arn
-        }
-      }
     }
   }
 
-  depends_on = [aws_route.private_nat_instance, aws_iam_role_policy_attachment.ecs_infrastructure, aws_iam_role_policy.ecs_infrastructure_kms]
+  depends_on = [aws_route.private_nat_instance]
 }
 
 # Created before the old one goes: a description change replaces the group, and the running collector
@@ -864,54 +726,4 @@ resource "aws_vpc_security_group_ingress_rule" "otel_collector_scrape" {
   ip_protocol                  = "tcp"
   from_port                    = 9464
   to_port                      = 9464
-}
-
-# ---------------------------------------------------------------------------------------------------
-# Amazon Managed Grafana gives dashboards and Explore over AMP, X-Ray and CloudWatch. Logins go through IAM
-# Identity Center. Enable it in the account and assign users to the workspace after apply.
-resource "aws_iam_role" "grafana" {
-  count = var.grafana ? 1 : 0
-
-  name = "${var.project}-grafana"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "grafana.amazonaws.com" }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "grafana" {
-  for_each = var.grafana ? toset([
-    "arn:aws:iam::aws:policy/AmazonPrometheusQueryAccess",
-    "arn:aws:iam::aws:policy/AWSXrayReadOnlyAccess",
-    "arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess",
-  ]) : toset([])
-
-  role       = aws_iam_role.grafana[0].name
-  policy_arn = each.value
-}
-
-# Log groups are under the customer key when hardened; reading them back needs it.
-resource "aws_iam_role_policy" "grafana_kms" {
-  count = var.grafana && var.hardened ? 1 : 0
-
-  role = aws_iam_role.grafana[0].id
-  policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "kms:Decrypt", Resource = local.kms_key_arn }]
-  })
-}
-
-resource "aws_grafana_workspace" "main" {
-  count = var.grafana ? 1 : 0
-
-  name                     = var.project
-  account_access_type      = "CURRENT_ACCOUNT"
-  authentication_providers = ["AWS_SSO"]
-  permission_type          = "CUSTOMER_MANAGED"
-  role_arn                 = aws_iam_role.grafana[0].arn
-  data_sources             = ["PROMETHEUS", "XRAY", "CLOUDWATCH"]
 }

@@ -56,19 +56,9 @@ output "github_deploy_role_arn" {
   value       = aws_iam_role.github_deploy.arn
 }
 
-output "amp_endpoint" {
-  description = "AMP workspace, the Prometheus data source URL in Grafana (null with Grafana Cloud)"
-  value       = local.grafana_cloud ? null : aws_prometheus_workspace.main[0].prometheus_endpoint
-}
-
-output "grafana_url" {
-  description = "Amazon Managed Grafana (assign IAM Identity Center users to it first)"
-  value       = var.grafana ? "https://${aws_grafana_workspace.main[0].endpoint}" : null
-}
-
 output "github_terraform_role_arn" {
-  description = "AWS_TERRAFORM_ROLE_ARN in the <env>-terraform GitHub environment (terraform_in_ci only)"
-  value       = var.terraform_in_ci ? aws_iam_role.github_terraform[0].arn : null
+  description = "AWS_TERRAFORM_ROLE_ARN in the <env>-terraform GitHub environment"
+  value       = aws_iam_role.github_terraform.arn
 }
 
 output "web_bucket" {

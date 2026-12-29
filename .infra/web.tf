@@ -222,8 +222,7 @@ resource "aws_route53_record" "web" {
 }
 
 # ModuDrive-WEB's deploy workflow assumes this through GitHub's OIDC to upload dist/ and invalidate the
-# cache, nothing else. Trusts only that repository's prod GitHub environment. WEB has one deploy
-# branch (prod), whichever stack it points at, and the role ARN set in that environment picks the stack.
+# cache, nothing else. Trusts only that repository's demo GitHub environment.
 data "aws_iam_policy_document" "github_web_deploy_assume" {
   count = local.domain_based ? 1 : 0
 
@@ -241,7 +240,7 @@ data "aws_iam_policy_document" "github_web_deploy_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.web_github_repository}:environment:prod"]
+      values   = ["repo:${var.web_github_repository}:environment:demo"]
     }
   }
 }

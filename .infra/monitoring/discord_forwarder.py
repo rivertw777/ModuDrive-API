@@ -1,10 +1,8 @@
 """Posts what reaches the alerts SNS topic to Discord (monitoring.tf).
 
-Three kinds of message arrive (each posted as the text plus a coloured title card):
-  - AMP alertmanager: already Discord-formatted text (alertmanager.yaml), channel in a message attribute
+Two kinds of message arrive (each posted as the text plus a coloured title card):
   - CloudWatch alarm: JSON, where AlarmDescription is "title: details", channel from the alarm name's prefix
-  - Budgets: plain text; GuardDuty (EventBridge): a JSON string of text. Both the account channel
-The heartbeat channel (the Watchdog alert, every 5 minutes) is no message: it pings the heartbeat URL instead.
+  - Budgets: plain text, for the account channel
 Webhook URLs are read from SSM once per container. They're set by hand, never in code or env. A channel
 whose URL isn't set yet (still "set-by-hand") falls back to the service channel instead of dropping the alert.
 """
@@ -24,9 +22,6 @@ ALARM_CHANNELS = {"queue-age-": "messaging", "service-": "infra", "db-": "infra"
 
 
 def channel_of(sns):
-    attribute = sns.get("MessageAttributes", {}).get("channel", {}).get("Value")
-    if attribute:
-        return attribute
     try:
         alarm = json.loads(sns["Message"])
     except ValueError:
@@ -59,8 +54,6 @@ def text(message):
         alarm = json.loads(message)
     except ValueError:
         return message
-    if isinstance(alarm, str):
-        return alarm  # EventBridge's string template (GuardDuty) arrives quoted and escaped
     if not isinstance(alarm, dict) or "AlarmName" not in alarm:
         return message
 
@@ -98,11 +91,6 @@ def post(target, body):
 def handler(event, _context):
     for record in event["Records"]:
         sns = record["Sns"]
-        if channel_of(sns) == "heartbeat":
-            target = parameter(os.environ["HEARTBEAT_URL_PARAM"])
-            if target.startswith("https://"):  # not set yet: dropped, as local
-                post(target, b"{}")
-            continue
         message = payload(sns["Message"])
         if message is None:
             continue
@@ -124,8 +112,6 @@ if __name__ == "__main__":
     )
     assert text(json.dumps(resolved)) == "✅  **ALB 5xx (해제)**\n\n**대상**: `alb-5xx`"
     assert payload(json.dumps({**resolved, "OldStateValue": "INSUFFICIENT_DATA"})) is None  # just created
-    assert text('"🚨  **GuardDuty**\\n\\nx"') == "🚨  **GuardDuty**\n\nx"
-    assert payload('"🚨  **GuardDuty**\\n\\nx"')["embeds"][0]["color"] == FIRING
     card = payload("🚨  **서비스 응답 없음** (2건)\n\n- a")["embeds"][0]
     assert (card["title"], card["color"]) == ("서비스 응답 없음 (2건)", FIRING)
     card = payload(json.dumps(resolved))["embeds"][0]
@@ -134,11 +120,9 @@ if __name__ == "__main__":
     assert payload("plain budget text")["content"] == "plain budget text\n\u200b"
     assert len(payload("x" * 3000)["content"]) == DISCORD_LIMIT
 
-    def sns(message, attribute=None):
-        return {"Message": message, **({"MessageAttributes": {"channel": {"Value": attribute}}} if attribute else {})}
+    def sns(message):
+        return {"Message": message}
 
-    assert channel_of(sns("🚨 text", "messaging")) == "messaging"
-    assert channel_of(sns("heartbeat", "heartbeat")) == "heartbeat"
     assert channel_of(sns(json.dumps({**alarm, "AlarmName": "queue-age-member-signed-up"}))) == "messaging"
     assert channel_of(sns(json.dumps({**alarm, "AlarmName": "service-cpu-file"}))) == "infra"
     assert channel_of(sns(json.dumps({**alarm, "AlarmName": "db-memory-file"}))) == "infra"
@@ -150,13 +134,4 @@ if __name__ == "__main__":
     assert webhook("infra") == "https://infra"
     assert webhook("account") == "https://service"  # not set yet → falls back
     assert webhook("unknown") == "https://service"
-    posted = []
-    post = lambda target, body: posted.append(target)  # noqa: E731
-    os.environ["HEARTBEAT_URL_PARAM"] = "h"
-    _webhooks["h"] = "set-by-hand"
-    handler({"Records": [{"Sns": sns("heartbeat", "heartbeat")}]}, None)
-    assert posted == []  # not set yet → dropped, not sent to Discord
-    _webhooks["h"] = "https://hc-ping.com/x"
-    handler({"Records": [{"Sns": sns("heartbeat", "heartbeat")}]}, None)
-    assert posted == ["https://hc-ping.com/x"]
     print("ok")

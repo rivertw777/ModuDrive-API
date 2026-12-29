@@ -5,23 +5,10 @@ resource "aws_lb" "main" {
   subnets            = module.vpc.public_subnets
   security_groups    = [aws_security_group.alb.id]
 
-  # Free, so every env: drop header names that aren't plain [A-Za-z0-9-] (smuggling vectors, and a
+  # Drop header names that aren't plain [A-Za-z0-9-] (smuggling vectors, and a
   # client-sent X_USER_ID never reaches the gateway). Desync mitigation stays at its "defensive" default.
   drop_invalid_header_fields = true
   enable_deletion_protection = var.deletion_protection
-
-  # Every request with client IP, status and latency (prod: hardened). It's the record WAF and the app
-  # logs don't have for requests that never reached the gateway.
-  dynamic "access_logs" {
-    for_each = var.hardened ? [1] : []
-    content {
-      bucket  = aws_s3_bucket.logs[0].id
-      prefix  = "alb"
-      enabled = true
-    }
-  }
-
-  depends_on = [aws_s3_bucket_policy.logs]
 }
 
 resource "aws_lb_target_group" "gateway" {

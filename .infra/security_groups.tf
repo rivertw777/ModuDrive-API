@@ -190,25 +190,6 @@ resource "aws_vpc_security_group_ingress_rule" "redis" {
   to_port                      = 6379
 }
 
-resource "aws_security_group" "vpc_endpoints" {
-  name        = "${var.project}-vpc-endpoints"
-  description = "Interface VPC endpoints"
-  vpc_id      = module.vpc.vpc_id
-}
-
-resource "aws_vpc_security_group_ingress_rule" "vpc_endpoints" {
-  for_each = merge(
-    { for name, sg in aws_security_group.service : name => sg.id },
-    { db-init = aws_security_group.db_init.id, otel-collector = aws_security_group.otel_collector.id },
-  )
-
-  security_group_id            = aws_security_group.vpc_endpoints.id
-  referenced_security_group_id = each.value
-  ip_protocol                  = "tcp"
-  from_port                    = 443
-  to_port                      = 443
-}
-
 # Outbound is open on every group; the inbound rules carry the isolation.
 resource "aws_vpc_security_group_egress_rule" "all" {
   for_each = merge(

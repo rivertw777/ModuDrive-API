@@ -1,9 +1,8 @@
-# AWS counterpart of .docker/observability/otel-collector-config.yaml. Exports to Grafana Cloud when
-# grafana_cloud is set, else X-Ray and AMP. Rendered by Terraform: $${...} is Terraform's.
+# AWS counterpart of .docker/observability/otel-collector-config.yaml. Exports to Grafana Cloud.
+# Rendered by Terraform: $${...} is Terraform's.
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
-%{ if grafana_cloud != null ~}
   # The token is the task's GRAFANA_CLOUD_TOKEN (from SSM); each endpoint has its own user.
   basicauth/otlp:
     client_auth:
@@ -13,11 +12,6 @@ extensions:
     client_auth:
       username: "${grafana_cloud.prometheus_user}"
       password: $${env:GRAFANA_CLOUD_TOKEN}
-%{ else ~}
-  sigv4auth:
-    region: ${region}
-    service: aps
-%{ endif ~}
   # Task IPs change on every deploy, so targets are discovered.
   ecs_observer:
     cluster_name: ${cluster}
@@ -115,7 +109,6 @@ processors:
           sampling_percentage: 5
 
 exporters:
-%{ if grafana_cloud != null ~}
   # Traces to Tempo and logs to Loki, through the stack's OTLP gateway (/v1/traces, /v1/logs).
   otlp_http/grafana-cloud:
     endpoint: ${grafana_cloud.otlp_url}
@@ -126,36 +119,20 @@ exporters:
     endpoint: ${grafana_cloud.prometheus_url}/api/prom/push
     auth:
       authenticator: basicauth/prometheus
-%{ else ~}
-  awsxray:
-    region: ${region}
-    # Only listed attributes are searchable in X-Ray: `annotation.user_id = "<uuid>"`.
-    indexed_attributes: [user.id]
-  prometheus_remote_write:
-    endpoint: ${amp_endpoint}api/v1/remote_write
-    auth:
-      authenticator: sigv4auth
-%{ endif ~}
 
 service:
-%{ if grafana_cloud != null ~}
   extensions: [health_check, basicauth/otlp, basicauth/prometheus, ecs_observer]
-%{ else ~}
-  extensions: [health_check, sigv4auth, ecs_observer]
-%{ endif ~}
   pipelines:
     traces:
       receivers: [otlp]
       processors: [transform/aws-peer-service, tail_sampling, batch]
-      exporters: [${grafana_cloud != null ? "otlp_http/grafana-cloud" : "awsxray"}]
+      exporters: [otlp_http/grafana-cloud]
     metrics:
       receivers: [prometheus]
       processors: [batch]
       exporters: [prometheus_remote_write]
-%{ if grafana_cloud != null ~}
     # Logs are not sampled.
     logs:
       receivers: [otlp]
       processors: [batch]
       exporters: [otlp_http/grafana-cloud]
-%{ endif ~}

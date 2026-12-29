@@ -49,7 +49,7 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfvars
-# Sizing only, no secrets — committed: envs/{demo,prod}.tfvars.
+# Sizing only, no secrets — committed: envs/demo.tfvars.
 !.infra/envs/*.tfvars
 .infra/backend.hcl
 .infra/envs/*.backend.hcl

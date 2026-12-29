@@ -9,9 +9,3 @@ spring:
       # ElastiCache in-transit encryption; local Redis has no TLS.
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
-      # Cluster mode only when SPRING_DATA_REDIS_CLUSTER_NODES is set.
-      lettuce:
-        cluster:
-          refresh:
-            adaptive: true
-            period: 30s
