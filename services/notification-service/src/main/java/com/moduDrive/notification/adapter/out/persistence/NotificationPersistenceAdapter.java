@@ -27,8 +27,7 @@ class NotificationPersistenceAdapter implements SaveNotificationPort, FindNotifi
     private final SpringDataNotificationRepository springDataNotificationRepository;
     private final NotificationMapper notificationMapper;
 
-    /** REQUIRES_NEW because a failed flush marks its transaction rollback-only, so a duplicate {@code event_id}
-     * must fail in its own transaction for the caller to be able to catch it and still commit. */
+    /** flush가 실패하면 트랜잭션이 rollback-only가 되므로, 호출자가 중복을 잡고 커밋할 수 있게 분리한다 */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Override
     public Notification insertNotification(Notification notification) {

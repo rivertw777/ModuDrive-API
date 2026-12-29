@@ -22,7 +22,7 @@ class UserContextFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        // Clients can't set these themselves.
+        // 클라이언트가 이 헤더를 직접 넣지 못하게 먼저 지운다
         ServerWebExchange sanitized = exchange.mutate()
                 .request(r -> r.headers(h -> {
                     h.remove(HEADER_USER_ID);

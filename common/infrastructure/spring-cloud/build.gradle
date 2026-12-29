@@ -6,9 +6,8 @@ repositories {
 
 dependencies {
     api 'org.springframework.cloud:spring-cloud-starter-openfeign'
-    // Instruments Feign calls and propagates traceparent; without it the callee starts a new trace.
+    // 없으면 traceparent가 전달되지 않아 호출받은 서비스가 새 trace를 시작한다
     api 'io.github.openfeign:feign-micrometer'
-    // Apache HttpClient 5 instead of the JDK HttpURLConnection: a connection pool, and distinct connect vs read
-    // timeout exceptions, which RetryOnConnectFailure relies on.
+    // RetryOnConnectFailure가 연결 실패와 읽기 시간 초과를 구분하려면 HttpClient 5의 예외가 필요하다
     api 'io.github.openfeign:feign-hc5'
 }

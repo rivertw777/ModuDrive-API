@@ -10,7 +10,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** A queue's DLQ and maxReceiveCount, read from the queue itself. */
 @Slf4j
 record RedrivePolicy(Integer maxReceiveCount, String deadLetterQueue) {
 
@@ -29,12 +28,12 @@ record RedrivePolicy(Integer maxReceiveCount, String deadLetterQueue) {
                 arn.find() ? arn.group(1).substring(arn.group(1).lastIndexOf(':') + 1) : null);
     }
 
-    /** The DLQ this queue redrives to, else the {@code <name>-dlq} convention. */
+    /** redrive 정책이 없으면 큐 이름에 {@code -dlq}를 붙인다 */
     String deadLetterQueueOr(String queue) {
         return deadLetterQueue != null ? deadLetterQueue : queue + "-dlq";
     }
 
-    /** Reads each queue's policy once. A failed lookup returns {@link #NONE} and isn't cached. */
+    /** 조회에 실패하면 {@link #NONE}을 반환하고 캐시하지 않는다 */
     static final class Cache {
 
         private final SqsAsyncClient sqsAsyncClient;

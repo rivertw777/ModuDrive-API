@@ -12,13 +12,13 @@ spring:
     openfeign:
       client:
         config:
-          # The uploaded-block lookup can take longer than the default 10s under concurrent commits.
+          # 동시 커밋이 많으면 업로드된 블록 조회가 기본 제한(10초)보다 오래 걸릴 수 있다
           storage-service:
             read-timeout: 30000
   jpa:
     properties:
       hibernate:
-        # A 5GB file's blocklist is 1,280 rows.
+        # 5GB 파일의 블록 목록이 1,280행이라 배치로 넣는다
         jdbc:
           batch_size: 50
         order_inserts: true
@@ -33,7 +33,7 @@ modudrive:
     default-quota-bytes: ${MODUDRIVE_FILE_DEFAULT_QUOTA_BYTES}
 
 resilience4j:
-  # Searches can run for seconds; the rest of the pool stays for other requests.
+  # 검색은 몇 초씩 걸릴 수 있어 나머지 커넥션을 다른 요청에 남긴다
   bulkhead:
     instances:
       fileSearch:
@@ -53,11 +53,10 @@ resilience4j:
         baseConfig: default
 
         slowCallDurationThreshold: 30s
-        # A 503 caused by S3 doesn't count, or commits that don't need S3 would be refused too.
+        # S3가 원인인 503을 세면 S3가 필요 없는 커밋까지 거절된다
         ignore-exceptions:
           - com.moduDrive.common.infrastructure.resilience4j.DependencyUnavailableException
 
-# Fixed service URLs (compose DNS locally, ECS Service Connect on AWS).
 clients:
   member-service:
     url: http://member-service:10010

@@ -13,7 +13,6 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/** One handled message. The unique constraint rejects a second row even if two consumers check at once. */
 @Getter
 @Entity
 @Table(name = "processed_event", uniqueConstraints =

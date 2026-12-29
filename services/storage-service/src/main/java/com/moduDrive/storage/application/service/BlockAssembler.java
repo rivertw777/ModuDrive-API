@@ -24,14 +24,14 @@ final class BlockAssembler {
         return bos.toByteArray();
     }
 
-    /** A preview without a Range is assembled in memory, so its size is capped. */
+    /** Range 없는 미리보기는 메모리에서 조립하므로 크기를 제한한다 */
     static void requireWithinInlinePreviewLimit(int blockCount, int blockSizeBytes) {
         if ((long) blockCount * blockSizeBytes > MAX_INLINE_PREVIEW_BYTES) {
             throw new BusinessException(StorageExceptionCase.PREVIEW_TOO_LARGE);
         }
     }
 
-    /** Reads only the covered blocks, capped at one block's worth of bytes (RFC 9110 allows a shorter slice). */
+    /** 블록 하나 크기까지만 돌려주며, RFC 9110은 요청보다 짧은 응답을 허용한다 */
     static RangeContent readRange(RetrieveBlocksPort retrieveBlocksPort, DownloadQuotaPort downloadQuotaPort,
                                   String scope, VersionLocation version, int blockSize, long start, Long end) {
         long total = version.fileSize();

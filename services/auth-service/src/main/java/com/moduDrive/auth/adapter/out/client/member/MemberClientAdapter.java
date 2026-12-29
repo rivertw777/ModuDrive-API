@@ -28,7 +28,7 @@ class MemberClientAdapter implements AuthenticateMemberPort {
         try {
             response = memberClient.authenticateMember(request).getData();
         } catch (FeignException.BadRequest e) {
-            // member-service answers every rejected email/password pair with one 400.
+            // member-service는 이메일과 비밀번호 중 무엇이 틀려도 400으로 답한다
             throw new BusinessException(AuthExceptionCase.INVALID_CREDENTIALS);
         }
 

@@ -12,7 +12,7 @@ import java.util.UUID;
 
 interface SpringDataFileShareRepository extends JpaRepository<FileShareJpaEntity, UUID> {
 
-    /** A bulk delete, since deleteById throws when a concurrent revoke already removed the row. */
+    /** deleteById는 동시 해제로 행이 이미 없으면 예외를 던진다 */
     @Modifying
     @Query(value = "delete from file_share where id = any(:ids)", nativeQuery = true)
     void deleteByIds(@Param("ids") UUID[] ids);
@@ -25,7 +25,7 @@ interface SpringDataFileShareRepository extends JpaRepository<FileShareJpaEntity
 
     List<FileShareJpaEntity> findByFileId(UUID fileId);
 
-    // Arrays, not IN lists: Postgres caps bind parameters at 65,535.
+    // Postgres의 바인드 파라미터 한도(65,535)를 피하려고 IN 대신 배열을 쓴다
     @Query(value = "select * from file_share where file_id = any(:fileIds)", nativeQuery = true)
     List<FileShareJpaEntity> findByFileIds(@Param("fileIds") UUID[] fileIds);
 
@@ -40,7 +40,7 @@ interface SpringDataFileShareRepository extends JpaRepository<FileShareJpaEntity
     boolean existsInSubtree(@Param("namespaceId") UUID namespaceId, @Param("prefix") String prefix,
                             @Param("escapedPrefix") String escapedPrefix);
 
-    // A derived deleteByFileId would delete row by row.
+    // 파생 deleteByFileId는 행마다 DELETE를 보낸다
     @Modifying
     @Query(value = "delete from file_share where file_id = any(:fileIds)", nativeQuery = true)
     void deleteByFileIds(@Param("fileIds") UUID[] fileIds);

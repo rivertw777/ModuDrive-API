@@ -7,7 +7,7 @@ import java.util.UUID;
 
 public interface UploadBatchUseCase {
 
-    /** Parents before children, including intermediate folders. Creates nothing. */
+    /** 중간 폴더까지 포함해 부모를 먼저 담으며 아무것도 만들지 않는다 */
     List<UploadedItem> uploadBatch(UploadBatchCommand command);
 
     record UploadedItem(String relativePath, UUID fileId, String name, String path,

@@ -25,7 +25,7 @@ class CustomAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {
     @Override
     public Mono<Void> commence(ServerWebExchange exchange, AuthenticationException ex) {
         Tuple2<String, String> authError = AuthErrorAttributeUtils.getAuthErrorAttribute(exchange);
-        // 401, or 503/504 when auth-service couldn't be asked (SessionAuthenticationManager).
+        // auth-service에 확인하지 못했으면 401이 아니라 503이나 504다
         HttpStatus status = HttpStatus.valueOf(authError.getT1());
 
         ServerHttpResponse response = exchange.getResponse();

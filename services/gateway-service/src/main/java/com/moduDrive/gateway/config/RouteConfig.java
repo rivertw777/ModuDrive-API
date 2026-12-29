@@ -28,8 +28,7 @@ class RouteConfig {
                 .route("file-service", r -> r.path("/api/v1/files/**", "/api/v1/directories/**")
                         .filters(f -> addCircuitBreaker(f, "fileServiceCircuitBreaker"))
                         .uri(url("file-service")))
-                // Upload URLs make no S3 call, so read-path 503s shouldn't open their circuit.
-                // Before the catch-all, because routes match in order.
+                // 업로드 URL은 S3를 부르지 않아 서킷을 나누며, 라우트는 순서대로 맞춰 보므로 전체 경로보다 앞에 둔다
                 .route("storage-service-upload-urls", r -> r.path("/api/v1/storage/blocks/**")
                         .filters(f -> addCircuitBreaker(f, "storageServiceUploadUrlsCircuitBreaker"))
                         .uri(url("storage-service")))
@@ -46,7 +45,7 @@ class RouteConfig {
         return env.getRequiredProperty("clients." + service + ".url");
     }
 
-    // 502/504 and unmarked 503s count as circuit failures. Order 1, inside the circuit filter's 0.
+    // 서킷 필터(0) 안쪽에서 실행돼야 하므로 순서가 1이다
     private GatewayFilterSpec addCircuitBreaker(GatewayFilterSpec filterSpec, String circuitBreakerName) {
         return filterSpec.circuitBreaker(c -> c.setName(circuitBreakerName)
                         .setStatusCodes(Set.of("502", "504"))

@@ -12,7 +12,7 @@ import reactor.core.publisher.Mono;
 @Component
 class SessionAuthenticationConverter implements ServerAuthenticationConverter {
 
-    /** Sent on polling requests so they don't restart the idle timeout. */
+    /** 폴링 요청에 붙어 유휴 만료 시간을 연장하지 않게 한다 */
     static final String BACKGROUND_REQUEST_HEADER = "X-Background-Request";
 
     @Override

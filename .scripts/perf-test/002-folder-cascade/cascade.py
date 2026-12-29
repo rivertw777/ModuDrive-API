@@ -49,7 +49,7 @@ def op(cur, name, user, fid, contend=None):
     if contend:
         th.join()
     assert status < 300, (name, status, payload[:300])
-    time.sleep(0.3)  # let pg_stat_statements see the last statement
+    time.sleep(0.3)  # pg_stat_statements에 마지막 문장이 반영되기를 기다린다
     total, top = read_stats(cur)
     print(f"    {name}: {ms:.0f}ms sql={total} side={side}", flush=True)
     return {"ms": ms, "sql": total, "top": top, "side": side}
@@ -72,8 +72,6 @@ def main():
                 res["purge"].append(op(cur, "purge", owner, root))
                 if os.environ.get("SKIP_WAIT"):
                     continue
-                # Contention cases are a same-drive commit at the root while a purge runs, and a commit into a
-                # subfolder while the folder moves.
                 with conn.transaction():
                     ns, owner, root = seed(cur, n)
                 op(cur, "trash", owner, root)

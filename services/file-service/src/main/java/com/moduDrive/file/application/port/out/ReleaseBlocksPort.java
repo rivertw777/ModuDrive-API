@@ -8,7 +8,7 @@ import java.util.UUID;
 
 public interface ReleaseBlocksPort {
 
-    /** Call it before the versions are deleted, in the same transaction. */
+    /** 버전을 지우기 전에 같은 트랜잭션에서 호출해야 한다 */
     void releaseBlocks(List<FileVersion> versions);
 
     void releaseBlocksOfFiles(Collection<UUID> fileIds);

@@ -1,12 +1,10 @@
-# The role the deploy workflow (.github/workflows/deploy.yml) assumes through GitHub's OIDC, with no
-# long-lived keys anywhere. It can push images and roll the services to a new revision, nothing else.
-# Infrastructure changes go through terraform apply (the github_terraform role below).
+# 저장된 키 없이 GitHub OIDC로 맡으며, 이미지를 올리고 서비스를 교체하는 권한만 가진다
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
 
-# Only jobs that run in this environment's GitHub environment. Protection rules there gate a deploy.
+# 이 GitHub environment에서 실행한 job만 맡을 수 있어 보호 규칙이 배포를 막을 수 있다
 data "aws_iam_policy_document" "github_deploy_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -44,7 +42,7 @@ data "aws_iam_policy_document" "github_deploy" {
     ]
     resources = [for repo in aws_ecr_repository.service : repo.arn]
   }
-  # Task definitions have no resource-level scoping for these two.
+  # 이 두 작업은 리소스 단위 권한을 지원하지 않는다
   statement {
     actions   = ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"]
     resources = ["*"]
@@ -53,7 +51,7 @@ data "aws_iam_policy_document" "github_deploy" {
     actions   = ["ecs:UpdateService", "ecs:DescribeServices"]
     resources = [for service in aws_ecs_service.service : service.id]
   }
-  # Registering a revision hands it the same roles Terraform gave it.
+  # 리비전을 등록하려면 태스크의 역할을 넘길 수 있어야 한다
   statement {
     actions   = ["iam:PassRole"]
     resources = concat([aws_iam_role.execution.arn], [for role in aws_iam_role.task : role.arn])
@@ -70,8 +68,7 @@ resource "aws_iam_role_policy" "github_deploy" {
   policy = data.aws_iam_policy_document.github_deploy.json
 }
 
-# The role the deploy workflow's terraform job assumes. Terraform manages IAM, KMS and the network, so it can do
-# anything in the account and trusts only the <env>-terraform GitHub environment.
+# IAM과 네트워크까지 관리해 계정 전체 권한이 필요하므로 <env>-terraform environment만 신뢰한다
 data "aws_iam_policy_document" "github_terraform_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]

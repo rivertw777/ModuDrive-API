@@ -11,17 +11,17 @@ spring:
 
 storage:
   s3:
-    endpoint: ${STORAGE_S3_ENDPOINT:}  # blank = real AWS S3
-    # What presigned upload URLs point at. Blank = real AWS S3.
+    endpoint: ${STORAGE_S3_ENDPOINT:}  # 비어 있으면 실제 S3를 쓴다
+    # 브라우저에 주는 presigned URL의 주소이며, 비어 있으면 실제 S3를 쓴다
     public-endpoint: ${STORAGE_S3_PUBLIC_ENDPOINT:}
     bucket: ${STORAGE_S3_BUCKET}
-    access-key: ${STORAGE_S3_ACCESS_KEY:}  # blank = default credential chain (ECS task role)
+    access-key: ${STORAGE_S3_ACCESS_KEY:}  # 비어 있으면 기본 자격 증명(ECS 태스크 역할)을 쓴다
     secret-key: ${STORAGE_S3_SECRET_KEY:}
     region: ${STORAGE_S3_REGION}
   block-size: ${STORAGE_BLOCK_SIZE}
-  # Block upload URLs per user per 24h (25,600 × 4MB = 100GB).
+  # 사용자마다 24시간에 받는 블록 업로드 URL 수이며, 25,600개는 4MB 블록으로 100GB다
   upload-blocks-per-window: ${STORAGE_UPLOAD_BLOCKS_PER_WINDOW:25600}
-  # Per-file download volume per rolling window. 0 or negative disables it.
+  # 0 이하면 한도를 끈다
   download-quota-per-file-bytes: ${STORAGE_DOWNLOAD_QUOTA_PER_FILE_BYTES:10737418240}
   download-quota-window: ${STORAGE_DOWNLOAD_QUOTA_WINDOW:PT24H}
 
@@ -36,7 +36,7 @@ resilience4j:
     instances:
       fileServiceCircuitBreaker:
         baseConfig: default
-      # One circuit per S3 path. A 404 or 412 doesn't count as a failure.
+      # S3 경로마다 서킷을 나누며, 404와 412는 실패로 세지 않는다
       s3Lookup:
         baseConfig: default
         record-failure-predicate: com.moduDrive.storage.adapter.out.s3.S3Unavailable
@@ -52,7 +52,7 @@ resilience4j:
         record-failure-predicate: com.moduDrive.storage.adapter.out.s3.S3Unavailable
         slowCallDurationThreshold: 3s
         slowCallRateThreshold: 50
-  # A slow S3 can't take every thread, so signing upload URLs keeps answering.
+  # 느린 S3가 스레드를 모두 차지하지 못하게 해 업로드 URL 서명은 계속 답하게 한다
   bulkhead:
     instances:
 
@@ -66,7 +66,6 @@ resilience4j:
         max-concurrent-calls: 5
         max-wait-duration: 1s
 
-# Fixed service URLs (compose DNS locally, ECS Service Connect on AWS).
 clients:
   file-service:
     url: http://file-service:10012

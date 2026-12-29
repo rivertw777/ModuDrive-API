@@ -1,6 +1,5 @@
 package com.moduDrive.common.event.member;
 
-/** Queues member-service publishes to. */
 public final class MemberQueues {
 
     public static final String SIGNED_UP = "member-signed-up";

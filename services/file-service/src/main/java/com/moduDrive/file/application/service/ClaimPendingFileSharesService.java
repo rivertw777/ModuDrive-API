@@ -33,7 +33,7 @@ class ClaimPendingFileSharesService implements ClaimPendingFileSharesUseCase {
     @Transactional
     @Override
     public void claimPendingFileShares(ClaimPendingFileSharesCommand command) {
-        // Don't trust the event's own claim that this member owns this email; ask member-service.
+        // 이벤트의 이메일을 그대로 믿지 않고 member-service에 확인한다
         if (!ownsEmail(command.getMemberId(), command.getGranteeEmail())) {
             log.warn("Rejected claim: memberId={} does not currently own the grantee email", command.getMemberId());
             return;
@@ -48,7 +48,7 @@ class ClaimPendingFileSharesService implements ClaimPendingFileSharesUseCase {
         List<FileShareId> duplicates = new ArrayList<>();
         for (FileShare share : pending) {
             if (alreadyGranted.contains(share.getFileId())) {
-                // Already shared directly. Drop the invite, or its token would survive a revoke.
+                // 초대를 남겨 두면 공유를 해제한 뒤에도 토큰이 살아 있다
                 log.warn("Deleting pending share {}: member {} already has a grant on this file",
                         share.getId(), command.getMemberId());
                 duplicates.add(new FileShareId(share.getId()));

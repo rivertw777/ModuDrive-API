@@ -184,7 +184,7 @@ class S3StorageAdapterTest {
                 return ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), key.equals(keyOf(HELLO)) ? HELLO : WORLD);
             }).given(s3Client).getObjectAsBytes(any(GetObjectRequest.class));
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            // The default circuit, because this class's 2-call window would open on the one failure and refuse the retry.
+            // 이 클래스의 서킷은 호출 2번만으로 열려 재시도를 막으므로 기본 서킷을 쓴다
             StorageProperties properties = new StorageProperties();
             properties.getS3().setBucket("test-bucket");
             S3StorageAdapter lenient = new S3StorageAdapter(s3Client, properties, CircuitBreakerRegistry.ofDefaults(), bulkheads);
@@ -204,7 +204,7 @@ class S3StorageAdapterTest {
                     try {
                         Thread.sleep(200);
                     } catch (InterruptedException e) {
-                        throw SdkClientException.create("Unable to unmarshall response (null)"); // as the SDK does
+                        throw SdkClientException.create("Unable to unmarshall response (null)");
                     } finally {
                         fetched.countDown();
                     }
@@ -223,7 +223,7 @@ class S3StorageAdapterTest {
             assertThat(fetched.await(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var metrics = circuitBreakers.circuitBreaker("s3Read").getMetrics();
             for (int i = 0; i < 100 && metrics.getNumberOfBufferedCalls() < 2; i++) {
-                Thread.sleep(10); // the circuit records the call just after it returns
+                Thread.sleep(10); // 서킷은 호출이 끝난 직후에 결과를 기록한다
             }
             assertThat(metrics.getNumberOfBufferedCalls()).isEqualTo(2);
             assertThat(metrics.getNumberOfFailedCalls()).isZero();
@@ -295,11 +295,10 @@ class S3StorageAdapterTest {
     @DisplayName("올라온 블록을 많이 확인할 때는 목록으로 확인한다")
     class WhenFindingManyUploaded {
 
-        /** The bucket as a sorted key → object map, listed a page at a time like S3. */
         private final TreeMap<String, S3Object> bucket = new TreeMap<>();
         private int pageSize = 1000;
 
-        /** Just enough hashes to list, LIST_MIN_HASHES / 16 per first hex digit. */
+        /** 목록 조회로 넘어가는 최소 개수다 */
         private final List<String> asked = java.util.stream.IntStream.range(0, S3StorageAdapter.LIST_MIN_HASHES)
                 .mapToObj(i -> Character.forDigit(i % 16, 16) + String.format("%063d", i)).toList();
 
@@ -328,13 +327,13 @@ class S3StorageAdapterTest {
             stored(asked.get(0), 4, true);
             stored(asked.get(17), 6, true);
             stored(asked.get(18), 6, false);
-            stored(Character.forDigit(1, 16) + "9".repeat(63), 8, true);  // the owner's, not asked
+            stored(Character.forDigit(1, 16) + "9".repeat(63), 8, true);  // 소유자의 블록이지만 요청하지 않았다
             bucket.put(Blocks.key(UUID.randomUUID(), asked.get(1)), S3Object.builder()
                     .key("blocks/other/" + asked.get(1)).size(4L).checksumAlgorithm(ChecksumAlgorithm.SHA256).build());
 
             assertThat(adapter.findUploaded(OWNER, asked)).containsOnly(Map.entry(asked.get(0), 4), Map.entry(asked.get(17), 6));
             then(s3Client).should(never()).headObject(any(HeadObjectRequest.class));
-            // One listing per first hex digit.
+            // 해시 첫 글자마다 한 번씩 조회한다
             then(s3Client).should(org.mockito.Mockito.times(16)).listObjectsV2(any(ListObjectsV2Request.class));
         }
 
@@ -344,12 +343,12 @@ class S3StorageAdapterTest {
             pageSize = 2;
             asked.stream().filter(h -> h.charAt(0) == '0').forEach(h -> stored(h, 4, true));
             for (int i = 0; i < 10; i++) {
-                stored("0" + "9".repeat(62) + i, 4, true);  // past the last asked: never read
+                stored("0" + "9".repeat(62) + i, 4, true);  // 요청한 마지막 해시 뒤라 읽지 않아야 한다
             }
 
             int inRange = S3StorageAdapter.LIST_MIN_HASHES / 16;
             assertThat(adapter.findUploaded(OWNER, asked)).hasSize(inRange);
-            // Range 0 two keys a page, up to its last asked hash; every other range one empty page.
+            // 구간 0은 페이지당 2개로 마지막 해시까지, 나머지는 빈 페이지 하나만 읽는다
             then(s3Client).should(org.mockito.Mockito.atMost(inRange / 2 + 15)).listObjectsV2(any(ListObjectsV2Request.class));
         }
 
@@ -359,13 +358,13 @@ class S3StorageAdapterTest {
             pageSize = 1;
             for (int i = 1; i < S3StorageAdapter.LIST_MIN_HASHES; i++) {
                 if (i % 16 != 0) {
-                    stored("0" + String.format("%063d", i), 4, true);  // not asked, between the asked ones of range 0
+                    stored("0" + String.format("%063d", i), 4, true);  // 구간 0의 요청한 해시 사이에 있지만 요청하지 않았다
                 }
             }
             lenient().when(s3Client.headObject(any(HeadObjectRequest.class))).thenThrow(NoSuchKeyException.builder().statusCode(404).build());
 
             assertThat(adapter.findUploaded(OWNER, asked)).isEmpty();
-            // Range 0 always runs out; the others only if it took their pages first.
+            // 구간 0은 항상 한도를 넘지만, 나머지는 페이지를 먼저 가져간 경우에만 넘는다
             asked.stream().filter(h -> h.charAt(0) == '0').forEach(h -> then(s3Client).should()
                     .headObject(argThat((HeadObjectRequest r) -> r != null && r.key().equals(Blocks.key(OWNER, h)))));
             then(s3Client).should(org.mockito.Mockito.atMost(S3StorageAdapter.LIST_MIN_HASHES)).headObject(any(HeadObjectRequest.class));
@@ -543,7 +542,7 @@ class S3StorageAdapterTest {
 
         private void fill(io.github.resilience4j.bulkhead.Bulkhead bulkhead) {
             while (bulkhead.tryAcquirePermission()) {
-                // take every seat
+                // 남은 자리를 모두 차지한다
             }
         }
     }

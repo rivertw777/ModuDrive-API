@@ -4,7 +4,7 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Not thread-safe, because {@code StreamingResponseBody} writes on one thread. */
+/** {@code StreamingResponseBody}가 한 스레드에서만 쓰므로 동기화하지 않는다 */
 final class CountingOutputStream extends FilterOutputStream {
 
     private long count;
@@ -24,7 +24,7 @@ final class CountingOutputStream extends FilterOutputStream {
 
     @Override
     public void write(byte[] b, int off, int len) throws IOException {
-        // FilterOutputStream's default writes byte by byte.
+        // FilterOutputStream의 기본 구현은 한 바이트씩 쓴다
         try {
             out.write(b, off, len);
         } finally {

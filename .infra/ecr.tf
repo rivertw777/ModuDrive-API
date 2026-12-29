@@ -9,7 +9,7 @@ resource "aws_ecr_repository" "service" {
   }
 }
 
-# The last 10 images stay, because a rollback runs an older task definition and that needs its image.
+# 롤백하면 이전 태스크 정의의 이미지가 필요하므로 최근 10개를 남긴다
 resource "aws_ecr_lifecycle_policy" "service" {
   for_each = aws_ecr_repository.service
 

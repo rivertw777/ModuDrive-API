@@ -6,6 +6,6 @@ import com.moduDrive.auth.domain.vo.SessionId;
 import java.util.Optional;
 
 public interface FindSessionPort {
-    /** With {@code touch}, also restarts the idle timeout. */
+    /** {@code touch}가 true면 유휴 만료 시간도 다시 시작한다 */
     Optional<MemberAuthData> findSession(SessionId sessionId, boolean touch);
 }

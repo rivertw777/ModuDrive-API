@@ -18,7 +18,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
-/** Limits match member-service's sign-up email check. */
+/** member-service의 가입 메일 인증과 한도를 맞춘다 */
 @Component
 @RequiredArgsConstructor
 class RedisLoginChallengeStore implements LoginChallengePort {
@@ -96,7 +96,7 @@ class RedisLoginChallengeStore implements LoginChallengePort {
     public LoginChallenge confirmChallenge(LoginChallengeId challengeId, String code) {
         List<?> result = redisRepository.executeScript(
                 CONFIRM_SCRIPT, List.of(key(challengeId)), code, String.valueOf(MAX_WRONG_CODES));
-        // A nil reply arrives as null or as a one-element list holding null.
+        // nil 응답은 null이나 null 하나를 담은 리스트로 온다
         if (result == null || result.isEmpty() || result.get(0) == null) {
             throw new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_EXPIRED);
         }
@@ -127,7 +127,7 @@ class RedisLoginChallengeStore implements LoginChallengePort {
         return REQUESTS_PREFIX + tag(memberEmail);
     }
 
-    /** Hash tag so the script's keys share one cluster slot. Hashed, since an address may contain braces. */
+    /** 스크립트의 키가 한 클러스터 슬롯에 모여야 하고, 주소에 중괄호가 있을 수 있어 해시한다 */
     private static String tag(MemberEmail memberEmail) {
         return "{" + SecureTokens.sha256Hex(memberEmail.normalized()) + "}";
     }

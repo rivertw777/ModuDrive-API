@@ -1,7 +1,6 @@
 -- KEYS[1] = login-challenge:{sha256(id)}
--- ARGV[1] = the new code, ARGV[2] = TTL in ms
--- Replaces any earlier code, starts its wrong-code count and the challenge's TTL over; the code lives
--- as long as the challenge. Returns 0 when there's no challenge.
+-- ARGV[1] = 새 코드, ARGV[2] = TTL(ms)
+-- 이전 코드를 바꾸고 틀린 횟수와 TTL을 새로 시작한다. challenge가 없으면 0을 반환한다.
 if redis.call('EXISTS', KEYS[1]) == 0 then
   return 0
 end

@@ -59,7 +59,7 @@ class GlobalExceptionHandlerTest {
         @Test
         @DisplayName("Spring이 4xx로 정한 예외(없는 경로 등)는 그 상태로 답한다")
         void keepsTheStatusOfSpringsOwnClientErrors() {
-            // NoResourceFoundException (spring-webmvc, not on this module's classpath) is an ErrorResponse like this.
+            // NoResourceFoundException은 이 모듈의 클래스패스에 없어 같은 ErrorResponse 계열로 대신한다
             ErrorResponseException e = new ErrorResponseException(HttpStatus.NOT_FOUND);
 
             ResponseEntity<ApiResponse<Object>> response = handler.handleGlobalException(e);

@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Internal. POST only because a selection can be long. */
+/** 선택 목록이 길 수 있어 POST를 쓴다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

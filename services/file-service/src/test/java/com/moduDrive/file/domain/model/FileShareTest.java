@@ -29,8 +29,7 @@ class FileShareTest {
             pending.claim(memberId);
 
             assertThat(pending.getSharedWithUserId()).isEqualTo(memberId);
-            // claim() clears granteeEmail but keeps the token, so the emailed /files/{fileId}?key= link keeps working.
-            // Still pending means sharedWithUserId == null.
+            // claim() 뒤에도 메일의 링크가 열리도록 토큰은 남아야 한다
             assertThat(pending.getToken()).isEqualTo(token);
             assertThat(pending.getGranteeEmail()).isNull();
         }

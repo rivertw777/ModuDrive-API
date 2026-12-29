@@ -6,13 +6,11 @@ repositories {
 
 dependencies {
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
-    // Each service owns its schema in src/main/resources/db/migration; Hibernate only validates it.
+    // 스키마는 서비스별 db/migration이 정하고 Hibernate는 검증만 한다
     api 'org.springframework.boot:spring-boot-starter-flyway'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
-    // A span per connection and query, so a slow request's trace shows which SQL took the time.
     api 'net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.0'
-    // AuditingConfig reads the caller off the current HTTP request. Servlet API is compileOnly: every
-    // consumer is a web service that brings its own.
+    // 모든 사용처가 서블릿 API를 직접 가져오는 웹 서비스라 compileOnly로 둔다
     implementation 'org.springframework:spring-web'
     compileOnly 'jakarta.servlet:jakarta.servlet-api'
 }

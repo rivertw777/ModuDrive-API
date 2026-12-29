@@ -23,8 +23,7 @@ public class SwaggerAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public OpenAPI openAPI(@Value("${spring.application.name}") String applicationName) {
-        // No security scheme. Auth is the HttpOnly session cookie the browser already sends, and
-        // there's no token a Swagger user could paste in.
+        // 인증은 브라우저가 보내는 HttpOnly 세션 쿠키라서 Swagger에 넣을 토큰이 없다
         return new OpenAPI()
                 .addServersItem(new Server().url("/"))
                 .info(new Info()

@@ -30,7 +30,7 @@ public enum FileExceptionCase implements ExceptionCase {
 
     COMMIT_TOO_LARGE(HttpStatus.BAD_REQUEST, "한 번에 확정할 수 있는 블록 수를 초과했습니다."),
     QUOTA_EXCEEDED(HttpStatus.PAYLOAD_TOO_LARGE, "저장 공간이 부족합니다."),
-    /** Shed on purpose, so the gateway's circuit doesn't count it. */
+    /** 의도적으로 거절한 요청이라 gateway 서킷이 실패로 세지 않게 한다 */
     SEARCH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "검색 요청이 많아 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.") {
         @Override
         public boolean isDependencyUnavailable() {

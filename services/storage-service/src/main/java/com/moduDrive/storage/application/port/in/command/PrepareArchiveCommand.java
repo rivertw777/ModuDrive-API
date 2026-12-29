@@ -9,7 +9,7 @@ import lombok.Getter;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code userId} null means an anonymous request through a public link. */
+/** {@code userId}가 null이면 공개 링크의 익명 요청이다 */
 @Getter
 @EqualsAndHashCode(callSuper = false)
 public class PrepareArchiveCommand extends SelfValidating<PrepareArchiveCommand> {

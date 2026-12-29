@@ -21,7 +21,7 @@ class DownloadFileController {
 
     private final DownloadFileUseCase downloadFileUseCase;
 
-    /** Inline preview with {@code Range} support so media elements can seek. */
+    /** 미디어 요소가 탐색할 수 있도록 {@code Range}를 지원한다 */
     @GetMapping("/api/v1/storage/view/{fileId}")
     public ResponseEntity<byte[]> viewFile(
             @RequestHeader("X_USER_ID") UUID userId,

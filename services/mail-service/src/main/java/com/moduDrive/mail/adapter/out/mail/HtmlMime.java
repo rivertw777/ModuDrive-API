@@ -16,7 +16,7 @@ final class HtmlMime {
     static MimeMessage build(MimeMessage message, String from, String to, String subject, String htmlBody,
             String fromDisplayName, Map<String, byte[]> inlinePngImages) {
         try {
-            // multipart=true is required for addInline.
+            // addInline은 multipart=true여야 동작한다
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             if (fromDisplayName != null) {
                 helper.setFrom(from, fromDisplayName);
@@ -31,7 +31,7 @@ final class HtmlMime {
             }
             return message;
         } catch (MessagingException | UnsupportedEncodingException e) {
-            // Retrying the same body would fail the same way. Type only: an AddressException's message quotes the address.
+            // AddressException의 메시지에 주소가 들어 있어 타입만 남긴다
             throw new MailRejectedException(e.getClass().getName());
         }
     }

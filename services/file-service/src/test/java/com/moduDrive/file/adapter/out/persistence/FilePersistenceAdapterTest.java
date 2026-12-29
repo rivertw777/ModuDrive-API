@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 @DataJpaTest
-// The @DataJpaTest slice drops AuditingConfig; without it @CreatedDate never fires and createdAt reads back null.
+// @DataJpaTest는 AuditingConfig를 불러오지 않아 직접 넣어야 createdAt이 채워진다
 @Import({FilePersistenceAdapter.class, FileSharePersistenceAdapter.class, FileAccessPersistenceAdapter.class,
         FileMapper.class, AuditingConfig.class})
 class FilePersistenceAdapterTest {
@@ -520,8 +520,7 @@ class FilePersistenceAdapterTest {
             springDataFileShareRepository.saveAndFlush(
                     new FileShareJpaEntity(fileIdValue, ownerIdValue, granteeId, Role.VIEWER));
 
-            // The app-layer existsBy check can't see a concurrent insert; uk_file_share_file_user is
-            // what actually rejects the second row, so assert the constraint exists, not the check.
+            // 애플리케이션의 중복 확인은 동시 삽입을 보지 못하므로 uk_file_share_file_user 제약을 직접 검증한다
             Throwable thrown = catchThrowable(() -> springDataFileShareRepository.saveAndFlush(
                     new FileShareJpaEntity(fileIdValue, ownerIdValue, granteeId, Role.EDITOR)));
 
@@ -561,9 +560,8 @@ class FilePersistenceAdapterTest {
             assertThat(fileSharePersistenceAdapter.findPendingByGranteeEmail("guest@example.com")).isEmpty();
             assertThat(fileSharePersistenceAdapter.findBySharedWithUserIdAndFileIdIn(memberId, List.of(new FileId(fileIdValue))))
                     .extracting(FileShare::getRole).containsExactly(Role.VIEWER);
-            // the token survives the claim so the emailed /public link still resolves
             assertThat(fileSharePersistenceAdapter.findByToken(token)).isPresent();
-            // claim() clears granteeEmail, so the row is no longer reachable by its old email (RevokeFileShareService relies on this)
+            // claim()이 granteeEmail을 지우며 RevokeFileShareService가 이 동작에 의존한다
             assertThat(fileSharePersistenceAdapter.existsByFileIdAndGranteeEmail(new FileId(fileIdValue), "guest@example.com"))
                     .isFalse();
         }
@@ -711,7 +709,7 @@ class FilePersistenceAdapterTest {
             UUID uploadId = UUID.randomUUID();
             springDataFileVersionRepository.saveAndFlush(version(fileIdValue, uploadId, List.of("h1")));
 
-            // Two concurrent commits both miss findByUploadId; uk_file_version_upload_id rejects the second.
+            // 동시 커밋이 둘 다 findByUploadId를 통과하므로 uk_file_version_upload_id가 막아야 한다
             Throwable thrown = catchThrowable(() -> springDataFileVersionRepository.saveAndFlush(
                     version(fileIdValue, uploadId, List.of("h1"))));
 
@@ -735,7 +733,7 @@ class FilePersistenceAdapterTest {
             UUID deletedBy = UUID.randomUUID();
 
             filePersistenceAdapter.purgeFile(new FileId(fileIdValue), deletedBy);
-            entityManager.flush(); // what the transaction's commit does
+            entityManager.flush();
             entityManager.clear();
 
             FileJpaEntity tombstone = springDataFileRepository.findById(fileIdValue).orElseThrow();
@@ -972,7 +970,7 @@ class FilePersistenceAdapterTest {
             UUID b = directory("/a", "b", FileStatus.UPLOADED);
             directory("/a", "b", FileStatus.TRASHED);
             UUID c = directory("/a/b", "c", FileStatus.UPLOADED);
-            directory("/", "b", FileStatus.UPLOADED); // a "b" at the root is not /a/b
+            directory("/", "b", FileStatus.UPLOADED); // /a/b가 아니라 루트의 b다
             entityManager.flush();
 
             List<File> ancestors = filePersistenceAdapter.findActiveAncestorDirectories(namespaceId, "/a/b/c");
@@ -1085,7 +1083,7 @@ class FilePersistenceAdapterTest {
         private void saveEntry(String path, String name, boolean directory, FileStatus status) {
             springDataFileRepository.save(new FileJpaEntity(
                     namespaceIdValue, name, path, UUID.randomUUID(), status, directory));
-            // Build the cursor from persisted values, not the cached entity.
+            // 캐시된 엔티티가 아닌 저장된 값으로 커서를 만든다
             entityManager.flush();
             entityManager.clear();
         }
@@ -1192,7 +1190,7 @@ class FilePersistenceAdapterTest {
 
         private final LocalDateTime cutoff = LocalDateTime.now().minusDays(30);
 
-        /** A file with versions created {@code daysAgo} days back each, oldest first; the last is current. */
+        /** 오래된 버전부터 만들며 마지막이 현재 버전이다 */
         private UUID fileWithVersions(int... daysAgo) {
             FileJpaEntity file = springDataFileRepository.save(new FileJpaEntity(
                     namespaceIdValue, UUID.randomUUID() + ".txt", "/", UUID.randomUUID(), FileStatus.UPLOADED, false));
@@ -1223,7 +1221,7 @@ class FilePersistenceAdapterTest {
 
             var picked = filePersistenceAdapter.findVersionsToPrune(new FileId(fileId), cutoff, 100);
 
-            // 60 and 40 days old go; 5 days stays; the 45-day one is current and kept by the current-version rule.
+            // 60일과 40일 된 버전만 지워지고, 45일 된 버전은 현재 버전이라 남는다
             assertThat(picked).hasSize(2);
             assertThat(createdAtOf(picked)).allMatch(at -> at.isBefore(cutoff));
         }
@@ -1268,7 +1266,7 @@ class FilePersistenceAdapterTest {
         void pagesCandidatesByFileId() {
             UUID a = fileWithVersions(60, 1);
             UUID b = fileWithVersions(60, 1);
-            // Postgres orders uuids as unsigned bytes; UUID.compareTo is signed: compare the hex text.
+            // Postgres는 uuid를 부호 없는 바이트로 정렬하지만 UUID.compareTo는 부호가 있어 문자열로 비교한다
             UUID first = a.toString().compareTo(b.toString()) < 0 ? a : b;
             UUID second = first == a ? b : a;
 

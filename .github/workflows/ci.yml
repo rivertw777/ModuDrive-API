@@ -1,12 +1,10 @@
-# Tests and Checkstyle for every pull request, and a Terraform check when .infra/ changes. PRs into demo
-# are left out: they carry code that already passed here on its way into dev.
+# demo로 가는 PR은 dev에 들어올 때 이미 통과한 코드라 검사하지 않는다
 name: ci
 
 on:
   pull_request:
     branches-ignore: [demo]
 
-# A new push to the PR replaces the run before it.
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -19,13 +17,13 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      # The checkout is the PR merged into its base, so its first parent is the base.
+      # PR을 base에 병합한 커밋을 체크아웃하므로 첫 번째 부모가 base다
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
 
-      # The job still runs and passes when nothing here applies: a required check that never starts blocks the
-      # merge. .docker/ counts as code, because a test runs its LocalStack script. A change to this file runs everything.
+      # 필수 검사가 시작되지 않으면 병합이 막히므로 해당 변경이 없어도 job은 실행돼 통과한다
+      # 테스트가 LocalStack 스크립트를 실행하므로 .docker/도 코드로 본다
       - id: changes
         run: |
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
@@ -40,7 +38,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         if: steps.changes.outputs.terraform == 'true'
         with:
-          terraform_version: 1.16.5 # same as deploy.yml
+          terraform_version: 1.16.5 # deploy.yml과 같아야 한다
           terraform_wrapper: false
 
       - name: Check Terraform

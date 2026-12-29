@@ -27,7 +27,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The shared config wraps Feign calls as Retry ( CircuitBreaker ( call ) ), fallback on @Retry. */
 @SpringBootTest(
         classes = RetryAroundCircuitBreakerTest.Config.class,
         properties = {
@@ -118,7 +117,7 @@ class RetryAroundCircuitBreakerTest {
 
     static class FlakyClient {
 
-        // Read through methods, because the bean is a CGLIB proxy whose own fields are never set.
+        // CGLIB 프록시의 필드는 채워지지 않아 메서드로 읽는다
         private final AtomicInteger calls = new AtomicInteger();
 
         public int calls() {
@@ -158,7 +157,6 @@ class RetryAroundCircuitBreakerTest {
             throw ioFailure(new ConnectTimeoutException("Connect timed out"));
         }
 
-        // What Feign throws when the HTTP client fails with an IOException.
         private static RetryableException ioFailure(IOException cause) {
             Request request = Request.create(Request.HttpMethod.GET, "/test", Map.of(), null, StandardCharsets.UTF_8, null);
             return new RetryableException(-1, cause.getMessage(), Request.HttpMethod.GET, cause, (Long) null, request);

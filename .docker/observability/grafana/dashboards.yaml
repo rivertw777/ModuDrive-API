@@ -1,4 +1,4 @@
-# grafana/dashboards/*.json; terraform apply uploads the same files to demo (.infra/monitoring.tf).
+# terraform apply가 같은 dashboards/*.json을 demo에도 올린다(.infra/monitoring.tf)
 apiVersion: 1
 providers:
   - name: modudrive

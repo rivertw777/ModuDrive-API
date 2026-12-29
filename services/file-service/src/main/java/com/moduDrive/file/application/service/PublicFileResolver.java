@@ -15,10 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Anonymous routes get in with {@code fileId} alone under a LINK scope, or else with a guest invite {@code key}.
- * Every rejection is the same FILE_NOT_FOUND, so a caller can't tell which check failed.
- */
+/** 어느 확인에서 막혔는지 알 수 없도록 모든 거절을 FILE_NOT_FOUND로 답한다 */
 @Component
 @RequiredArgsConstructor
 class PublicFileResolver {

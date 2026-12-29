@@ -23,13 +23,13 @@ class PurgeExpiredTrashService implements PurgeExpiredTrashUseCase {
     private final FindFilePort findFilePort;
     private final FilePurger filePurger;
 
-    // Each root is purged in its own transaction, so this method is not @Transactional.
+    // 휴지통 항목마다 따로 커밋하도록 @Transactional을 붙이지 않는다
     @Override
     public void purgeExpiredTrash() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(TRASH_RETENTION_DAYS);
         List<File> expired = findFilePort.findExpiredTrash(cutoff);
 
-        // Only the roots, because purging a directory cascades.
+        // 폴더를 지우면 하위도 함께 지워지므로 최상위 항목만 고른다
         expired.stream()
                 .collect(Collectors.groupingBy(File::getNamespaceId))
                 .forEach(this::purgeRootsInNamespace);

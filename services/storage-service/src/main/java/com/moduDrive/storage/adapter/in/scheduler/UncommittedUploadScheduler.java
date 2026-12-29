@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** No ShedLock needed. Each block is claimed atomically in Redis, so instances split the work. */
+/** 블록마다 Redis에서 원자적으로 선점하므로 ShedLock이 필요 없다 */
 @Component
 @RequiredArgsConstructor
 class UncommittedUploadScheduler {

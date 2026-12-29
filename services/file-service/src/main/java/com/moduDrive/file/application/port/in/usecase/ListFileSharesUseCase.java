@@ -13,7 +13,7 @@ public interface ListFileSharesUseCase {
 
     FileSharesView listFileShares(ListFileSharesCommand command);
 
-    /** {@code inheritedShares} keeps one row per (ancestor, grantee): a full revoke needs to see every one. */
+    /** 공유를 완전히 해제하려면 모두 보여야 하므로 {@code inheritedShares}는 조상과 대상의 쌍마다 한 행을 둔다 */
     record FileSharesView(
             File file,
             List<FileShare> shares,

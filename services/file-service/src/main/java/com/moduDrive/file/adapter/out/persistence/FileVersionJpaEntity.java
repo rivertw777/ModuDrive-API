@@ -38,7 +38,7 @@ class FileVersionJpaEntity extends CreatedAtEntity {
     @Column(nullable = false)
     private UUID uploadId;
 
-    // Eager, because every reader needs the blocklist and mapping happens outside a transaction.
+    // 매핑이 트랜잭션 밖에서 일어나므로 즉시 로딩한다
     @ElementCollection(fetch = FetchType.EAGER)
     @BatchSize(size = 100)
     @CollectionTable(name = "file_version_block", joinColumns = @JoinColumn(name = "version_id"))

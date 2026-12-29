@@ -6,6 +6,6 @@ public interface DownloadFileUseCase {
 
     byte[] download(DownloadFileCommand command);
 
-    /** {@code end} null means to the end. The slice may be shorter than asked for. */
+    /** {@code end}가 null이면 끝까지이며, 요청보다 짧게 돌려줄 수 있다 */
     RangeContent viewRange(DownloadFileCommand command, long start, Long end);
 }

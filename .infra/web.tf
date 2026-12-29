@@ -1,7 +1,6 @@
-# ModuDrive-WEB, the built SPA (dist/) in a private bucket, served by CloudFront at app.<domain>.
-# Domain-bound like the API's HTTPS, so nothing here until domain_name is set.
+# HTTPS가 필요해 domain_name이 없으면 아무것도 만들지 않는다
 
-# CloudFront only takes certificates from us-east-1.
+# CloudFront는 us-east-1의 인증서만 받는다
 provider "aws" {
   alias               = "us_east_1"
   region              = "us-east-1"
@@ -19,7 +18,7 @@ provider "aws" {
 locals {
   web_domain = local.domain_based ? "app.${var.domain_name}" : null
 
-  # Mirrors contentSecurityPolicy() in ModuDrive-WEB vite.config.ts, so change both together.
+  # ModuDrive-WEB vite.config.ts의 contentSecurityPolicy()와 같아야 하므로 함께 바꾼다
   web_csp = local.domain_based ? join("; ", [
     "default-src 'self'",
     "script-src 'self'",
@@ -27,7 +26,7 @@ locals {
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' blob: data:",
     "media-src 'self' blob: https://api.${var.domain_name}",
-    # Block uploads go straight to the bucket.
+    # 블록은 브라우저가 버킷으로 직접 올린다
     "connect-src 'self' https://api.${var.domain_name} https://${aws_s3_bucket.storage.bucket_regional_domain_name}",
     "object-src 'none'",
     "base-uri 'self'",
@@ -36,7 +35,7 @@ locals {
   ]) : null
 }
 
-# Holds only the public build output, so it can be emptied and replaced freely (no prevent_destroy).
+# 공개된 빌드 결과물만 있어 비우고 바꿔도 되므로 prevent_destroy를 두지 않는다
 resource "aws_s3_bucket" "web" {
   count = local.domain_based ? 1 : 0
 
@@ -54,7 +53,7 @@ resource "aws_s3_bucket_public_access_block" "web" {
   restrict_public_buckets = true
 }
 
-# Only this distribution reads the bucket (origin access control); nobody reads it directly.
+# CloudFront를 거치지 않고 버킷을 직접 읽지 못하게 한다
 resource "aws_s3_bucket_policy" "web" {
   count = local.domain_based ? 1 : 0
 
@@ -162,7 +161,7 @@ resource "aws_cloudfront_distribution" "web" {
   aliases             = [local.web_domain]
   default_root_object = "index.html"
   http_version        = "http2and3"
-  # North America, Europe and Asia (Korea included), the cheapest class that serves Korea locally.
+  # 한국 엣지가 들어 있는 가장 싼 등급이다
   price_class = "PriceClass_200"
 
   origin {
@@ -181,8 +180,7 @@ resource "aws_cloudfront_distribution" "web" {
     response_headers_policy_id = aws_cloudfront_response_headers_policy.web[0].id
   }
 
-  # SPA routes (/files/123 ...) aren't objects: S3 answers 403 for a missing key behind OAC, so both
-  # fall back to index.html and the router takes it from there.
+  # SPA 경로는 객체가 없어 S3가 403으로 답하므로 index.html로 돌려 라우터가 처리하게 한다
   custom_error_response {
     error_code         = 403
     response_code      = 200
@@ -221,8 +219,7 @@ resource "aws_route53_record" "web" {
   }
 }
 
-# ModuDrive-WEB's deploy workflow assumes this through GitHub's OIDC to upload dist/ and invalidate the
-# cache, nothing else. Trusts only that repository's demo GitHub environment.
+# 해당 저장소의 demo environment만 신뢰하며, dist/를 올리고 캐시를 지우는 권한만 가진다
 data "aws_iam_policy_document" "github_web_deploy_assume" {
   count = local.domain_based ? 1 : 0
 

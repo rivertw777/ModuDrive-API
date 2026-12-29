@@ -17,13 +17,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** Depth of each consumed queue and its DLQ, polled because the consumer never sees the DLQ. */
+/** 소비자는 DLQ를 보지 않으므로 직접 폴링한다 */
 @Slf4j
 class QueueDepthMetrics {
 
     static final String METER_NAME = "modudrive.dlq.messages";
     static final String QUEUE_METER_NAME = "modudrive.queue.messages";
-    // The alert evaluates every minute; anything finer just spends API calls.
+    // 알림 평가가 1분 간격이라 더 자주 조회해도 API 호출만 늘어난다
     private static final int INTERVAL_SECONDS = 30;
 
     private final SqsAsyncClient sqsAsyncClient;
@@ -46,7 +46,7 @@ class QueueDepthMetrics {
 
     void start() {
         if (meterRegistry == null) {
-            return; // no MeterRegistry: nothing to publish, so don't poll
+            return;
         }
         messages = MultiGauge.builder(METER_NAME)
                 .description("Messages parked in a consumed queue's dead letter queue")
@@ -54,14 +54,14 @@ class QueueDepthMetrics {
         queueMessages = MultiGauge.builder(QUEUE_METER_NAME)
                 .description("Messages waiting in a consumed queue, not yet received (in-flight and delayed left out)")
                 .register(meterRegistry);
-        // Own thread, not Boot's shared scheduler: the SQS calls below block.
+        // SQS 호출이 블로킹이라 Boot의 공용 스케줄러를 쓰지 않는다
         executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("queue-metrics").factory());
-        // First tick waits an interval: listener containers may not be registered yet.
+        // 기동 직후에는 리스너 컨테이너가 아직 등록되지 않았을 수 있다
         executor.scheduleWithFixedDelay(() -> {
             try {
                 refresh();
             } catch (Exception e) {
-                // An escaped exception would cancel the schedule for good.
+                // 예외가 빠져나가면 이후 실행이 모두 취소된다
                 log.error("Queue metrics tick failed", e);
             }
         }, INTERVAL_SECONDS, INTERVAL_SECONDS, TimeUnit.SECONDS);

@@ -6,8 +6,6 @@ locals {
   azs = slice(data.aws_availability_zones.available.names, 0, var.az_count)
 }
 
-# Public subnets hold the ALB and the NAT instance; ECS tasks, RDS and
-# ElastiCache are always in private subnets.
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 6.7"
@@ -16,12 +14,11 @@ module "vpc" {
   cidr = "10.0.0.0/16"
   azs  = local.azs
 
-  # One of each per AZ in use (var.az_count); the third goes unused at two.
   public_subnets   = slice(["10.0.0.0/24", "10.0.1.0/24", "10.0.2.0/24"], 0, var.az_count)
   private_subnets  = slice(["10.0.10.0/23", "10.0.12.0/23", "10.0.14.0/23"], 0, var.az_count)
   database_subnets = slice(["10.0.20.0/24", "10.0.21.0/24", "10.0.22.0/24"], 0, var.az_count)
 
-  # The module still makes a private route table per AZ, routed below to the NAT instance.
+  # 모듈이 AZ마다 만드는 사설 라우트 테이블을 아래에서 NAT 인스턴스로 보낸다
   enable_nat_gateway = false
 
   enable_dns_hostnames = true
@@ -30,21 +27,19 @@ module "vpc" {
   create_database_subnet_group = true
 }
 
-# Free, unlike the interface endpoints for the other AWS APIs, which go out the NAT instance.
+# S3 게이트웨이 엔드포인트는 다른 AWS API의 인터페이스 엔드포인트와 달리 무료다
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = module.vpc.vpc_id
   service_name      = "com.amazonaws.${var.region}.s3"
   vpc_endpoint_type = "Gateway"
-  # Both, so S3 traffic (blocks) never goes through the NAT instance.
+  # S3 트래픽이 NAT 인스턴스를 지나지 않도록 양쪽 라우트 테이블에 모두 건다
   route_table_ids = concat(module.vpc.private_route_table_ids, module.vpc.public_route_table_ids)
 }
 
-# The NAT is one fck-nat instance instead of a managed gateway per AZ (~$8/month against ~$26 for public IPv4s).
-# Only outbound control traffic passes here, so if it stops the services keep serving while events, mail and new
-# tasks wait for EC2 auto-recovery.
+# 관리형 NAT보다 싸며, 멈춰도 서비스는 응답하고 이벤트, 메일, 새 태스크만 EC2가 복구할 때까지 기다린다
 data "aws_ami" "fck_nat" {
   most_recent = true
-  owners      = ["568608671756"] # fck-nat
+  owners      = ["568608671756"] # fck-nat의 AWS 계정이다
 
   filter {
     name   = "name"
@@ -76,7 +71,7 @@ resource "aws_instance" "nat" {
   subnet_id                   = module.vpc.public_subnets[0]
   vpc_security_group_ids      = [aws_security_group.nat.id]
   associate_public_ip_address = true
-  # It forwards packets addressed to others.
+  # 다른 주소로 가는 패킷을 전달해야 하므로 끈다
   source_dest_check = false
 
   metadata_options {
@@ -95,7 +90,6 @@ resource "aws_route" "private_nat_instance" {
 }
 
 locals {
-  # Tasks never get a public IP: their way out is the NAT instance.
   task_subnets          = module.vpc.private_subnets
   task_assign_public_ip = false
 }

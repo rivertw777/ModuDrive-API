@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** Internal only. The gateway doesn't route /internal/**. */
+/** gateway가 노출하지 않는 내부 경로다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

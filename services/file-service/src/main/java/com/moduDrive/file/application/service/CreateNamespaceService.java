@@ -26,7 +26,7 @@ class CreateNamespaceService implements CreateNamespaceUseCase {
         this.defaultQuotaBytes = defaultQuotaBytes;
     }
 
-    /** REQUIRES_NEW so that a later failed step of the signup doesn't roll the namespace back. */
+    /** 가입 처리의 뒤 단계가 실패해도 namespace가 롤백되지 않게 한다 */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Override
     public Namespace createNamespace(CreateNamespaceCommand command) {

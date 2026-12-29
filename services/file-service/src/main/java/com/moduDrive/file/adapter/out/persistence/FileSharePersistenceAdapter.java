@@ -37,7 +37,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
             try {
                 return fileMapper.mapFileShareToDomain(fileShareRepository.save(entity));
             } catch (DataIntegrityViolationException e) {
-                // A concurrent duplicate invite.
+                // 같은 초대가 동시에 들어온 경우다
                 throw new BusinessException(FileExceptionCase.FILE_SHARE_ALREADY_EXISTS);
             }
         }

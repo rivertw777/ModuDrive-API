@@ -51,7 +51,7 @@ def lookups(commits, per, hashes, keys):
 
         def one(k):
             if failed.is_set():
-                return  # storage-service stops sending once the answer is a failure
+                return  # storage-service도 하나가 실패하면 나머지를 보내지 않는다
             if not seats.acquire(timeout=SEAT_WAIT):
                 with lock:
                     refused[0] += 1
@@ -89,7 +89,7 @@ def main():
         keys = list(pool.map(put, range(N)))
     try:
         with ThreadPoolExecutor(64) as pool:
-            list(pool.map(head, keys[:256]))  # warm the connections
+            list(pool.map(head, keys[:256]))
         out = {"single": None, "parallel": {}, "lookups": []}
         seq = [head(k) for k in keys[:300]]
         out["single"] = {"p50": pct(seq, .5), "p90": pct(seq, .9), "p99": pct(seq, .99)}

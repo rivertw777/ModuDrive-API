@@ -18,7 +18,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-// The event_id unique constraint stops two concurrent consumers that both passed existsByEventId.
+// existsByEventId를 함께 통과한 동시 소비자를 유니크 제약이 막는다
 @Table(name = "notification", uniqueConstraints = {
         @UniqueConstraint(name = "uk_notification_event_id", columnNames = "event_id")
 })

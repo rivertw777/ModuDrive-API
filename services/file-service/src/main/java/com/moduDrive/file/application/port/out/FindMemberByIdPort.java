@@ -8,10 +8,10 @@ public interface FindMemberByIdPort {
 
     MemberSummary UNKNOWN_MEMBER = new MemberSummary(null, null);
 
-    /** A failed lookup degrades to {@link #UNKNOWN_MEMBER}. */
+    /** 조회에 실패하면 {@link #UNKNOWN_MEMBER}를 반환한다 */
     MemberSummary findMemberByIdOrUnknown(UUID memberId);
 
-    /** Every id has an entry, {@link #UNKNOWN_MEMBER} when the member or the whole lookup is missing. */
+    /** 찾지 못한 id에도 {@link #UNKNOWN_MEMBER}가 들어간다 */
     Map<UUID, MemberSummary> findMembersByIdsOrUnknown(Set<UUID> memberIds);
 
     record MemberSummary(String name, String email) {}

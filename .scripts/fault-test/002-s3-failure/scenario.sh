@@ -1,22 +1,22 @@
 #!/bin/bash
-# S3 failure scenarios (.docs/fault-test/002-s3-failure.md). Run from the repo root, with infra + services up.
-#   scenario.sh up     : start the fault proxy and route storage-service's S3 calls and upload URLs through it
-#   scenario.sh down   : remove the proxy and route storage-service straight to LocalStack again
+# S3 장애 시나리오(.docs/fault-test/002-s3-failure.md)이며, 인프라와 서비스를 띄운 뒤 저장소 루트에서 실행한다
+#   scenario.sh up     : 장애 프록시를 띄우고 storage-service의 S3 호출과 업로드 URL을 프록시로 보낸다
+#   scenario.sh down   : 프록시를 지우고 storage-service를 다시 LocalStack에 직접 연결한다
 #   scenario.sh <path> <mode> [sec] [ops] [after] [restore-after-seconds]
-#     path: upload (commit's block lookup, PUTs) | download | purge (SQS block delete; env WAIT, default 60)
-#           | put (the WEB's own upload in a real browser, put.mjs; env FILES: 4MB files in the group, default 1;
-#                 env PUT_CAP: seconds before the run stops waiting, default 900)
-#           env REPEAT: upload/download that many times in a row (default 1), e.g. enough calls to open a circuit
-#           env GAP: seconds between uploads or downloads (default 0); e.g. to watch a recovery or an alert
-#           env CLIENT_TIMEOUT: seconds a commit or download is waited for (default 60)
-#     mode: pass | unavailable | denied | slow | hang | cut | corrupt | lost (handled, never answered) | drop (handled, connection closed)
-#     ops:  S3 calls that fail, comma-separated: get,head,list,put,delete,bucket | all
-#           (default: upload head,list · download get · purge all)
-#   scenario.sh flood <previews> [seconds]: S3's GetObject hangs, <previews> file previews at once; meanwhile, does
-#                                             the commit's block lookup (HeadObject, not failing) and upload-URL
-#                                             signing (no S3) still answer? Each probed every second.
-#   env VIA_GATEWAY=1: downloads, and flood's previews and signings, go through the gateway (a session made for
-#                      the run), so its route circuits and request metrics are in the path
+#     path: upload (커밋의 블록 조회, PUT) | download | purge (SQS 블록 삭제, env WAIT 기본 60)
+#           | put (실제 브라우저로 WEB의 업로드 실행, put.mjs, env FILES: 묶음의 4MB 파일 수, 기본 1,
+#                 env PUT_CAP: 실행을 기다리는 최대 초, 기본 900)
+#           env REPEAT: upload/download를 연달아 반복할 횟수(기본 1), 서킷을 열 만큼 부를 때 쓴다
+#           env GAP: 업로드나 다운로드 사이의 초(기본 0), 복구나 알림을 지켜볼 때 쓴다
+#           env CLIENT_TIMEOUT: 커밋이나 다운로드를 기다리는 초(기본 60)
+#     mode: pass | unavailable | denied | slow | hang | cut | corrupt | lost (처리하고 답하지 않음) | drop (처리하고 연결 끊음)
+#     ops:  실패시킬 S3 호출, 쉼표로 구분: get,head,list,put,delete,bucket | all
+#           (기본값: upload는 head,list, download는 get, purge는 all)
+#   scenario.sh flood <previews> [seconds]: S3의 GetObject가 멈춘 채 미리보기 <previews>개를 동시에 보내며,
+#                                             커밋의 블록 조회(HeadObject, 정상)와 업로드 URL 서명(S3 호출 없음)이
+#                                             그동안에도 답하는지 1초마다 확인한다
+#   env VIA_GATEWAY=1: 다운로드와 flood의 미리보기, 서명을 gateway로 보내(실행용 세션을 만든다)
+#                      라우트 서킷과 요청 지표까지 거치게 한다
 set -u
 DIR=$(cd "$(dirname "$0")" && pwd)
 SERVICE_COMPOSE=.docker/docker-compose.service.yml
@@ -54,13 +54,13 @@ client() { docker exec -e CLIENT_TIMEOUT="${CLIENT_TIMEOUT:-60}" -e GATEWAY_SESS
   -e GATEWAY_ORIGIN="$(docker exec modudrive-service-gateway-service-1 printenv CLIENT_URL)" s3-fault python /app/client.py "$@"; }
 field() { python3 -c "import json,sys;print(json.load(sys.stdin)$1)"; }
 
-# A fresh drive each run (scenario.sh never reuses one, so leftovers can't skew a result).
+# 이전 실행의 데이터가 결과에 섞이지 않도록 매번 새 드라이브를 쓴다
 user=$(python3 -c 'import uuid;print(uuid.uuid4())')
 docker exec modudrive-infra-postgres-1 psql -U modudrive -d file_db -qc \
   "insert into namespace(id,user_id,root_path,quota_bytes,used_bytes,created_at,updated_at,is_deleted)
    values (gen_random_uuid(),'$user','/$user',1000000000000,0,now(),now(),false)" || exit 1
 
-# A previous scenario may have left file-service's circuit to storage-service open.
+# 이전 시나리오가 file-service의 storage-service 서킷을 열어 둔 채일 수 있다
 circuits() {
   docker exec s3-fault python -c "import urllib.request
 for svc in ('storage-service', 'file-service', 'gateway-service'):
@@ -77,29 +77,27 @@ if [ "$path" != upload ] && [ "$path" != put ]; then
   echo "$file" | grep -q '"fileId": "' || { echo "setup upload failed: $file"; exit 1; }
 fi
 if [ "$path" = purge ]; then
-  # Off the upload schedule, as a day-old block would be: otherwise the purge keeps it (PurgeBlocksService).
+  # 업로드 일정에 남아 있으면 PurgeBlocksService가 블록을 남기므로 하루가 지난 것처럼 뺀다
   pw=$(docker exec modudrive-infra-redis-1 printenv REDIS_PASSWORD)
   for h in $(echo "$file" | field '["hashes"]' | tr -d "[],'"); do
     docker exec modudrive-infra-redis-1 redis-cli -a "$pw" --no-auth-warning zrem "uploaded-blocks:{${h:0:1}}" "$user:$h" >/dev/null
   done
-  sleep 1  # decidedAt after the blocks' LastModified (second precision)
+  sleep 1  # LastModified가 초 단위라서 decidedAt이 그보다 뒤가 되도록 기다린다
 fi
 
 if [ "${VIA_GATEWAY:-}" = 1 ]; then
-  # A session for this drive's user, as auth-service writes one (RedisSessionStore), so flood's previews and URL
-  # signings can go through the gateway: its own route circuits are what's measured.
+  # gateway를 거치려면 세션이 필요해 RedisSessionStore와 같은 형식으로 직접 넣는다
   session=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
   pw=$(docker exec modudrive-infra-redis-1 printenv REDIS_PASSWORD)
   key=session:$(printf %s "$session" | sha256sum | cut -d' ' -f1)
   docker exec modudrive-infra-redis-1 redis-cli -a "$pw" --no-auth-warning hset "$key" memberId "$user" roles MEMBER \
     createdAt "$(date +%s%3N)" >/dev/null
   docker exec modudrive-infra-redis-1 redis-cli -a "$pw" --no-auth-warning pexpire "$key" 1800000 >/dev/null
-  # A gateway just started takes seconds over its first session check and route call; a 3s limit on the check
-  # would fail the run's first requests for that alone.
+  # 막 기동한 gateway는 첫 세션 확인이 3초 제한을 넘길 수 있어 미리 호출해 둔다
   echo "== warm-up through the gateway (status, ms): $(client warm "$user")"
 fi
 
-sleep 1; since=$(date -u +%Y-%m-%dT%H:%M:%SZ)  # the setup's calls stay out of the counts below
+sleep 1; since=$(date -u +%Y-%m-%dT%H:%M:%SZ)  # 준비 단계의 호출이 아래 집계에 들어가지 않게 한다
 fault "$mode"
 [ -n "$restore" ] && (sleep "$restore"; curl -s "localhost:18082/?m=pass" >/dev/null; echo "-- S3 restored at +${restore}s ($(date +%T.%3N))") &
 echo "== $path mode=$mode sec=$sec ops=$ops after=$after"

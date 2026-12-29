@@ -56,7 +56,6 @@ class DeadLetteringErrorHandlerTest {
     @Mock private Visibility visibility;
 
     private DeadLetteringErrorHandler handler;
-    /** The traceparent each started observation read from its carrier. */
     private final List<String> resumedTraces = new ArrayList<>();
 
     @BeforeEach
@@ -101,7 +100,6 @@ class DeadLetteringErrorHandlerTest {
                 CompletableFuture.completedFuture(SendMessageResponse.builder().build()));
     }
 
-    /** The request the handler sent to the DLQ: where it went and the reason it carried. */
     private SendMessageRequest sentToDeadLetterQueue() {
         ArgumentCaptor<Consumer<GetQueueUrlRequest.Builder>> urlRequest = ArgumentCaptor.forClass(Consumer.class);
         then(sqsAsyncClient).should().getQueueUrl(urlRequest.capture());

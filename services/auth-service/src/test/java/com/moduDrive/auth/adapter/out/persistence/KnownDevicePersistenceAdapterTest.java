@@ -36,7 +36,6 @@ class KnownDevicePersistenceAdapterTest {
         return repository.findAll().getFirst();
     }
 
-    /** A row for {@code deviceId} last used {@code ago}. */
     private void givenDeviceUsed(String memberId, DeviceId deviceId, Duration ago) {
         givenDeviceUsed(memberId, "river@modudrive.com", deviceId, ago);
     }

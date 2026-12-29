@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Signs only into the caller's own space, so a hash alone never reaches another owner's block. */
+/** 해시만으로 다른 사람의 블록에 접근할 수 없도록 호출자의 공간에만 서명한다 */
 @UseCase
 class PresignBlockUploadsService implements PresignBlockUploadsUseCase {
 

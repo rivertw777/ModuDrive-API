@@ -1,6 +1,4 @@
-# Copies every mail LocalStack's SES has accepted into Mailpit, so local mail shows up in an inbox at
-# http://localhost:8025. LocalStack only relays SES over SMTP on its Ultimate plan; this polls its
-# /_aws/ses store instead and replays each new message to Mailpit over SMTP.
+# LocalStack은 Ultimate 요금제에서만 SES 메일을 SMTP로 전달하므로 /_aws/ses를 폴링해 Mailpit으로 보낸다
 import json, smtplib, time, urllib.error, urllib.request
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -9,7 +7,7 @@ from email.utils import getaddresses
 SES_STORE = "http://localstack:4566/_aws/ses"
 MAILPIT = ("mailpit", 1025)
 
-# Kept in memory only, so restarting this container alone replays what LocalStack still holds (duplicates in Mailpit).
+# 메모리에만 두므로 이 컨테이너만 재시작하면 Mailpit에 메일이 중복된다
 seen = set()
 
 
@@ -44,8 +42,8 @@ while True:
             seen.add(m["Id"])
             print(f"forwarded {m['Id']} to {rcpts}", flush=True)
     except urllib.error.HTTPError as e:
-        if e.code != 404:  # LocalStack answers 404 until SES has stored its first mail
+        if e.code != 404:  # SES가 첫 메일을 저장하기 전에는 404가 온다
             print(f"retrying: {e}", flush=True)
-    except Exception as e:  # LocalStack or Mailpit still starting / restarting: try again next round
+    except Exception as e:  # LocalStack이나 Mailpit이 아직 기동 중일 수 있어 다음 차례에 다시 시도한다
         print(f"retrying: {e}", flush=True)
     time.sleep(2)

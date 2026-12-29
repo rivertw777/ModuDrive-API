@@ -1,10 +1,10 @@
 #!/bin/bash
-# .docs/perf-test/003: slow-query isolation. From the repo root, with infra up, `scenario.sh up` done and the
-# image built from the working tree (`scenario.sh deploy <label>`). One image, three settings:
-#   run.sh off      [n]: no statement/lock limits, no search bulkhead
-#   run.sh timeout  [n]: limits only
-#   run.sh bulkhead [n]: limits + search bulkhead (as shipped; SEATS=5 to try another seat count)
-# Restarts file-service with that state's settings, then runs isolate.py n times (default 3).
+# 느린 쿼리 격리 측정(.docs/perf-test/003)이며, 저장소 루트에서 인프라와 `scenario.sh up`을 띄우고
+# 작업 트리로 이미지를 만든 뒤(`scenario.sh deploy <label>`) 실행한다. 이미지 하나로 설정만 바꾼다.
+#   run.sh off      [n]: 문장과 잠금 제한, 검색 bulkhead 모두 없음
+#   run.sh timeout  [n]: 제한만 있음
+#   run.sh bulkhead [n]: 제한과 검색 bulkhead 모두 있음(배포 설정, SEATS=5로 자리 수 변경)
+# 해당 설정으로 file-service를 재시작한 뒤 isolate.py를 n번(기본 3) 실행한다.
 set -eu
 DIR=$(cd "$(dirname "$0")" && pwd)
 state=$1; rounds=${2:-3}
@@ -26,7 +26,7 @@ trap 'rm -f "$override"' EXIT
 printf 'services:\n  file-service:\n    environment:\n      SPRING_APPLICATION_JSON: %s\n' "'$json'" > "$override"
 docker-compose -f .docker/docker-compose.service.yml -f "$override" up -d --force-recreate file-service
 until docker logs modudrive-service-file-service-1 2>&1 | grep -q 'Started .*Application'; do sleep 2; done
-# Warm up with the same load for WARMUP seconds (JIT, caches) and discard the result.
+# JIT과 캐시가 데워지기 전의 결과는 버린다
 if [ "${WARMUP:-30}" -gt 0 ]; then
   docker exec -e PYTHONPATH=/w -e SECONDS="${WARMUP:-30}" -w /w/003-slow-query bench python isolate.py warmup >/dev/null
   rm -f "$DIR/results/isolate-warmup.json"

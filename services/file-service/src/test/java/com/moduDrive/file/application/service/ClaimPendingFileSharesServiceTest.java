@@ -49,8 +49,7 @@ class ClaimPendingFileSharesServiceTest {
                 new FileShareGranteeEmail(EMAIL), new FileShareRole(Role.VIEWER));
     }
 
-    /** As {@link #aPendingShare()}, but read back the way the persistence adapter returns it: with
-     * the row id the service needs to delete it. */
+    /** 서비스가 지울 때 행 id가 필요해 저장된 공유처럼 id를 넣는다 */
     private FileShare aPendingShare(UUID id) {
         return FileShare.withId(
                 new FileShareId(id), new FileShareFileId(UUID.randomUUID()),
@@ -74,7 +73,7 @@ class ClaimPendingFileSharesServiceTest {
 
             then(saveFileSharePort).should().saveFileShare(pending);
             assertThat(pending.getSharedWithUserId()).isEqualTo(memberId);
-            assertThat(pending.getToken()).isNotNull(); // kept so the emailed link keeps working
+            assertThat(pending.getToken()).isNotNull();
             assertThat(pending.getGranteeEmail()).isNull();
         }
 
@@ -103,8 +102,7 @@ class ClaimPendingFileSharesServiceTest {
 
             claimPendingFileSharesService.claimPendingFileShares(command);
 
-            // The losing invite is removed outright: leaving it would keep a live token and
-            // granteeEmail behind, surviving a later revoke of the real grant.
+            // 초대를 남기면 공유를 해제한 뒤에도 토큰과 이메일이 살아 있다
             then(deleteFileSharePort).should().deleteFileShares(List.of(new FileShareId(colliding.getId())));
             then(deleteFileSharePort).shouldHaveNoMoreInteractions();
             then(saveFileSharePort).should().saveFileShare(claimable);

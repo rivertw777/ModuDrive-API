@@ -23,7 +23,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** The owner holds every permission. A directory's share is inherited at check time, not copied to children. */
+/** 폴더 공유는 하위에 복사하지 않고 확인할 때 상속한다 */
 @Component
 @RequiredArgsConstructor
 class FileAccessGuard {
@@ -31,7 +31,7 @@ class FileAccessGuard {
     private final FindFileSharePort findFileSharePort;
     private final FindFilePort findFilePort;
 
-    /** The caller's role on each file they can reach but don't own, by file id. Two queries for any number of files. */
+    /** 호출자가 소유한 파일과 접근할 수 없는 파일은 결과에 없다 */
     Map<UUID, Role> effectiveRoles(Collection<File> files, UUID callerId) {
         List<File> others = files.stream().filter(file -> !isOwner(file, callerId)).toList();
         if (callerId == null || others.isEmpty()) {
@@ -56,7 +56,7 @@ class FileAccessGuard {
         }
     }
 
-    /** Returns what the check resolved, so callers showing the grant don't resolve it again. */
+    /** 확인하면서 찾은 권한을 돌려줘 호출자가 다시 조회하지 않게 한다 */
     Access requirePermission(File file, UUID callerId, Permission required) {
         if (isOwner(file, callerId)) {
             return Access.NONE;
@@ -76,12 +76,12 @@ class FileAccessGuard {
         return new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED, Map.of("isDirectory", file.isDirectory()));
     }
 
-    /** {@code grant} is null when the role comes from a LINK scope. */
+    /** 링크 공유로 얻은 권한이면 {@code grant}가 null이다 */
     record Access(Role role, FileShare grant) {
         static final Access NONE = new Access(null, null);
     }
 
-    /** A direct grant wins outright, then the nearest ancestor's, then a LINK scope. Two queries at any depth. */
+    /** 직접 공유, 가장 가까운 조상의 공유, 링크 공유 순서로 먼저 찾은 것을 쓴다 */
     Access access(File file, UUID callerId) {
         if (callerId == null) {
             return Access.NONE;
@@ -97,7 +97,7 @@ class FileAccessGuard {
     }
 
     private Access resolve(File file, List<File> ancestors, Map<UUID, FileShare> grants) {
-        // Walk backwards so the first hit is the nearest ancestor.
+        // 뒤에서부터 봐야 가장 가까운 조상이 먼저 나온다
         FileShare grant = grants.get(file.getId());
         for (int i = ancestors.size() - 1; grant == null && i >= 0; i--) {
             grant = grants.get(ancestors.get(i).getId());
@@ -108,7 +108,7 @@ class FileAccessGuard {
         return new Access(linkRoleFallback(file, ancestors), null);
     }
 
-    /** Shared with {@code PublicFileResolver} so both routes agree on "anyone with the link". */
+    /** {@code PublicFileResolver}도 이 메서드를 써서 링크 공개 판단이 같게 유지된다 */
     Role linkRoleFallback(File file, List<File> ancestors) {
         if (file.getAccessScope() == ShareScope.LINK) {
             return file.getLinkRole();

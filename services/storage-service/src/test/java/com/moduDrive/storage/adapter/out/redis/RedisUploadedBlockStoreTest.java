@@ -22,8 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the Lua scripts against a real Redis: the upload count and the atomic claim live there, not
- * in Java. */
+/** 업로드 집계와 원자적 선점이 Lua 스크립트에 있어 실제 Redis로 검증한다 */
 class RedisUploadedBlockStoreTest {
 
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
@@ -131,7 +130,7 @@ class RedisUploadedBlockStoreTest {
             Instant cutoff = Instant.now().plusMillis(1);
             Thread.sleep(5);
             List<UploadedBlock> claimed = store.claimStale(cutoff, 10);
-            store.scheduleSweep(owner, List.of("a2")); // uploaded again while claimed
+            store.scheduleSweep(owner, List.of("a2")); // 선점된 사이에 다시 업로드됐다
 
             store.release(claimed, cutoff.minusSeconds(60));
 

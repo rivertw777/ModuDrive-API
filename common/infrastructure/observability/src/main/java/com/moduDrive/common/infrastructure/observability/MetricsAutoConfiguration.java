@@ -3,7 +3,7 @@ package com.moduDrive.common.infrastructure.observability;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 
-/** Every service, the gateway (WebFlux) included: unlike {@link ObservabilityAutoConfiguration}. */
+/** ObservabilityAutoConfiguration과 달리 WebFlux인 gateway에도 적용된다 */
 @AutoConfiguration
 public class MetricsAutoConfiguration {
 

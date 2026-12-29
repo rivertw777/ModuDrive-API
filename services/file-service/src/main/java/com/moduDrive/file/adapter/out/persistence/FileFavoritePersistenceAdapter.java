@@ -26,7 +26,7 @@ class FileFavoritePersistenceAdapter implements FileFavoritePort {
         try {
             fileFavoriteRepository.save(new FileFavoriteJpaEntity(userId, fileId));
         } catch (DataIntegrityViolationException ignored) {
-            // Already starred by a concurrent request.
+            // 동시 요청이 이미 즐겨찾기에 넣었다
         }
     }
 

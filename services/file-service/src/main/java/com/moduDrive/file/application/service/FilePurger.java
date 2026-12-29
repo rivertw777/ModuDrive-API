@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Purges one trash root, keeping the row as a tombstone. REQUIRES_NEW so one root's failure doesn't roll back others. */
+/** 한 항목의 실패가 다른 항목을 롤백하지 않도록 REQUIRES_NEW를 쓴다 */
 @Component
 @RequiredArgsConstructor
 class FilePurger {
@@ -28,7 +28,7 @@ class FilePurger {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void purgeRoot(File candidate, UUID deletedBy) {
-        // Re-read under the lock so a file restored in the meantime is skipped.
+        // 그사이 복원된 파일을 건너뛰도록 잠근 뒤 다시 읽는다
         File root = findFilePort.lockById(new FileId(candidate.getId())).orElse(null);
         if (root == null || root.getStatus() != FileStatus.TRASHED
                 || !Objects.equals(root.getTrashedAt(), candidate.getTrashedAt())) {
@@ -37,7 +37,7 @@ class FilePurger {
         if (root.isDirectory()) {
             directoryCascader.purge(new NamespaceId(root.getNamespaceId()), root.fullPath(), root.getTrashedAt(), deletedBy);
         } else {
-            // Before purgeFile deletes the versions. Blocks are only deleted later by the sweep.
+            // purgeFile이 버전을 지우면 블록을 찾을 수 없다
             releaseBlocksPort.releaseBlocksOfFiles(List.of(root.getId()));
         }
         saveFilePort.purgeFile(new FileId(root.getId()), deletedBy);

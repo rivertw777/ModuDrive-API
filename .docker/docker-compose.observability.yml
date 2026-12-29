@@ -1,6 +1,6 @@
 name: modudrive-observability
 
-# Config is mounted by directory: a single-file mount keeps the old content once the file is replaced.
+# 파일 하나만 마운트하면 파일이 교체돼도 이전 내용이 남아 디렉터리로 마운트한다
 
 services:
 
@@ -9,8 +9,8 @@ services:
     networks:
       - modudrive_network
     ports:
-      # For services run from the IDE. Loopback only.
-      - "127.0.0.1:4318:4318"   # OTLP HTTP
+      # IDE에서 실행한 서비스용이라 루프백에만 연다
+      - "127.0.0.1:4318:4318"
     command: ["--config=/etc/modudrive/otel-collector-config.yaml"]
     volumes:
       - ./observability:/etc/modudrive:ro
@@ -43,14 +43,14 @@ services:
       - modudrive_network
     ports:
       - "127.0.0.1:9090:9090"
-    # Alerts' generatorURL links are built from web.external-url.
+    # 알림의 generatorURL 링크가 web.external-url로 만들어진다
     command: ["--config.file=/etc/modudrive/prometheus.yml", "--storage.tsdb.path=/prometheus", "--enable-feature=exemplar-storage", "--web.enable-remote-write-receiver", "--storage.tsdb.retention.time=14d", "--web.external-url=http://localhost:9090"]
     volumes:
       - ./observability:/etc/modudrive:ro
       - prometheus_data:/prometheus
     restart: unless-stopped
 
-  # Alertmanager config can't read env vars, so webhook URLs are written to a file per channel.
+  # Alertmanager 설정은 환경 변수를 읽지 못해 채널마다 webhook URL을 파일로 쓴다
   alertmanager:
     image: prom/alertmanager:v0.34.1
     networks:
@@ -80,10 +80,10 @@ services:
     networks:
       - modudrive_network
     ports:
-      - "127.0.0.1:3001:3000"   # 3000 is the WEB dev server
+      - "127.0.0.1:3001:3000"   # 3000은 WEB 개발 서버가 쓴다
     environment:
       - GF_AUTH_ANONYMOUS_ENABLED=true
-      # For alert links. The default 3000 is the WEB dev server.
+      # 알림 링크에 쓰이며 기본값 3000은 WEB 개발 서버의 포트다
       - GF_SERVER_ROOT_URL=http://localhost:3001
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
@@ -91,7 +91,7 @@ services:
 
       - GF_DATE_FORMATS_DEFAULT_TIMEZONE=Asia/Seoul
     volumes:
-      # Mounting the whole provisioning directory would hide the image's own subdirectories.
+      # provisioning 디렉터리를 통째로 마운트하면 이미지에 있는 하위 디렉터리가 가려진다
       - ./observability/grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - ./observability/grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/modudrive.yaml:ro
       - ./observability/grafana/dashboards:/etc/grafana/dashboards/modudrive:ro

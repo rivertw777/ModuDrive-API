@@ -23,10 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 
-/**
- * Every failure becomes a {@link SessionAuthenticationException}, or it escapes as a 500. If auth-service
- * couldn't be asked the answer is 503/504, never a 401 that would log every user out.
- */
+/** auth-service에 확인하지 못했을 때 401로 답하면 모든 사용자가 로그아웃되므로 503이나 504로 답한다 */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -36,7 +33,7 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
     private final JsonMapper jsonMapper;
     private final SessionCheckCache sessionCheckCache;
 
-    /** Only checks that restart the idle timeout are cached. */
+    /** 유휴 만료 시간을 연장하는 확인만 캐시한다 */
     @Override
     public Mono<Authentication> authenticate(Authentication authentication) {
         SessionAuthenticationToken token = (SessionAuthenticationToken) authentication;
@@ -57,7 +54,7 @@ class SessionAuthenticationManager implements ReactiveAuthenticationManager {
                     return Mono.just(authenticated(authData.memberId(), authData.memberRoles()));
                 })
                 .onErrorMap(WebClientResponseException.class, this::fromAuthServiceResponse)
-                // Open circuit, timeout, connect failure: auth-service didn't answer.
+                // auth-service가 답하지 않은 경우다
                 .onErrorMap(e -> !(e instanceof AuthenticationException), e -> {
                     log.warn("Session check failed, auth-service unavailable: {}", e.toString());
                     return new SessionAuthenticationException(unavailable(e));

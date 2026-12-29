@@ -7,24 +7,19 @@ repositories {
 dependencies {
     api platform('io.awspring.cloud:spring-cloud-aws-dependencies:4.1.1')
     api 'io.awspring.cloud:spring-cloud-aws-starter-sqs'
-    // SqsTemplate's JSON converter is built from Boot's Jackson 3 JsonMapper bean.
+    // SqsTemplate의 JSON 변환기가 Boot의 Jackson 3 JsonMapper 빈으로 만들어진다
     api 'org.springframework.boot:spring-boot-jackson'
 
-    // The broker-agnostic half (outbox, idempotency, MessagePublisher port) this adapter implements.
     api project(':common:infrastructure:messaging')
-    // MeterRegistry for the DLQ depth gauge.
     implementation 'io.micrometer:micrometer-core'
 
     testImplementation project(':common:event')
-    // MessageConversionException: the serialization failure the send path has to classify.
     testImplementation 'org.springframework:spring-messaging'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
-    // SimpleMeterRegistry, so the DLQ gauge is actually published in the LocalStack test.
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator'
 }
 
-// The queue test starts LocalStack itself and needs the same auth token compose reads from .docker/.env;
-// hand it over from there so it lives in one place. An exported LOCALSTACK_AUTH_TOKEN still wins.
+// 토큰을 한 곳에만 두도록 .docker/.env에서 읽어 넘기며, 환경 변수가 있으면 그 값이 우선한다
 tasks.named('test') {
     def envFile = rootProject.file('.docker/.env')
     if (!System.getenv('LOCALSTACK_AUTH_TOKEN') && envFile.exists()) {

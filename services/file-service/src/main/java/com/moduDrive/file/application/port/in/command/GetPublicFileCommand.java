@@ -5,7 +5,7 @@ import lombok.Getter;
 @Getter
 public class GetPublicFileCommand {
 
-    // Raw strings, so a malformed value fails like a wrong one, not as a 500.
+    // 잘못된 형식이 500이 아니라 틀린 값과 같은 답이 되도록 String으로 받는다
     private final String fileId;
     private final String key;
 

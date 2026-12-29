@@ -48,7 +48,6 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
             throw new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND);
         }
 
-        // Children inherit the directory's resolved role and grant.
         Role inheritedRole = access.role();
         FileShare inheritedGrant = access.grant();
 
@@ -62,7 +61,6 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
                 .stream()
                 .collect(Collectors.toMap(FileShare::getFileId, share -> share, (a, b) -> a));
 
-        // Looked up once, and only if some child is reached through a real grant.
         MemberSummary owner = inheritedGrant != null || !directGrants.isEmpty()
                 ? findMemberByIdPort.findMemberByIdOrUnknown(directory.getOwnerId())
                 : FindMemberByIdPort.UNKNOWN_MEMBER;
@@ -73,12 +71,12 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
                     if (child.getOwnerId().equals(callerId)) {
                         return FileView.owned(child);
                     }
-                    // A direct grant wins outright, as in FileAccessGuard.access.
+                    // FileAccessGuard.access처럼 직접 공유가 상속보다 우선한다
                     FileShare direct = directGrants.get(child.getId());
                     FileShare grant = direct != null ? direct : inheritedGrant;
                     Role role = direct != null ? direct.getRole() : inheritedRole;
                     if (grant == null) {
-                        // A link-only visitor sees the files, not whose drive they came from.
+                        // 링크로만 들어온 사람에게는 누구의 드라이브인지 보여 주지 않는다
                         MemberSummary unknown = FindMemberByIdPort.UNKNOWN_MEMBER;
                         return new FileView(child, role, unknown.name(), unknown.email(), null, null, null);
                     }

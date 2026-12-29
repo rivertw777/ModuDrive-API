@@ -6,8 +6,7 @@ import lombok.Getter;
 public class BusinessException extends RuntimeException {
 
     private final ExceptionCase exceptionCase;
-    /** Optional extra body for the error response (e.g. FileAccessGuard attaches isDirectory to
-     * FILE_ACCESS_DENIED); null otherwise. */
+    /** 오류 응답에 함께 내려갈 값이며 없으면 null이다 */
     private final Object data;
 
     public BusinessException(ExceptionCase exceptionCase) {

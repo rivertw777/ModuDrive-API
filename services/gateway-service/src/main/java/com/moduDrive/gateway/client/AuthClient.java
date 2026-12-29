@@ -19,9 +19,9 @@ import reactor.core.publisher.Mono;
 public class AuthClient {
 
     private final WebClient authWebClient;
-    // Shared with the auth-service route: same service.
+    // 같은 서비스이므로 auth-service 라우트와 서킷을 공유한다
     private final CircuitBreaker circuitBreaker;
-    // The routes' 15s default is too long for a check every request waits on.
+    // 모든 요청이 기다리는 확인이라 라우트 기본값 15초는 너무 길다
     private final TimeLimiter timeLimiter;
 
     public AuthClient(WebClient authWebClient,
@@ -39,7 +39,7 @@ public class AuthClient {
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<ApiResponse<ValidateSessionResponse>>() {})
-                // Bounds connect + response together.
+                // 연결과 응답을 합친 시간을 제한한다
                 .transformDeferred(TimeLimiterOperator.of(timeLimiter))
                 .transformDeferred(CircuitBreakerOperator.of(circuitBreaker));
     }

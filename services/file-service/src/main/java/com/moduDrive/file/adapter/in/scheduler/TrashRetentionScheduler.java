@@ -6,14 +6,13 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** ShedLock lets only one instance run the sweep per tick. */
 @Component
 @RequiredArgsConstructor
 class TrashRetentionScheduler {
 
     private final PurgeExpiredTrashUseCase purgeExpiredTrashUseCase;
 
-    // Runs at noon KST because demo is stopped at night.
+    // demo가 밤에 정지하므로 정오(KST)에 실행한다
     @Scheduled(cron = "0 0 12 * * *")
     @SchedulerLock(name = "purgeExpiredTrash", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void purgeExpiredTrash() {

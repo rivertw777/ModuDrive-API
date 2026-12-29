@@ -5,24 +5,24 @@ spring:
     import:
       - "classpath:application-core.yml"
       - "classpath:application-observability.yml"
-  # Restores the MDC (traceId/spanId) on each Reactor thread hop.
+  # Reactor가 스레드를 바꿀 때마다 MDC(traceId, spanId)를 되살린다
   reactor:
     context-propagation: auto
-  # The route error and slow-request alerts read this timer.
+  # 라우트 오류율과 느린 요청 알림이 이 타이머를 읽는다
   cloud:
     gateway:
       server:
         webflux:
           metrics:
             enabled: true
-          # Shorter than Service Connect's idle timeout, or a reused closed connection is a 502.
+          # Service Connect의 유휴 제한보다 짧아야 끊긴 연결을 재사용해 502가 나지 않는다
           httpclient:
             pool:
               max-idle-time: 30s
               eviction-interval: 10s
 
 resilience4j:
-  # Resilience4j's default of 25 refused a route's 26th concurrent download. Only a last guard now.
+  # Resilience4j 기본값(25)은 라우트의 26번째 동시 다운로드를 거절한다
   bulkhead:
     configs:
       default:
@@ -39,7 +39,7 @@ resilience4j:
     configs:
       default:
         registerHealthIndicator: true
-        # Time-based, because under load 10 calls last milliseconds and a blip would open the circuit.
+        # 부하가 있으면 10건이 몇 밀리초 만에 쌓여 잠깐의 오류에도 서킷이 열리므로 시간 기준으로 센다
         slidingWindowType: TIME_BASED
         slidingWindowSize: 10
         minimumNumberOfCalls: 10
@@ -51,16 +51,16 @@ resilience4j:
         record-exceptions:
           - java.util.concurrent.TimeoutException
           - io.netty.channel.AbstractChannel$AnnotatedConnectException
-          # The target's IP is gone (stopped container, terminated task): without this a route counts it as success.
+          # 대상의 IP가 사라진 경우이며, 없으면 라우트가 성공으로 센다
           - java.net.NoRouteToHostException
           - java.net.UnknownHostException
-          # The session check's connect failure (AuthClient); routes never throw it.
+          # 세션 확인(AuthClient)의 연결 실패이며 라우트에서는 나지 않는다
           - org.springframework.web.reactive.function.client.WebClientRequestException
-          # A route's 502/504 (RouteConfig's statusCodes turns the response into this exception).
+          # 라우트의 502와 504이며 RouteConfig의 statusCodes가 이 예외로 바꾼다
           - org.springframework.cloud.gateway.filter.factory.SpringCloudCircuitBreakerFilterFactory$CircuitBreakerStatusCodeException
-          # A route's 503 not marked X-Dependency-Unavailable (UnmarkedServiceUnavailableFilter).
+          # X-Dependency-Unavailable이 없는 라우트의 503이다(UnmarkedServiceUnavailableFilter)
           - com.moduDrive.gateway.config.UnmarkedServiceUnavailableFilter$ServiceUnavailableResponseException
-          # The session check's 502/503/504 from auth-service.
+          # 세션 확인에 auth-service가 답한 502, 503, 504다
           - org.springframework.web.reactive.function.client.WebClientResponseException$BadGateway
           - org.springframework.web.reactive.function.client.WebClientResponseException$ServiceUnavailable
           - org.springframework.web.reactive.function.client.WebClientResponseException$GatewayTimeout
@@ -78,7 +78,7 @@ resilience4j:
       notificationServiceCircuitBreaker:
         baseConfig: default
 
-# /readyz on the public port, for the Route 53 health check.
+# Route 53 헬스 체크가 공개 포트의 /readyz를 부른다
 management:
   endpoint:
     health:
@@ -88,7 +88,6 @@ management:
 client:
   url: ${CLIENT_URL}
 
-# Fixed service URLs (compose DNS locally, ECS Service Connect on AWS).
 clients:
   member-service:
     url: http://member-service:10010

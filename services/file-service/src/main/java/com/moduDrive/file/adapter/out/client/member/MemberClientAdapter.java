@@ -30,7 +30,7 @@ class MemberClientAdapter implements FindMemberByEmailPort, FindMemberByIdPort {
             val response = memberClient.findMemberByEmail(email).getData();
             return Optional.of(UUID.fromString(response.id()));
         } catch (FeignException e) {
-            // 400/404: not a member, so a guest invite.
+            // 400과 404는 회원이 아니라는 뜻이며 비회원 초대로 이어진다
             if (e.status() == 400 || e.status() == 404) {
                 return Optional.empty();
             }

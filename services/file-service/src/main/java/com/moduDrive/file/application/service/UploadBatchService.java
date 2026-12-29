@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Resolves name conflicts for an upload selection. Creates nothing. Only top-level entries are asked about. */
+/** 최상위 항목의 이름 충돌만 묻고 아무것도 만들지 않는다 */
 @UseCase
 @RequiredArgsConstructor
 class UploadBatchService implements UploadBatchUseCase {
@@ -50,10 +50,10 @@ class UploadBatchService implements UploadBatchUseCase {
 
         Map<String, Node> nodes = parse(command.getItems());
 
-        // Picked names are off-limits to numbering.
+        // 사용자가 고른 이름은 번호를 붙일 때 쓰지 않는다
         Set<String> requested = nodes.values().stream()
                 .filter(Node::isTopLevel).map(Node::name).collect(Collectors.toSet());
-        // Only active entries, since a trashed item with the same name is never a conflict.
+        // 휴지통에 있는 같은 이름은 충돌이 아니다
         Map<String, File> existing = findFilePort.findActiveByNamespaceIdAndPathAndNames(namespaceId, target, requested)
                 .stream().collect(Collectors.toMap(File::getName, Function.identity(), (a, b) -> a));
         Set<String> taken = new HashSet<>(existing.keySet());
@@ -82,7 +82,7 @@ class UploadBatchService implements UploadBatchUseCase {
                     finalTopNames.put(name, name);
                 }
             } else {
-                // KEEP_BOTH, or a file and a folder with the same name, which are kept side by side without asking.
+                // KEEP_BOTH이거나 파일과 폴더의 이름이 같으면 묻지 않고 둘 다 남긴다
                 if (!takenComplete) {
                     taken.addAll(findFilePort.findActiveNamesByNamespaceIdAndPath(namespaceId, target));
                     takenComplete = true;
@@ -95,7 +95,7 @@ class UploadBatchService implements UploadBatchUseCase {
         }
 
         List<UploadedItem> planned = new ArrayList<>(nodes.size());
-        // REPLACE merges into an existing folder: same-kind names reuse the entry, a kind clash is numbered.
+        // REPLACE는 기존 폴더에 합치며, 같은 종류의 이름은 재사용하고 종류가 다르면 번호를 붙인다
         Map<String, String> folderPaths = new HashMap<>();
         Set<String> mergedFolderPaths = new HashSet<>();
         Map<String, Map<String, File>> mergedChildren = new HashMap<>();
@@ -117,7 +117,7 @@ class UploadBatchService implements UploadBatchUseCase {
             } else {
                 parent = folderPaths.get(node.parentRelativePath());
                 if (parent == null) {
-                    continue; // under a skipped top-level entry
+                    continue; // 건너뛴 최상위 항목의 하위다
                 }
                 name = node.name();
                 reused = null;
@@ -148,7 +148,7 @@ class UploadBatchService implements UploadBatchUseCase {
                 planned.add(new UploadedItem(node.relativePath(), reused.getId(), name, parent, node.directory(), true));
                 continue;
             }
-            // After renaming, so a " (1)" suffix that tips a name over the limit is caught too.
+            // 번호를 붙여 길어진 이름도 걸리도록 이름을 정한 뒤 확인한다
             if (name.length() > FileName.MAX_LENGTH || parent.length() > FilePath.MAX_LENGTH) {
                 throw invalidItem();
             }
@@ -157,7 +157,7 @@ class UploadBatchService implements UploadBatchUseCase {
         return planned;
     }
 
-    /** Only into the caller's own drive. */
+    /** 자기 드라이브에만 올릴 수 있다 */
     private void requireTargetDirectory(NamespaceId namespaceId, String target) {
         if ("/".equals(target)) {
             return;
@@ -176,7 +176,7 @@ class UploadBatchService implements UploadBatchUseCase {
         }
     }
 
-    /** Parents inserted before their children. */
+    /** 부모가 자식보다 먼저 들어간다 */
     private static Map<String, Node> parse(List<Item> items) {
         Map<String, Node> nodes = new LinkedHashMap<>();
         Set<String> listed = new HashSet<>();
@@ -189,7 +189,7 @@ class UploadBatchService implements UploadBatchUseCase {
             for (String segment : segments) {
                 requireValidName(segment);
             }
-            // Early check only; the commit enforces it.
+            // 미리 거르는 확인이며 커밋이 최종으로 막는다
             if (!item.directory()
                     && (item.size() == null || item.size() < 0 || item.size() > FileVersion.MAX_FILE_SIZE_BYTES)) {
                 throw invalidItem();
@@ -198,7 +198,7 @@ class UploadBatchService implements UploadBatchUseCase {
                 String[] ancestor = Arrays.copyOf(segments, depth);
                 Node known = nodes.putIfAbsent(String.join("/", ancestor), new Node(String.join("/", ancestor), ancestor, true));
                 if (known != null && !known.directory()) {
-                    throw invalidItem(); // "a.txt" listed as a file, then used as a folder
+                    throw invalidItem(); // 파일로 올린 이름을 폴더로도 썼다
                 }
             }
             if (nodes.containsKey(relativePath)) {

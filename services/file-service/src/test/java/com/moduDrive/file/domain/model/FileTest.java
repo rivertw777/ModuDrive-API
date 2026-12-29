@@ -19,7 +19,7 @@ class FileTest {
 
         @Test
         void acceptsAnOrdinaryNameWithDotsInIt() {
-            // "." itself is rejected, but a dot as part of a real filename must still work.
+            // 점 하나는 거절하지만 이름 속의 점은 허용한다
             FileName name = new FileName("report.v2.pdf");
 
             assertThat(name.value()).isEqualTo("report.v2.pdf");
@@ -44,7 +44,7 @@ class FileTest {
         @Test
         @DisplayName("macOS의 분해된(NFD) 한글 이름과 경로를 조합형(NFC)으로 바꾼다")
         void composesDecomposedHangul() {
-            String nfd = "보고서.pdf"; // "보고서.pdf" as macOS sends it
+            String nfd = "보고서.pdf"; // macOS가 보내는 분해된 형태다
 
             assertThat(new FileName(nfd).value()).isEqualTo("보고서.pdf");
             assertThat(new File.FilePath("/" + nfd).value()).isEqualTo("/보고서.pdf");

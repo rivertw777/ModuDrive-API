@@ -13,8 +13,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 
-/** The SQS adapter's wiring: {@link MessagePublisher} for producers and the listener error handler for
- * consumers. A service can replace either by declaring its own bean. */
 @AutoConfiguration
 public class SqsAutoConfiguration {
 
@@ -22,7 +20,7 @@ public class SqsAutoConfiguration {
     @ConditionalOnMissingBean(AsyncErrorHandler.class)
     AsyncErrorHandler<Object> deadLetteringErrorHandler(SqsAsyncClient sqsAsyncClient,
                                                         ObjectProvider<ObservationRegistry> observationRegistry) {
-        // Retry delays 1s, 2s, 4s; on the last receive maxReceiveCount (4) allows, the handler moves it to the DLQ.
+        // 재시도 간격은 큐의 maxReceiveCount(4)에 맞춘 1초, 2초, 4초다
         AsyncErrorHandler<Object> retry = ExponentialBackoffErrorHandler.builder()
                 .initialVisibilityTimeoutSeconds(1)
                 .multiplier(2)
@@ -32,7 +30,6 @@ public class SqsAutoConfiguration {
                 observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP));
     }
 
-    /** Without a {@link MeterRegistry}, or with no listeners, this polls nothing. */
     @Bean(initMethod = "start", destroyMethod = "stop")
     QueueDepthMetrics queueDepthMetrics(SqsAsyncClient sqsAsyncClient,
                                         MessageListenerContainerRegistry containers,

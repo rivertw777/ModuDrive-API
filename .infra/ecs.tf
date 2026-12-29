@@ -1,28 +1,22 @@
-# Seven ECS services on Fargate. They find each other through Service Connect under the same names
-# and ports as compose (http://member-service:10010 ...), so clients.<service>.url needs no change.
+# Service Connect 이름과 포트를 compose와 같게 둬 clients.<service>.url을 바꾸지 않는다
 locals {
   db_names     = { member = "member_db", file = "file_db", notification = "notification_db", auth = "auth_db" }
   sqs_clients  = ["member", "auth", "file", "storage", "mail", "notification"]
   domain_based = var.domain_name != null
 
-  # Called by another service → registered in Service Connect. Every service is a client: they all
-  # send traces to otel-collector:4318 (monitoring.tf), mail included.
   service_connect_servers = ["member", "auth", "file", "storage", "notification"]
 
   env = {
     for name, port in local.service_ports : name => merge(
       {
         SERVER_PORT = tostring(port)
-        # Not "dev": that profile seeds the test users (db/seed) and opens Swagger.
+        # dev 프로필은 테스트 사용자를 넣고 Swagger를 연다
         SPRING_PROFILES_ACTIVE = "demo"
-        # SpringDoc serves /v3/api-docs and Swagger UI in every profile unless told not to.
+        # SpringDoc은 끄지 않으면 모든 프로필에서 API 문서를 연다
         SPRINGDOC_API_DOCS_ENABLED   = "false"
         SPRINGDOC_SWAGGER_UI_ENABLED = "false"
-        # 70, not 75: off-heap (metaspace, code cache, threads, buffers) runs 100–150 MB, so on a 1 GB task a
-        # full 75% heap already sat near the 90% memory alarm (service-memory-*).
+        # 1GB 태스크에서 힙이 75%까지 차면 힙 밖 메모리와 합쳐 메모리 알림 기준(90%)에 닿으므로 70으로 둔다
         JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=70"
-        # Traces and logs go to the app's default, http://otel-collector:4318, because the collector's Service Connect
-        # name is the compose one (monitoring.tf).
       },
       contains(keys(local.db_names), name) ? {
         SPRING_DATASOURCE_URL      = "jdbc:postgresql://${local.db_address[local.db_instance_of[name]]}:5432/${local.db_names[name]}?sslmode=require"
@@ -36,7 +30,7 @@ locals {
         REDIS_PORT        = "6379"
         REDIS_SSL_ENABLED = "true"
       } : {},
-      # Endpoint and keys are unset, so the SDK falls back to the task role.
+      # endpoint와 키를 비워 두면 SDK가 태스크 역할을 쓴다
       contains(local.sqs_clients, name) ? { SPRING_CLOUD_AWS_REGION_STATIC = var.region } : {},
       lookup({
         gateway = { CLIENT_URL = local.client_url }
@@ -51,7 +45,7 @@ locals {
     )
   }
 
-  # Env vars filled from SSM at task start (secrets.tf), so the values never sit in the task definition.
+  # 태스크 정의에 값이 남지 않도록 시작할 때 SSM에서 읽는다
   secrets = {
     for name, port in local.service_ports : name => merge(
       contains(keys(local.db_names), name) ? { SPRING_DATASOURCE_PASSWORD = aws_ssm_parameter.db_password[name].arn } : {},
@@ -59,8 +53,7 @@ locals {
     )
   }
 
-  # Placeholders until a domain exists. CORS/CSRF and mail links point nowhere, and login can't work
-  # without one anyway (the __Host- cookie needs HTTPS on a shared site).
+  # 도메인이 없을 때 쓰는 자리 표시 값이며 어차피 HTTPS가 없어 로그인할 수 없다
   client_url = local.domain_based ? "https://app.${var.domain_name}" : "https://app.example.com"
   mail_from  = local.domain_based ? "noreply@${var.domain_name}" : "noreply@example.com"
 }
@@ -87,7 +80,7 @@ resource "aws_cloudwatch_log_group" "service" {
   for_each = local.service_ports
 
   name = "/ecs/${var.project}/${each.key}-service"
-  # Logs are the bulk of the monitoring bill at this scale, so keep them short.
+  # 이 규모에서는 로그가 모니터링 비용의 대부분이라 짧게 둔다
   retention_in_days = 14
 }
 
@@ -102,7 +95,7 @@ resource "aws_ecs_task_definition" "service" {
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.task[each.key].arn
 
-  # Left out for X86_64 (Fargate's default), so moving one service to ARM doesn't re-register the others.
+  # X86_64는 기본값이라 생략해야 한 서비스를 ARM으로 옮길 때 나머지가 다시 등록되지 않는다
   dynamic "runtime_platform" {
     for_each = var.services[each.key].arch == "ARM64" ? [1] : []
     content {
@@ -111,7 +104,7 @@ resource "aws_ecs_task_definition" "service" {
     }
   }
 
-  # Scratch space on the task's ephemeral storage, since Fargate has no tmpfs.
+  # Fargate에는 tmpfs가 없어 임시 스토리지를 쓴다
   volume {
     name = "tmp"
   }
@@ -123,35 +116,32 @@ resource "aws_ecs_task_definition" "service" {
 
     portMappings = [
       { name = "http", containerPort = each.value, protocol = "tcp", appProtocol = "http" },
-      # Actuator (health, prometheus): the ALB health check and the collector's scrape.
       { name = "management", containerPort = 9464, protocol = "tcp" },
     ]
 
     environment = [for k, v in local.env[each.key] : { name = k, value = v }]
     secrets     = [for k, arn in local.secrets[each.key] : { name = k, valueFrom = arn }]
 
-    # The collector's ecs_observer scrapes every container carrying these (monitoring.tf).
+    # collector의 ecs_observer가 이 라벨이 있는 컨테이너를 수집한다(monitoring.tf)
     dockerLabels = {
       ECS_PROMETHEUS_EXPORTER_PORT = "9464"
       ECS_PROMETHEUS_METRICS_PATH  = "/actuator/prometheus"
     }
 
-    # Least privilege: a read-only root filesystem with only /tmp writable (multipart uploads, the JVM),
-    # and every Linux capability dropped, since a Spring service needs none.
+    # /tmp만 쓸 수 있게 하고 리눅스 capability를 모두 뺀다
     readonlyRootFilesystem = true
     mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
     linuxParameters = {
       capabilities = { drop = ["ALL"] }
     }
 
-    # A task that's up but no longer answering gets replaced. busybox wget ships in the alpine image.
-    # Every 10s: a started task counts as healthy (and the deploy moves on) within 10s of being up.
+    # 10초 간격이어야 배포가 새 태스크를 정상으로 보고 빨리 넘어간다
     healthCheck = {
       command  = ["CMD-SHELL", "wget -qO- http://localhost:9464/actuator/health || exit 1"]
       interval = 10
       timeout  = 5
       retries  = 3
-      # The most ECS allows, because on demo's half vCPU Spring Boot can take a couple of minutes to start.
+      # demo의 0.5 vCPU에서는 Spring Boot 기동에 몇 분이 걸릴 수 있어 ECS 최댓값으로 둔다
       startPeriod = 300
     }
 
@@ -185,13 +175,12 @@ resource "aws_ecs_service" "service" {
     assign_public_ip = local.task_assign_public_ip
   }
 
-  # A deploy whose tasks never turn healthy rolls itself back to the last good task definition.
   deployment_circuit_breaker {
     enable   = true
     rollback = true
   }
 
-  # Spring Boot takes a while to start, so don't let the ALB kill gateway tasks before they're up.
+  # 기동이 끝나기 전에 ALB가 gateway 태스크를 종료시키지 않게 한다
   health_check_grace_period_seconds = each.key == "gateway" ? 300 : null
 
   dynamic "load_balancer" {
@@ -207,8 +196,7 @@ resource "aws_ecs_service" "service" {
     enabled   = true
     namespace = aws_service_discovery_http_namespace.main.arn
 
-    # Servers answer at <name>-service:<port>, exactly the URLs in application.yml. gateway is
-    # client-only. It calls the others, and nobody calls it through Service Connect.
+    # gateway는 다른 서비스를 부르기만 하므로 등록하지 않는다
     dynamic "service" {
       for_each = contains(local.service_connect_servers, each.key) ? [1] : []
       content {
@@ -219,8 +207,7 @@ resource "aws_ecs_service" "service" {
           port     = each.value
         }
 
-        # Envoy cuts a request at 15s by default, but a download streams for as long as it takes. The idle
-        # timeout is set as well, because left out of the block it goes as 0 (off), not Envoy's 300s default.
+        # Envoy의 기본 제한(15초)은 다운로드를 끊으며, 유휴 제한은 생략하면 기본값이 아닌 0(끔)이 된다
         dynamic "timeout" {
           for_each = each.key == "storage" ? [1] : []
           content {
@@ -232,13 +219,12 @@ resource "aws_ecs_service" "service" {
     }
   }
 
-  # After the first apply autoscaling owns the count, and the deploy workflow owns which revision runs
-  # (.github/workflows/deploy.yml), so an apply never rolls a service back to Terraform's image_tag.
+  # 개수는 오토스케일링이, 리비전은 배포 워크플로가 정하므로 apply가 되돌리지 않게 한다
   lifecycle {
     ignore_changes = [desired_count, task_definition]
   }
 
-  # A new task pulls its image through the NAT, so the instance route must exist first.
+  # 새 태스크가 NAT를 거쳐 이미지를 받으므로 라우트가 먼저 있어야 한다
   depends_on = [aws_route.private_nat_instance]
 }
 
@@ -269,9 +255,7 @@ resource "aws_appautoscaling_policy" "cpu" {
   }
 }
 
-# Creates each instance's databases and logins once, before the services first start. RDS is private, so this
-# runs postgres_init.sh as a one-off task in the VPC (commands in the db_init_run_tasks output).
-# A second run fails on CREATE ROLE by design.
+# RDS가 비공개라 postgres_init.sh를 VPC 안의 일회성 태스크로 돌리며, 두 번째 실행은 CREATE ROLE에서 실패한다
 resource "aws_cloudwatch_log_group" "db_init" {
   name              = "/ecs/${var.project}/db-init"
   retention_in_days = 14

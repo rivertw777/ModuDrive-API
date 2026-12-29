@@ -1,11 +1,5 @@
-# terraform: plan and apply .infra/ with envs/demo.tfvars.
-# deploy: build and push the changed services' images, then roll each service to a new task definition.
-# Tests don't run here: ci.yml has to pass before a pull request can merge into dev.
-#
-# Runs on a push to demo, or by hand. The demo GitHub environment holds AWS_DEPLOY_ROLE_ARN (terraform
-# output github_deploy_role_arn). The terraform job runs in a separate one, demo-terraform, holding
-# AWS_TERRAFORM_ROLE_ARN and TF_STATE_BUCKET: limit it to the demo branch.
-# Actions are pinned to a commit, because a tag can be moved and these jobs hold AWS roles.
+# 테스트는 dev에 병합하기 전에 ci.yml에서 통과하므로 여기서 다시 돌리지 않는다
+# 태그는 옮겨질 수 있고 이 job은 AWS 역할을 가지므로 액션을 커밋으로 고정한다
 name: deploy
 
 on:
@@ -13,13 +7,12 @@ on:
     branches: [demo]
   workflow_dispatch:
 
-# One deploy at a time; a second waits instead of racing the first.
 concurrency:
   group: deploy-demo
   cancel-in-progress: false
 
 permissions:
-  id-token: write # OIDC → AWS, no stored keys
+  id-token: write # 저장된 키 없이 OIDC로 AWS에 접속한다
   contents: read
 
 env:
@@ -47,8 +40,8 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # An apply at night starts the tasks while RDS is stopped (.infra/night_stop.tf). The window opens
-      # at 23:30 so a deploy started just before midnight can finish.
+      # 밤에는 RDS가 정지해 있어(.infra/night_stop.tf) 배포한 태스크가 뜨지 못한다
+      # 자정 직전에 시작한 배포가 끝날 수 있도록 23:30부터 막는다
       - name: Refuse to deploy at night
         if: steps.ready.outputs.ok == 'true'
         working-directory: .
@@ -78,22 +71,19 @@ jobs:
         if: steps.ready.outputs.ok == 'true'
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        # image_tag=template: Terraform's task-definition revision is only the template the deploy job
-        # copies and fills with the commit's image, so its own tag stays fixed and a plan shows only
-        # real changes; a commit SHA here would replace all seven task definitions on every push.
+        # 커밋 SHA를 넣으면 push마다 태스크 정의 7개가 모두 교체되므로 태그를 template으로 고정한다
+        # 실제 이미지는 deploy job이 새 리비전에 채운다
         run: |
           terraform init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="region=$AWS_REGION"
           terraform plan -input=false -var-file=envs/demo.tfvars -var image_tag=template -out=tfplan
           {
             echo '### terraform plan (demo)'
             echo '```'
-            # The summary gets each change's one-line header; the full plan is in the plan output above.
             terraform show -no-color tfplan | grep -E '^\s+# |^Plan:|^No changes' | head -200 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # A merge must never take data with it: if the plan destroys or replaces anything that holds
-      # state, stop here; that change is made by hand, after a snapshot.
+      # 병합만으로 데이터가 사라지지 않도록 상태를 가진 리소스를 지우거나 교체하는 plan이면 멈춘다
       - name: Refuse to destroy data
         if: steps.ready.outputs.ok == 'true'
         run: |
@@ -114,13 +104,12 @@ jobs:
 
   deploy:
     needs: terraform
-    # ARM, like the tasks (.infra variable services.arch): images build natively, AOT training run included.
+    # 태스크와 같은 ARM이라야 이미지 빌드와 AOT 학습 실행이 에뮬레이션 없이 돈다
     runs-on: ubuntu-24.04-arm
     environment: demo
     timeout-minutes: 60
     steps:
-      # Until the environment's stack exists there's no role to deploy with: skip instead of failing
-      # every push.
+      # 스택이 만들어지기 전에는 배포할 역할이 없어 실패 대신 건너뛴다
       - id: ready
         run: |
           if [ -z "${{ vars.AWS_DEPLOY_ROLE_ARN }}" ]; then
@@ -133,7 +122,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.ready.outputs.ok == 'true'
         with:
-          fetch-depth: 0 # the diff below needs the commits the running images were built from
+          fetch-depth: 0 # 아래 diff에 실행 중인 이미지를 만든 커밋이 필요하다
 
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         if: steps.ready.outputs.ok == 'true'
@@ -141,8 +130,7 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # Each service is compared with the commit its running image was built from, not with the previous
-      # push, so a change whose deploy failed or was cancelled goes out with the next one.
+      # 실패하거나 취소된 배포의 변경도 다음에 나가도록 직전 push가 아닌 실행 중인 이미지의 커밋과 비교한다
       - id: changes
         if: steps.ready.outputs.ok == 'true'
         run: |
@@ -157,8 +145,6 @@ jobs:
               --query 'taskDefinition.containerDefinitions[0].image' --output text)
             echo "$svc ${image##*:}"
           done > running.txt
-          # A changed common module reaches the services whose project(':…') dependencies lead to it, directly
-          # or through another common module. A file under common/ outside any module builds everything.
           python3 - <<'EOF'
           import functools, os, pathlib, re, subprocess
           SHARED = re.compile(r"(build\.gradle|settings\.gradle|gradle\.properties|\.docker/Dockerfile)$|gradle/|gradlew")
@@ -169,9 +155,9 @@ jobs:
           @functools.cache
           def changed_since(commit):
               """Changed modules, or None when every service has to be built."""
-              # --no-renames, so a move counts for both modules.
+              # --no-renames라야 파일 이동이 양쪽 모듈의 변경으로 잡힌다
               diff = subprocess.run(["git", "diff", "--name-only", "--no-renames", commit, "HEAD", "--"], capture_output=True, text=True)
-              if diff.returncode != 0:  # The image's tag isn't a commit in the history.
+              if diff.returncode != 0:  # 이미지 태그가 이력에 없는 커밋이다
                   return None
               files = diff.stdout.splitlines()
               modules = {owner(f) for f in files if f.startswith(("common/", "services/"))}
@@ -193,8 +179,7 @@ jobs:
         if: steps.ready.outputs.ok == 'true'
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
 
-      # A service whose task definition moved to another CPU architecture (.infra variable services.arch)
-      # can't keep its running image, so it's rebuilt even if its code didn't change.
+      # 다른 CPU 아키텍처로 바뀐 서비스는 실행 중인 이미지를 쓸 수 없어 코드가 그대로여도 다시 빌드한다
       - id: build
         if: steps.ready.outputs.ok == 'true'
         env:
@@ -225,14 +210,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
 
-      # Only a service kept on X86_64 needs it: its image builds here under QEMU, slower.
+      # X86_64로 남은 서비스의 이미지를 빌드할 때만 필요하다
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
         with:
           platforms: amd64
 
-      # Repositories are immutable: a SHA already pushed (a re-run) is skipped, not overwritten.
-      # Each image is built for its task definition's CPU architecture.
+      # 저장소가 태그 덮어쓰기를 막으므로 이미 올린 SHA는 건너뛴다
       - name: Push images
         if: steps.ready.outputs.ok == 'true' && steps.build.outputs.services != ''
         env:
@@ -248,7 +232,7 @@ jobs:
           done
           [ ${#todo[@]} -eq 0 ] && exit 0
 
-          # One Gradle run for every context (parallel ones would fight over the build), then the images in parallel.
+          # Gradle을 동시에 실행하면 빌드가 충돌하므로 컨텍스트를 한 번에 준비한다
           ./gradlew -q $(printf ':services:%s-service:prepareDockerContext ' "${todo[@]}")
           pids=()
           for svc in "${todo[@]}"; do
@@ -271,12 +255,8 @@ jobs:
           done
           exit $failed
 
-      # Starts from the family's latest revision, so a task-definition change Terraform registered
-      # since the last deploy rolls out with this one. Schema changes must suit the old and the new
-      # code both: Flyway runs as the first new task starts, while old tasks still serve.
-      # A service whose code didn't change rolls out, on its running image, only when the latest revision
-      # differs from the running one in more than the image: every apply re-registers the revisions, so
-      # their ARNs differ even when nothing in them did.
+      # 이전 태스크가 요청을 받는 동안 새 태스크가 Flyway를 돌리므로 스키마는 이전 코드와도 맞아야 한다
+      # apply마다 리비전이 새로 등록되므로 ARN이 아닌 내용을 비교해 바뀐 서비스만 교체한다
       - name: Roll out
         if: steps.ready.outputs.ok == 'true'
         env:
@@ -312,14 +292,14 @@ jobs:
           done
           [ ${#rolled[@]} -eq 0 ] && { echo "Nothing to roll out"; exit 0; }
 
-          # services-stable gives up after 10 minutes; a slow start on demo's half vCPU can need more.
+          # services-stable은 10분 뒤 포기하는데 demo의 0.5 vCPU에서는 기동이 더 걸릴 수 있다
           service_names=$(printf '%s-service ' "${rolled[@]}")
           for attempt in 1 2 3; do
-            aws ecs wait services-stable --cluster "$PROJECT" --services $service_names && break  # word-split on purpose
+            aws ecs wait services-stable --cluster "$PROJECT" --services $service_names && break  # 단어 단위로 나뉘도록 따옴표를 붙이지 않는다
             [ "$attempt" = 3 ] && { echo "services did not settle"; exit 1; }
           done
 
-          # Stable can also mean the deployment circuit breaker rolled back to the old revision.
+          # 배포 서킷 브레이커가 이전 리비전으로 되돌려도 stable로 끝난다
           failed=0
           for svc in "${rolled[@]}"; do
             running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
@@ -331,7 +311,7 @@ jobs:
           done
           exit $failed
 
-      # From outside, so DNS, the certificate and the ALB are checked too, not only the containers.
+      # DNS, 인증서, ALB까지 확인하도록 외부에서 호출한다
       - name: Check the API from outside
         if: steps.ready.outputs.ok == 'true'
         run: curl -fsS --max-time 10 --retry 6 --retry-delay 10 --retry-all-errors https://api.modudrive.help/readyz

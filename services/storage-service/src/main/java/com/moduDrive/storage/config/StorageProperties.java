@@ -22,13 +22,13 @@ public class StorageProperties {
     @Setter
     public static class S3Properties {
         private String endpoint;
-        /** S3 as the browser reaches it, for presigned URLs. Blank = real S3. */
+        /** 브라우저가 접근하는 S3 주소이며 비어 있으면 실제 S3를 쓴다 */
         private String publicEndpoint;
         private String bucket = "modudrive";
         private String accessKey;
         private String secretKey;
         private String region = "ap-northeast-2";
-        /** The SDK has no timeouts by default. */
+        /** SDK에는 기본 시간 제한이 없다 */
         private Duration apiCallAttemptTimeout = Duration.ofSeconds(5);
         private Duration apiCallTimeout = Duration.ofSeconds(15);
     }

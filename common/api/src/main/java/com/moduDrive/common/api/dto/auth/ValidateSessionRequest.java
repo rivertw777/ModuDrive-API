@@ -2,7 +2,7 @@ package com.moduDrive.common.api.dto.auth;
 
 import jakarta.validation.constraints.NotBlank;
 
-/** In the body, not the URL, to keep the id out of access logs. */
+/** 세션 id가 접근 로그에 남지 않도록 URL이 아닌 본문에 담는다 */
 public record ValidateSessionRequest(
         @NotBlank String sessionId,
         boolean touch

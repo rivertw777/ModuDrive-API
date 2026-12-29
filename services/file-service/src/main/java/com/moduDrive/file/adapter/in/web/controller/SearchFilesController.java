@@ -31,7 +31,7 @@ class SearchFilesController {
         this.bulkhead = bulkheadRegistry.bulkhead("fileSearch");
     }
 
-    /** Taken before the transaction, so excess searches never take a pooled connection. */
+    /** 넘치는 검색이 커넥션을 잡지 않도록 트랜잭션 전에 자리를 얻는다 */
     @GetMapping("/api/v1/files/search")
     public ApiResponse<List<FileResponse>> searchFiles(
             @RequestHeader("X_USER_ID") UUID userId,

@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-/** Cascades a directory operation onto every row under it via the materialized {@code path}. */
 @Component
 @RequiredArgsConstructor
 class DirectoryCascader {
@@ -23,7 +22,7 @@ class DirectoryCascader {
     private final ReleaseBlocksPort releaseBlocksPort;
     private final ExtendStatementTimeoutPort extendStatementTimeoutPort;
 
-    // Each cascade lifts the statement timeout, locks the subtree top-down, then rewrites it in one UPDATE.
+    // 교착을 피하려고 하위 항목을 위에서 아래로 먼저 잠근다
 
     void movePath(NamespaceId namespaceId, String oldPrefix, String newPrefix) {
         if (oldPrefix.equals(newPrefix)) return;
@@ -31,7 +30,7 @@ class DirectoryCascader {
         saveFilePort.moveSubtree(namespaceId, oldPrefix, newPrefix);
     }
 
-    /** The whole cascade shares the directory's {@code trashedAt} (see {@link #purge}). */
+    /** 하위 항목은 폴더와 같은 {@code trashedAt}을 가져야 {@link #purge}가 찾는다 */
     void softDelete(NamespaceId namespaceId, String directoryFullPath, LocalDateTime trashedAt) {
         extendStatementTimeoutPort.extendStatementTimeout();
         saveFilePort.trashSubtree(namespaceId, directoryFullPath, trashedAt);
@@ -42,8 +41,7 @@ class DirectoryCascader {
         saveFilePort.restoreSubtree(namespaceId, directoryFullPath);
     }
 
-    /** {@code rootTrashedAt} tells this directory's descendants from those of a later directory
-     * trashed at the same path. */
+    /** {@code rootTrashedAt}으로 같은 경로에서 나중에 버려진 다른 폴더의 하위 항목과 구분한다 */
     void purge(NamespaceId namespaceId, String directoryFullPath, LocalDateTime rootTrashedAt, UUID deletedBy) {
         extendStatementTimeoutPort.extendStatementTimeout();
 
@@ -52,7 +50,7 @@ class DirectoryCascader {
                         || !descendant.getTrashedAt().isAfter(rootTrashedAt))
                 .map(descendant -> new FileId(descendant.getId()))
                 .toList();
-        // Before purgeFiles deletes the versions pointing at them.
+        // purgeFiles가 버전을 지우면 블록을 찾을 수 없다
         releaseBlocksPort.releaseBlocksOfFiles(purged.stream().map(FileId::value).toList());
         saveFilePort.purgeFiles(purged, deletedBy);
     }

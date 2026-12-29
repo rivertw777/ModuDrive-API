@@ -56,7 +56,6 @@ class PublicFileResolverTest {
         given(findFilePort.findById(new FileId(f.getId()))).willReturn(Optional.of(f));
     }
 
-    /** Every scenario stubs the ancestor walk: both the LINK and guest-invite checks use it. */
     private void givenAncestors(File f, List<File> ancestors) {
         given(fileAccessGuard.ancestorDirectories(f)).willReturn(ancestors);
     }
@@ -96,7 +95,6 @@ class PublicFileResolverTest {
 
             assertThat(publicFileResolver.resolve(f.getId().toString(), "not-a-uuid").getName())
                     .isEqualTo("report.pdf");
-            // The guest-token path is never even consulted once the scope check already succeeded.
             then(findFileSharePort).shouldHaveNoInteractions();
         }
 
@@ -121,7 +119,6 @@ class PublicFileResolverTest {
             givenFound(f);
 
             assertNotFound(catchThrowable(() -> publicFileResolver.resolveChildren(f.getId().toString(), null)));
-            // isDirectory() short-circuits before any ancestor walk or scope check.
             then(fileAccessGuard).shouldHaveNoInteractions();
         }
 
@@ -133,8 +130,6 @@ class PublicFileResolverTest {
             givenNoAncestors(folder);
             given(fileAccessGuard.linkRoleFallback(folder, List.of())).willReturn(null);
 
-            // With no key, matchesGuestInvite short-circuits on parseUuid before ever consulting
-            // findFileSharePort, same as the "unknown/malformed key" cases in resolve().
             assertNotFound(catchThrowable(() -> publicFileResolver.resolveChildren(folder.getId().toString(), null)));
         }
     }
@@ -163,7 +158,7 @@ class PublicFileResolverTest {
             givenFound(child);
             givenAncestors(child, List.of(folder));
             given(fileAccessGuard.linkRoleFallback(child, List.of(folder))).willReturn(null);
-            // Token was minted for the folder, not this child: reached through inheritance.
+            // 토큰이 상위 폴더의 것이라 상속으로 접근한다
             given(findFileSharePort.findByToken(key)).willReturn(Optional.of(guestShareOn(folder)));
 
             assertThat(publicFileResolver.resolve(child.getId().toString(), key.toString()).getName())
@@ -178,7 +173,7 @@ class PublicFileResolverTest {
             givenFound(unrelated);
             givenNoAncestors(unrelated);
             given(fileAccessGuard.linkRoleFallback(unrelated, List.of())).willReturn(null);
-            // Token was minted for a file that isn't an ancestor of (or the same as) the target.
+            // 토큰이 이 파일이나 조상의 것이 아니다
             given(findFileSharePort.findByToken(key)).willReturn(Optional.of(guestShareOn(other)));
 
             assertNotFound(catchThrowable(() -> publicFileResolver.resolve(unrelated.getId().toString(), key.toString())));

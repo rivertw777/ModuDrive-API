@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnClass(DataSourceBaseContext.class)
 public class JdbcObservationConfig {
 
-    /** JDBC spans only inside an existing trace, so the outbox relay's polls don't each start one. */
+    /** 이미 시작된 trace 안에서만 span을 만들어 아웃박스 폴링마다 trace가 생기는 것을 막는다 */
     @Bean
     public ObservationPredicate jdbcOnlyWithinTrace(ObjectProvider<ObservationRegistry> registry) {
         return (name, context) -> !(context instanceof DataSourceBaseContext)
