@@ -14,10 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * A keyset {@link ScrollPosition} as an opaque token. Keys keep a type tag so Hibernate can rebuild them.
- * The token carries its {@link DirectorySort}; replayed under another sort it is rejected.
- */
+/** 다른 정렬의 커서를 거절할 수 있도록 토큰에 {@link DirectorySort}를 담는다 */
 final class DirectoryCursorCodec {
 
     private static final JsonMapper JSON = new JsonMapper();

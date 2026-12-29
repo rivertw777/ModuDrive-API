@@ -6,17 +6,17 @@ spring:
           default:
             connect-timeout: 3000
             read-timeout: 10000
-      # Shorter than Service Connect's idle timeout, so a closed connection isn't reused.
+      # Service Connect의 유휴 제한보다 짧아야 끊긴 연결을 재사용하지 않는다
       httpclient:
         time-to-live: 30
 
-# Retry wraps CircuitBreaker (the default order). Only connect failures are retried.
+# Retry가 CircuitBreaker를 감싸며(기본 순서) 연결 실패만 재시도한다
 resilience4j:
   retry:
     configs:
       default:
         max-attempts: 3
-        # Jittered so instances don't retry on the same beat.
+        # 인스턴스들이 같은 시점에 재시도하지 않도록 jitter를 준다
         wait-duration: 500ms
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
@@ -27,7 +27,7 @@ resilience4j:
     configs:
       default:
         registerHealthIndicator: true
-        # Time-based, because under load 10 calls last milliseconds and a blip would open the circuit.
+        # 부하가 있으면 10건이 몇 밀리초 만에 쌓여 잠깐의 오류에도 서킷이 열리므로 시간 기준으로 센다
         slidingWindowType: TIME_BASED
         slidingWindowSize: 10
         minimumNumberOfCalls: 10

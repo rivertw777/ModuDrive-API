@@ -69,7 +69,7 @@ class FileVersionPrunerTest {
             InOrder order = inOrder(findFileVersionsPort, lockCommittedBlocksPort, findFilePort,
                     releaseBlocksPort, deleteFileVersionsPort);
             order.verify(findFileVersionsPort).findVersionsToPrune(fileId, cutoff, 100);
-            // Hash order, as a commit locks them.
+            // 커밋이 잠그는 해시 순서와 같아야 한다
             order.verify(lockCommittedBlocksPort).lockCommittedBlocks(OWNER_ID, new TreeSet<>(List.of(HASH_A, HASH_B)));
             order.verify(findFilePort).lockById(fileId);
             order.verify(findFileVersionsPort).findVersionsToPrune(fileId, cutoff, 100);

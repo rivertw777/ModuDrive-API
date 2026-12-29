@@ -6,15 +6,13 @@ import org.springframework.data.redis.core.script.RedisScript;
 import java.time.Duration;
 import java.util.List;
 
-/** For a consumer without a database (mail-service). A sent mail can't be rolled back, so the claim is
- * taken with {@code SETNX} before the send and given back if it fails. */
+/** 보낸 메일은 되돌릴 수 없어 전송 전에 {@code SETNX}로 선점하고 실패하면 돌려준다 */
 class RedisProcessedEvents implements ProcessedEvents {
 
-    /** Must match the queues' visibility timeout, so a claim left by a crashed send lapses on redelivery. */
+    /** 큐의 visibility timeout과 같아야 전송 중에 죽은 선점이 재전달 때 풀린다 */
     private static final Duration CLAIM_LEASE = Duration.ofSeconds(10);
 
-    /** A claim's value, distinct from a processed record's, so giving a claim back can't erase a record
-     * written in the meantime (SES's Send event for a send that only looked failed). */
+    /** 처리 완료 값과 달라야 선점을 돌려줄 때 그사이 기록된 완료를 지우지 않는다 */
     private static final String CLAIMED = "claimed";
     private static final String PROCESSED = "";
     private static final RedisScript<Long> DELETE_IF_CLAIMED = RedisScript.of(

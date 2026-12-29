@@ -20,8 +20,7 @@ public class AuditingConfig {
 
     private static final String USER_ID_HEADER = "X_USER_ID";
 
-    /** Feeds {@code @CreatedBy}/{@code @LastModifiedBy} from the gateway's {@code X_USER_ID} header.
-     * Empty outside an HTTP request or when the header is missing or malformed. */
+    /** HTTP 요청 밖이거나 {@code X_USER_ID}가 없거나 형식이 잘못되면 비어 있다 */
     @Bean
     public AuditorAware<UUID> auditorAware() {
         return () -> {

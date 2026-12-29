@@ -6,6 +6,6 @@ import java.util.List;
 
 public interface DeleteFileVersionsPort {
 
-    /** Release their blocks first, in the same transaction. */
+    /** 같은 트랜잭션에서 블록 참조를 먼저 해제해야 한다 */
     void deleteFileVersions(List<FileVersion> versions);
 }

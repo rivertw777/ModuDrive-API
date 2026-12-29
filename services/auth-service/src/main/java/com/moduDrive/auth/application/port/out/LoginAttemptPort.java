@@ -3,7 +3,7 @@ package com.moduDrive.auth.application.port.out;
 import com.moduDrive.auth.domain.vo.DeviceId;
 import com.moduDrive.auth.domain.vo.MemberEmail;
 
-/** A known device has its own count, so failures elsewhere can't lock the member out of it. */
+/** 알려진 기기는 따로 세어 다른 곳의 실패로 잠기지 않게 한다 */
 public interface LoginAttemptPort {
 
     boolean tryAttempt(MemberEmail memberEmail, DeviceId knownDevice);

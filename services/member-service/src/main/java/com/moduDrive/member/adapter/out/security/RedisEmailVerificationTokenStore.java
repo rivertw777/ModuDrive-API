@@ -43,7 +43,7 @@ class RedisEmailVerificationTokenStore implements EmailVerificationTokenPort {
 
     @Override
     public CodeRequest requestCode(String email) {
-        // confirmCode lifts the cooldown early once the code is matched or out of attempts.
+        // 코드가 맞거나 시도 횟수를 다 쓰면 confirmCode가 재전송 대기를 먼저 푼다
         Long requests = redisRepository.executeScript(COUNT_REQUEST_SCRIPT,
                 List.of(requestsKey(email), cooldownKey(email)),
                 String.valueOf(REQUEST_WINDOW.toMillis()), String.valueOf(RESEND_COOLDOWN.toMillis()));
@@ -109,7 +109,7 @@ class RedisEmailVerificationTokenStore implements EmailVerificationTokenPort {
         return REQUESTS_PREFIX + tag(email);
     }
 
-    /** Hash tag so the scripts' keys share one cluster slot. Hashed, since an address may contain braces. */
+    /** 스크립트의 키가 한 클러스터 슬롯에 모여야 하고, 주소에 중괄호가 있을 수 있어 해시한다 */
     private static String tag(String email) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(normalize(email).getBytes(StandardCharsets.UTF_8));

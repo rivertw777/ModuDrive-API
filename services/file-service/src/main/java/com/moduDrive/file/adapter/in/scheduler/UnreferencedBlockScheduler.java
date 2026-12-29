@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** No ShedLock needed. Batches claim rows with {@code SKIP LOCKED}, so instances split the work. */
+/** SKIP LOCKED로 행을 나눠 가져가므로 ShedLock이 필요 없다 */
 @Component
 @RequiredArgsConstructor
 class UnreferencedBlockScheduler {

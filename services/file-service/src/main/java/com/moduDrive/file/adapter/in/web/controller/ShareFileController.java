@@ -31,7 +31,7 @@ class ShareFileController {
         var fileShare = shareFileUseCase.shareFile(
                 new ShareFileCommand(fileId, ownerId, request.email(), request.role(), request.message())
         );
-        // Empty for a guest invite.
+        // 비회원 초대면 비어 있다
         return ApiResponse.success(fileShare.map(FileShareResponse::from).orElse(null));
     }
 }

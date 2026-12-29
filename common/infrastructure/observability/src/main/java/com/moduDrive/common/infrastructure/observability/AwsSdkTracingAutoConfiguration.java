@@ -12,9 +12,8 @@ import software.amazon.awssdk.core.client.builder.SdkClientBuilder;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 
 /**
- * Traces sync AWS clients built by Spring Cloud AWS (e.g. SES). The async SQS client is already traced.
- * A service's own customizer must extend {@code builder.overrideConfiguration().toBuilder()}: the
- * {@code overrideConfiguration(o -> ...)} overload drops this interceptor.
+ * 서비스의 customizer는 {@code overrideConfiguration().toBuilder()}를
+ * 확장해야 하며, 람다 오버로드는 이 인터셉터를 지운다
  */
 @AutoConfiguration(after = OpenTelemetrySdkAutoConfiguration.class)
 @ConditionalOnClass(name = {"io.awspring.cloud.autoconfigure.AwsSyncClientCustomizer",

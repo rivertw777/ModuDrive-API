@@ -25,7 +25,7 @@ class MoveFileService implements MoveFileUseCase {
     @Transactional
     @Override
     public File moveFile(MoveFileCommand command) {
-        // Locked, so a concurrent trash can't interleave.
+        // 동시에 휴지통으로 가지 않도록 잠근다
         File file = findFilePort.lockById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         fileAccessGuard.requireOwner(file, command.getCallerId());

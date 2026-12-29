@@ -34,7 +34,7 @@ class ListFileSharesService implements ListFileSharesUseCase {
     private final FindMemberByIdPort findMemberByIdPort;
     private final FileAccessGuard fileAccessGuard;
 
-    // Not @Transactional, so no DB connection is held across member-service calls.
+    // member-service를 호출하는 동안 DB 커넥션을 잡지 않도록 @Transactional을 붙이지 않는다
     @Override
     public FileSharesView listFileShares(ListFileSharesCommand command) {
         File file = findFilePort.findById(command.getFileId())

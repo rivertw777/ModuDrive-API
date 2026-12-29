@@ -15,7 +15,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.Set;
 
-/** Rejects state-changing requests whose Origin isn't the client, login included. Backs up SameSite=Strict. */
+/** SameSite=Strict를 보완하며 로그인 요청도 검사한다 */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 class CsrfOriginGuardFilter implements WebFilter {
@@ -44,7 +44,7 @@ class CsrfOriginGuardFilter implements WebFilter {
         if (origin != null) {
             return origin.equals(clientUrl);
         }
-        // Fall back to Referer, matched on a path boundary (app.example.com.attacker.example must fail).
+        // app.example.com.attacker.example 같은 주소가 통과하지 못하도록 경로 경계까지 비교한다
         String referer = request.getHeaders().getFirst(HttpHeaders.REFERER);
         return referer != null && (referer.equals(clientUrl) || referer.startsWith(clientUrl + "/"));
     }

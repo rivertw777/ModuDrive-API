@@ -1,7 +1,7 @@
 #!/bin/bash
-# Mail failure scenarios (.docs/fault-test/001-ses-mail-failure.md). Run from the repo root, with infra + services up.
-#   scenario.sh up     : start the fault proxy and route mail-service's SES calls through it
-#   scenario.sh down   : remove the proxy and route mail-service straight to LocalStack again
+# 메일 장애 시나리오(.docs/fault-test/001-ses-mail-failure.md)이며, 인프라와 서비스를 띄운 뒤 저장소 루트에서 실행한다
+#   scenario.sh up     : 장애 프록시를 띄우고 mail-service의 SES 호출을 프록시로 보낸다
+#   scenario.sh down   : 프록시를 지우고 mail-service를 다시 LocalStack에 직접 연결한다
 #   scenario.sh <mode> <wait-seconds> [slow-seconds] [restore-after-seconds]
 #     mode: pass | unavailable | throttle | rejected | paused | noconfigset | slow | hang
 set -u

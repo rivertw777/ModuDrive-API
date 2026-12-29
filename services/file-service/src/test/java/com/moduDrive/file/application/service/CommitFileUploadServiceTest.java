@@ -88,17 +88,16 @@ class CommitFileUploadServiceTest {
     @Mock private TransactionTemplate transactionTemplate;
     @InjectMocks private CommitFileUploadService commitFileUploadService;
 
-    /** The fixture's versions are owned by this user. */
     private final UUID ownerId = FileVersionTestFixture.OWNER_ID;
     private final UUID uploadId = UUID.randomUUID();
     private final Namespace namespace = Namespace.withId(new NamespaceId(UUID.randomUUID()),
             new NamespaceUserId(ownerId), new NamespaceRootPath("/"), new NamespaceQuotaBytes(21474836480L));
-    /** Already at /사진/a.bin, so a commit there is a new version of it. */
+    /** 이미 있는 파일이라 이 경로의 커밋은 새 버전이 된다 */
     private final File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
             new FileName("a.bin"), new FilePath("/사진"), new FileOwnerId(ownerId), null, null,
             FileStatus.UPLOADED, new FileIsDirectory(false));
 
-    /** Two full blocks plus a 10-byte tail: [A, B, A]. */
+    /** 꽉 찬 블록 2개와 10바이트로 [A, B, A]가 된다 */
     private final long size = 2L * BLOCK + 10;
     private final List<String> blocklist = List.of(HASH_A, HASH_B, HASH_C);
 
@@ -106,9 +105,9 @@ class CommitFileUploadServiceTest {
         return new CommitFileUploadCommand(ownerId, "/사진", "a.bin", uploadId, fileSize, hashes);
     }
 
-    /** Lenient because a commit that answers needBlocks never takes the lock. */
+    /** needBlocks로 답하는 커밋은 잠그지 않아 lenient로 둔다 */
     private void givenCommitted(Map<String, Integer> sizeByHash) {
-        // Lenient because an empty file has no blocks to look up.
+        // 빈 파일은 조회할 블록이 없어 lenient로 둔다
         lenient().when(findCommittedBlocksPort.findCommittedHashes(eq(ownerId), anyCollection())).thenReturn(sizeByHash.keySet());
         lenient().when(lockCommittedBlocksPort.lockCommittedBlocks(eq(ownerId), anyCollection())).thenReturn(sizeByHash);
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv ->
@@ -117,7 +116,6 @@ class CommitFileUploadServiceTest {
 
     @BeforeEach
     void driveHasRoom() {
-        // Lenient because the drive has room unless a test says otherwise.
         lenient().when(updateNamespaceUsagePort.addUsedBytes(any(), anyLong())).thenReturn(true);
     }
 
@@ -125,14 +123,13 @@ class CommitFileUploadServiceTest {
         given(findNamespacePort.findByUserId(new NamespaceUserId(ownerId))).willReturn(Optional.of(namespace));
     }
 
-    /** The same drive, {@code used} bytes into its quota. */
     private void givenNamespaceUsing(long used) {
         given(findNamespacePort.findByUserId(new NamespaceUserId(ownerId))).willReturn(Optional.of(Namespace.withId(
                 new NamespaceId(namespace.getId()), new NamespaceUserId(ownerId), new NamespaceRootPath("/"),
                 new NamespaceQuotaBytes(namespace.getQuotaBytes()), new NamespaceUsedBytes(used))));
     }
 
-    /** Lenient because a commit that answers needBlocks never looks for the file. */
+    /** needBlocks로 답하는 커밋은 파일을 찾지 않아 lenient로 둔다 */
     private void fileExists() {
         givenNamespace();
         lenient().when(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/사진"), eq("a.bin")))
@@ -143,7 +140,6 @@ class CommitFileUploadServiceTest {
         return commitFileUploadService.commit(List.of(command)).getFirst();
     }
 
-    /** What the file failed with: only it, not the request. */
     private ExceptionCase commitError(CommitFileUploadCommand command) {
         CommitResult result = commitOne(command);
         assertThat(result.version()).isNull();
@@ -379,7 +375,7 @@ class CommitFileUploadServiceTest {
         @DisplayName("마지막이 아닌 블록이 블록 크기보다 작으면 거절한다")
         void rejectsAShortBlockBeforeTheLast() {
             fileExists();
-            // Sizes still add up (BLOCK - 1 + BLOCK + 11), but the first block is short.
+            // 합계는 맞지만 첫 블록이 짧다
             givenCommitted(Map.of(HASH_A, BLOCK - 1, HASH_B, BLOCK, HASH_C, 11));
 
             assertThat(commitError(command(size, blocklist)))
@@ -451,7 +447,6 @@ class CommitFileUploadServiceTest {
                     new CommitFileUploadCommand(ownerId, "/새폴더", "a.bin", uploadId, 10L, List.of(HASH_A)));
 
             assertThat(result.needBlocks()).containsExactly(HASH_A);
-            // Only read for the quota: nothing locked, nothing made.
             then(findFilePort).should(never()).lockActiveByNamespaceIdAndPathAndName(any(), any(), any());
             then(saveFilePort).shouldHaveNoInteractions();
         }
@@ -606,7 +601,7 @@ class CommitFileUploadServiceTest {
             givenCommitted(Map.of());
             given(findUploadedBlocksPort.findUploadedBlocks(eq(ownerId), anyCollection())).willReturn(Map.of());
 
-            // 8 → 10 bytes grows the drive by 2, which fits in the 5 left.
+            // 8바이트가 10바이트로 늘어 남은 5바이트 안에 들어간다
             assertThat(commitOne(command(10L, List.of(HASH_A))).needBlocks()).containsExactly(HASH_A);
         }
 
@@ -623,7 +618,7 @@ class CommitFileUploadServiceTest {
                     new CommitFileUploadCommand(ownerId, "/사진", "a.bin", UUID.randomUUID(), 1L, List.of(HASH_A)),
                     new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_B))));
 
-            // The drive is already full. The shrink still goes through and the new file doesn't.
+            // 드라이브가 이미 꽉 차 줄어드는 파일만 통과한다
             assertThat(results.get(0).needBlocks()).containsExactly(HASH_A);
             assertThat(results.get(1).error()).isEqualTo(FileExceptionCase.QUOTA_EXCEEDED);
         }
@@ -653,7 +648,7 @@ class CommitFileUploadServiceTest {
             given(updateNamespaceUsagePort.addUsedBytes(any(), anyLong())).willReturn(false);
             given(saveFileVersionPort.saveFileVersion(any(FileVersion.class))).willAnswer(inv -> inv.getArgument(0));
 
-            // The first pass let it through (the namespace read showed room); the UPDATE didn't.
+            // 미리 한 확인은 통과했지만 UPDATE가 막는다
             assertThat(commitError(command(10L, List.of(HASH_A)))).isEqualTo(FileExceptionCase.QUOTA_EXCEEDED);
         }
 
@@ -797,15 +792,14 @@ class CommitFileUploadServiceTest {
                 new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 1_000L, List.of(HASH_A)),
                 new CommitFileUploadCommand(ownerId, "/문서", "c.bin", UUID.randomUUID(), 3_000L, List.of(HASH_B)));
 
-        /** a.bin and c.bin are new, b.bin (800 bytes now) gets a new version. Sizes past 127, so no two
-         * equal sizes are the same boxed Long. */
+        /** 크기가 127을 넘어야 같은 값의 Long이 캐시된 같은 객체가 되지 않는다 */
         private void givenGroupSpots() {
             givenNamespace();
             givenCommitted(Map.of(HASH_A, 1_000, HASH_B, 3_000));
             photo.markUploaded(UUID.randomUUID(), 800L);
             lenient().when(findFilePort.lockActiveByNamespaceIdAndPathAndNames(any(), eq("/사진"), any()))
                     .thenReturn(List.of(photo));
-            // One by one (the fallback): the same spots, a row at a time.
+            // 파일별 커밋으로 넘어가면 한 행씩 조회한다
             lenient().when(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), any(), any())).thenReturn(Optional.empty());
             lenient().when(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/사진"), eq("b.bin")))
                     .thenReturn(Optional.of(photo));
@@ -838,10 +832,9 @@ class CommitFileUploadServiceTest {
             then(lockCommittedBlocksPort).should(times(1)).lockCommittedBlocks(ownerId, Set.of(HASH_A, HASH_B));
             then(referenceBlocksPort).should(times(1)).referenceBlocks(eq(ownerId), any(), eq(Map.of(HASH_A, 2, HASH_B, 1)));
             then(saveFileVersionPort).should(times(1)).saveFileVersions(any());
-            // Every file's new version in one write, not a save per file.
             then(saveFilePort).should(times(1)).markUploaded(argThat(files -> files.size() == 3));
             then(saveFileAccessPort).should(times(1)).recordAccesses(eq(ownerId), any(), any());
-            // 1,000 + (1,000 - 800) + 3,000: the replaced file counts only its growth.
+            // 교체되는 파일은 늘어난 만큼만 센다
             then(updateNamespaceUsagePort).should(times(1)).addUsedBytes(new NamespaceId(namespace.getId()), 4_200L);
             then(findFilePort).should(never()).lockActiveByNamespaceIdAndPathAndName(any(), any(), eq("a.bin"));
             then(saveFileVersionPort).should(never()).saveFileVersion(any());
@@ -880,7 +873,7 @@ class CommitFileUploadServiceTest {
             assertThat(results.get(0).version()).isNotNull();
             assertThat(results.get(1).version()).isNotNull();
             assertThat(results.get(2).error()).isEqualTo(FileExceptionCase.FILE_ALREADY_EXISTS);
-            // The group's attempt, then one per file.
+            // 묶음으로 한 번, 파일별로 세 번이다
             then(transactionTemplate).should(times(4)).execute(any());
             then(saveFileVersionPort).should(never()).saveFileVersions(any());
         }
@@ -889,7 +882,7 @@ class CommitFileUploadServiceTest {
         @DisplayName("다른 commit이 먼저 용량을 쓰면 묶음을 되돌리고 파일마다 따로 commit해, 들어가는 파일만 들어간다")
         void fallsBackToOneByOneWhenTheQuotaWasRaced() {
             givenGroupSpots();
-            // The group's 4,200 bytes don't fit; then a.bin's 1,000 and b.bin's 200 do, c.bin's 3,000 doesn't.
+            // 묶음 4,200바이트는 넘치고, 파일별로는 3,000바이트인 c.bin만 넘친다
             given(updateNamespaceUsagePort.addUsedBytes(any(), anyLong())).willReturn(false, true, true, false);
 
             List<CommitResult> results = commitFileUploadService.commit(group);
@@ -962,7 +955,6 @@ class CommitFileUploadServiceTest {
         }
     }
 
-    /** The row a save would have made: the same file, with an id. */
     private static File withNewId(File f) {
         return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(f.getNamespaceId()), new FileName(f.getName()),
                 new FilePath(f.getPath()), new FileOwnerId(f.getOwnerId()), null, null, f.getStatus(),

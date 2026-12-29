@@ -114,7 +114,7 @@ class RevokeFileShareServiceTest {
 
         @Test
         void deletesTheAncestorGrantTooSoTheGranteeIsNotPromoted() {
-            // Dropping only the direct VIEWER grant would uncover the parent's EDITOR one.
+            // 직접 공유만 지우면 상위 폴더의 EDITOR가 드러난다
             File parent = directory("projects", "/");
             UUID parentShareId = UUID.randomUUID();
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
@@ -127,13 +127,12 @@ class RevokeFileShareServiceTest {
             revokeFileShareService.revokeFileShare(command);
 
             thenDeletes(parentShareId, shareId);
-            // Every ancestor was found by id, so the email fallback never has anything to resolve.
             then(findMemberByIdPort).shouldHaveNoInteractions();
         }
 
         @Test
         void deletesEveryAncestorGrantNotJustTheNearest() {
-            // One surviving ancestor re-grants access on its own, so the walk can't stop at the first hit.
+            // 조상 하나만 남아도 다시 접근할 수 있어 첫 번째에서 멈추면 안 된다
             File grandParent = directory("work", "/");
             File parent = directory("projects", "/work");
             UUID grandParentShareId = UUID.randomUUID();
@@ -152,7 +151,7 @@ class RevokeFileShareServiceTest {
 
         @Test
         void deletesAPendingGuestsAncestorInviteByEmail() {
-            // An unclaimed guest invite has no member id; only the invited email identifies them, so the lookup must use that column.
+            // 수락하지 않은 초대에는 회원 id가 없어 이메일로 찾아야 한다
             File parent = directory("projects", "/");
             UUID parentShareId = UUID.randomUUID();
             FileShare pendingGuestShare = FileShare.withId(new FileShareId(shareId),
@@ -167,13 +166,13 @@ class RevokeFileShareServiceTest {
             revokeFileShareService.revokeFileShare(command);
 
             thenDeletes(parentShareId, shareId);
-            // A pending-row revoke has no member id; the member-service fallback is only reached from a member-id row.
+            // 대기 중인 초대에는 회원 id가 없어 member-service를 부르지 않는다
             then(findMemberByIdPort).shouldHaveNoInteractions();
         }
 
         @Test
         void fallsBackToTheEmailWhenTheAncestorInviteWasNeverClaimed() {
-            // The ancestor's invite is still unclaimed, so the fallback resolves the email via member-service.
+            // 조상의 초대가 아직 대기 중이라 이메일을 member-service에서 가져와야 한다
             File parent = directory("projects", "/");
             UUID parentShareId = UUID.randomUUID();
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
@@ -233,7 +232,7 @@ class RevokeFileShareServiceTest {
 
         @Test
         void leavesTheOtherGranteesAncestorGrantAlone() {
-            // Revoking one person must not clear every share on the folders above.
+            // 한 사람을 해제해도 다른 사람의 공유는 남아야 한다
             File parent = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
                     new FileName("projects"), new FilePath("/"), new FileOwnerId(ownerId),
                     null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
@@ -259,8 +258,7 @@ class RevokeFileShareServiceTest {
 
         @Test
         void succeedsWithoutThrowing() {
-            // A concurrent revoke (e.g. a client firing the direct and ancestor revokes together) may already have
-            // removed the row; that must not surface as an error.
+            // 직접 공유와 상위 공유를 동시에 해제하면 행이 이미 없을 수 있다
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.empty());
 

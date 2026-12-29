@@ -1,6 +1,6 @@
-# Same rules as .docker/observability/alert-rules.yaml, with hints for AWS. Names stay ASCII, since they become the SNS subject.
-# The threshold sits inside the ratio's parentheses, because `and` binds looser than `>`.
-# Rendered by Terraform: $${...} and %%{...} are Terraform's, {{ ... }} the alert template's.
+# .docker/observability/alert-rules.yaml과 같은 규칙이므로 함께 바꾼다. 알림 이름은 SNS 제목이 되므로 ASCII로 쓴다.
+# `and`가 `>`보다 느슨하게 묶이므로 임계값을 괄호 안에 둔다. $${...}와
+# %%{...}는 Terraform이, {{ ... }}는 알림 템플릿이 채운다.
 groups:
   - name: outbox
     rules:
@@ -39,7 +39,7 @@ groups:
           inspect: 'aws sqs receive-message --queue-url $(aws sqs get-queue-url --queue-name {{ $labels.queue }}-dlq --query QueueUrl --output text) --message-attribute-names All'
           redrive: 'aws sqs start-message-move-task --source-arn <{{ $labels.queue }}-dlq의 ARN>'
 
-  # Always firing, so the alertmanager pings the heartbeat service with it, which alerts when the pings stop.
+  # 항상 울리는 알림이며, ping이 끊기면 heartbeat 서비스가 대신 알린다
   - name: watchdog
     rules:
       - alert: Watchdog
@@ -56,7 +56,7 @@ groups:
         for: 2m
         labels:
           channel: service
-          # What the inhibit rules match on (alertmanager-*.yaml): a dead service mutes the alerts it causes.
+          # inhibit_rules가 이 값으로 이 서비스 때문에 난 다른 알림을 막는다(alertmanager-*.yaml)
           target: '{{ $labels.service }}'
         annotations:
           title: 서비스 응답 없음
@@ -64,7 +64,7 @@ groups:
           action: 태스크 상태와 앱 로그 확인
           inspect: 'aws ecs describe-services --cluster ${project} --services {{ $labels.service }} / aws logs tail /ecs/${project}/{{ $labels.service }} --since 15m'
 
-      # ECS replaces a dead task, and until then its target is simply gone: no series to be < 1.
+      # 죽은 태스크는 시계열이 사라져 up이 1보다 작다는 조건에 걸리지 않는다
       - alert: ServiceNoTasks
         expr: ${join(" or ", [for s in services : "absent(up{job=\"services\",service=\"${s}-service\"})"])}
         for: 2m
@@ -77,7 +77,7 @@ groups:
           action: ECS 서비스 이벤트로 태스크가 뜨지 못하는 이유 확인
           inspect: 'aws ecs describe-services --cluster ${project} --services {{ $labels.service }} --query "services[0].events[:5]"'
 
-      # A dead collector takes every up series with it; the inhibit rule mutes ServiceNoTasks then.
+      # collector가 죽으면 up 시계열이 모두 사라지며, 이때 ServiceNoTasks는 inhibit 규칙이 막는다
       - alert: CollectorDown
         expr: absent(up{job="services"})
         for: 2m
@@ -94,7 +94,7 @@ groups:
         for: 2m
         labels:
           channel: service
-          # The circuit's callee (memberServiceCircuitBreaker → member-service).
+          # memberServiceCircuitBreaker를 member-service로 바꾼다
           target: '{{ reReplaceAll "Service.*CircuitBreaker$" "-service" $labels.name }}'
         annotations:
           title: 서킷 열림
@@ -102,7 +102,7 @@ groups:
           action: 서킷이 부르는 서비스의 상태와 로그로 실패 원인 확인
           inspect: '{service_name="{{ $labels.service }}"} |= "{{ $labels.name }}"'
 
-      # Names S3 as the cause; the other alerts name storage-service. Failed plus refused S3 calls.
+      # 다른 알림은 storage-service만 가리키므로 원인이 S3임을 따로 알린다
       - alert: S3Failing
         expr: >-
           sum by (service, name) (increase(resilience4j_circuitbreaker_calls_seconds_count{name=~"s3.+", kind="failed"}[2m]))

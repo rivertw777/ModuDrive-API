@@ -10,10 +10,9 @@ distributor:
 
 storage:
   trace:
-    # Local filesystem backend.
     backend: local
     local:
       path: /var/tempo/traces
     wal:
       path: /var/tempo/wal
-# Tempo 3 monolithic mode has no compactor block. Retention is the 14-day default.
+# Tempo 3의 monolithic 모드에는 compactor 블록이 없으며 보관 기간은 기본 14일이다

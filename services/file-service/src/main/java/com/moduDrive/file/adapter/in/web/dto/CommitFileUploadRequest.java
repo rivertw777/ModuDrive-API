@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code directories} are folders no file creates (e.g. empty ones). Either list may be omitted, not both. */
+/** {@code directories}에는 파일 커밋으로 생기지 않는 폴더를 담으며, 두 목록을 모두 비울 수는 없다 */
 public record CommitFileUploadRequest(
         @Size(max = 100) List<@NotNull @Valid File> files,
         @Size(max = 1000) List<@NotNull @Valid Directory> directories
@@ -39,7 +39,7 @@ public record CommitFileUploadRequest(
             @NotNull UUID uploadId,
 
             @NotNull @PositiveOrZero Long size,
-            // 5GB / 4MB
+            // 5GB 파일을 4MB 블록으로 나눈 개수다
             @NotNull @Size(max = 1280) List<@NotNull @Pattern(regexp = "[0-9a-f]{64}") String> blocklist
     ) {}
 }

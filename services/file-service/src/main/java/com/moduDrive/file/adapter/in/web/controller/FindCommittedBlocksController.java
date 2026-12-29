@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Internal route; the gateway doesn't expose it. */
+/** gateway가 노출하지 않는 내부 경로다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

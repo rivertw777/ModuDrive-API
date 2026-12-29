@@ -33,7 +33,7 @@ class MemberPersistenceAdapter implements
                 member.isValid()
         );
 
-        // A concurrent sign-up can pass existsByEmail; saveAndFlush surfaces the unique violation here.
+        // 동시 가입은 existsByEmail을 통과할 수 있어 여기서 flush해 유니크 위반을 잡는다
         MemberJpaEntity saved;
         try {
             saved = springDataMemberRepository.saveAndFlush(entity);

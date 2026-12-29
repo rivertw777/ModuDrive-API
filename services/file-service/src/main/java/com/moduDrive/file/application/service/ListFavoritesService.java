@@ -40,7 +40,7 @@ class ListFavoritesService implements ListFavoritesUseCase {
 
         List<FileView> views;
         String cursor = command.getCursor();
-        // Unreachable stars are skipped, and an empty page would look like the end of the list.
+        // 접근할 수 없는 항목을 뺀 빈 페이지는 목록의 끝으로 보이므로 계속 읽는다
         do {
             CursorPage<FavoriteEntry> page = fileFavoritePort.findFavoritesPage(userId, cursor, command.getLimit());
             views = reachableViews(page.content(), userId);
@@ -55,7 +55,7 @@ class ListFavoritesService implements ListFavoritesUseCase {
                 .stream()
                 .filter(file -> !file.isRemoved())
                 .collect(Collectors.toMap(File::getId, file -> file));
-        // A star outlives a revoked share, so reachability is checked again.
+        // 공유가 해제돼도 즐겨찾기는 남으므로 권한을 다시 확인한다
         Map<UUID, Role> roles = fileAccessGuard.effectiveRoles(files.values(), userId);
 
         return favorites.stream()

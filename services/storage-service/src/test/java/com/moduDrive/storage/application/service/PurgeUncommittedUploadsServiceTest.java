@@ -110,7 +110,7 @@ class PurgeUncommittedUploadsServiceTest {
 
             service.purgeUncommittedUploads();
 
-            // A full batch would normally claim again; a failure stops after one.
+            // 배치가 꽉 차면 다시 가져가지만 실패하면 한 번에서 멈춘다
             then(claimStaleUploadsPort).should(times(1)).claimStale(any(), anyInt());
             then(claimStaleUploadsPort).should().release(eq(full), any());
         }

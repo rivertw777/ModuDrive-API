@@ -15,7 +15,6 @@ public class ShareFileCommand {
     private final FileShareOwnerId ownerId;
     private final String email;
     private final FileShareRole role;
-    /** Optional note for the invite mail. */
     private final String message;
 
     public ShareFileCommand(UUID fileId, UUID ownerId, String email, Role role, String message) {

@@ -6,7 +6,6 @@ import feign.codec.ErrorDecoder;
 
 import java.io.IOException;
 
-/** Turns a 503 marked {@code X-Dependency-Unavailable} into a {@link DependencyUnavailableException}. */
 public class DependencyUnavailableErrorDecoder implements ErrorDecoder {
 
     private final ErrorDecoder fallback = new ErrorDecoder.Default();
@@ -20,7 +19,7 @@ public class DependencyUnavailableErrorDecoder implements ErrorDecoder {
                     body = response.body().asInputStream().readAllBytes();
                 }
             } catch (IOException ignored) {
-                // The body is only the message passed on; the status is what matters.
+                // 본문은 전달할 메시지일 뿐이라 읽지 못해도 상태 코드로 판단한다
             }
             return new DependencyUnavailableException("[503] " + methodKey, response.request(), body, response.headers());
         }

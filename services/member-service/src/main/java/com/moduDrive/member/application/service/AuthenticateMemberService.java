@@ -11,19 +11,19 @@ import com.moduDrive.member.domain.model.Member;
 import com.moduDrive.member.domain.model.Member.*;
 import lombok.RequiredArgsConstructor;
 
-/** An unknown email and a wrong password fail the same way and take about the same time. */
+/** 이메일 존재 여부가 드러나지 않도록 응답과 걸리는 시간을 같게 한다 */
 @UseCase
 @RequiredArgsConstructor
 class AuthenticateMemberService implements AuthenticateMemberUseCase {
 
-    /** Checked when the email is unknown. Must match the encoder's strength (10). */
+    /** 이메일이 없을 때 비교할 값이며 인코더의 강도(10)와 같아야 한다 */
     private static final MemberPassword DUMMY_PASSWORD_HASH =
             new MemberPassword("$2a$10$igHpKm23MFmTG2nvSQVkduB2cqy/PMJh9l/bSi6Dwb2cH6O8RhnWu");
 
     private final FindMemberPort findMemberPort;
     private final MatchesPasswordPort matchesPasswordPort;
 
-    // Not @Transactional, so the slow password check runs after the lookup has returned its connection.
+    // 느린 비밀번호 확인 동안 커넥션을 잡지 않도록 @Transactional을 붙이지 않는다
     @Override
     public Member authenticateMember(AuthenticateMemberCommand authenticateMemberCommand) {
         MemberPassword rawPassword = authenticateMemberCommand.getMemberPassword();

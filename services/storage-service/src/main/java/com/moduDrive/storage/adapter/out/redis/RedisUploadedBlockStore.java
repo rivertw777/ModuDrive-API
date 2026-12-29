@@ -18,10 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/**
- * Sorted sets of {@code ownerId:hash} by upload-URL signing time, split 16 ways by the hash's first
- * hex digit so writes spread across shards. Every command touches a single key (cluster mode).
- */
+/** 클러스터에서 쓰기가 퍼지도록 해시 첫 글자로 키를 16개로 나누며, 명령마다 키 하나만 쓴다 */
 @Component
 @RequiredArgsConstructor
 class RedisUploadedBlockStore implements RecordUploadedBlockPort, ClaimStaleUploadsPort, FindScheduledUploadsPort {
@@ -75,8 +72,7 @@ class RedisUploadedBlockStore implements RecordUploadedBlockPort, ClaimStaleUplo
     @Override
     @SuppressWarnings("unchecked")
     public List<UploadedBlock> claimStale(Instant cutoff, int limit) {
-        // Fewer than limit only once every key is drained, so the sweep's "a short batch is the
-        // last" still holds.
+        // limit보다 적게 반환하면 남은 것이 없다는 뜻이므로 모든 키를 비울 때까지 읽는다
         List<UploadedBlock> claimed = new ArrayList<>();
         for (String indexKey : INDEX_KEYS) {
             if (claimed.size() == limit) {

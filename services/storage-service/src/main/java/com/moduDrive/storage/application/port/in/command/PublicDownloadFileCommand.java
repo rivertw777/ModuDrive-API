@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-/** Raw Strings, so a malformed value 404s like a wrong one. */
+/** 잘못된 형식도 틀린 값과 같이 404가 되도록 String으로 받는다 */
 @Getter
 @EqualsAndHashCode(callSuper = false)
 public class PublicDownloadFileCommand extends SelfValidating<PublicDownloadFileCommand> {

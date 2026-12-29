@@ -42,7 +42,7 @@ class RedisDownloadQuotaStoreTest {
 
     @BeforeEach
     void stubQuotaConfig() {
-        // Lenient because the "quota disabled" paths return before reading either value.
+        // 한도를 끈 경로는 이 값을 읽기 전에 반환하므로 lenient로 둔다
         lenient().when(storageProperties.getDownloadQuotaPerFileBytes()).thenReturn(QUOTA);
         lenient().when(storageProperties.getDownloadQuotaWindow()).thenReturn(Duration.ofHours(24));
     }
@@ -120,7 +120,7 @@ class RedisDownloadQuotaStoreTest {
 
         @Test
         void recordsEvenWhenTheStreamingThreadWasInterruptedByAHangUp() throws Exception {
-            // Lettuce gives up on a command awaited from an interrupted thread.
+            // Lettuce는 인터럽트된 스레드에서 명령 결과를 기다리지 않는다
             CompletableFuture<Boolean> sentFromAnInterruptedThread = new CompletableFuture<>();
             given(redisRepository.<Long>executeScript(any(), any(), any(), any())).willAnswer(invocation -> {
                 sentFromAnInterruptedThread.complete(Thread.currentThread().isInterrupted());

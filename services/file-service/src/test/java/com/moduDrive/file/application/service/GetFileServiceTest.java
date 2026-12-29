@@ -127,7 +127,7 @@ class GetFileServiceTest {
         void hidesTheOwnerIdentity() {
             given(findFilePort.findById(command.getFileId()))
                     .willReturn(Optional.of(fileOwnedBy(otherOwnerId, FileStatus.UPLOADED)));
-            // VIEWER through the LINK fallback only: there is no grant row.
+            // 링크로만 접근해 공유 행이 없다
             given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
 

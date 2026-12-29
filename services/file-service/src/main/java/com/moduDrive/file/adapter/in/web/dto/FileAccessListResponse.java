@@ -15,7 +15,7 @@ public record FileAccessListResponse(
         UUID fileId,
         UUID ownerId,
         ShareScope scope,
-        /** Direct rows first, then inherited rows root-most first. The client relies on this order. */
+        /** 직접 공유 다음에 상속 공유를 루트에 가까운 순으로 담으며 클라이언트가 이 순서에 의존한다 */
         List<FileShareResponse> shares,
 
         List<InheritedLinkResponse> inheritedLinks,

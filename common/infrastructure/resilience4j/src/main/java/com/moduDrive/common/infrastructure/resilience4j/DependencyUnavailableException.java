@@ -6,7 +6,7 @@ import feign.Request;
 import java.util.Collection;
 import java.util.Map;
 
-/** A 503 caused by the other service's dependency (S3), ignored by circuits that list it. */
+/** 다른 서비스의 의존성(S3)이 원인인 503이며, 이를 제외 목록에 둔 서킷은 세지 않는다 */
 public class DependencyUnavailableException extends FeignException.ServiceUnavailable {
 
     public DependencyUnavailableException(String message, Request request, byte[] body,

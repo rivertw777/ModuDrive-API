@@ -26,7 +26,7 @@ class SendLoginCodeController {
         val challengeId = sessionCookieFactory.readLoginChallengeId(httpServletRequest)
                 .orElseThrow(() -> new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_EXPIRED));
         sendLoginCodeUseCase.sendLoginCode(challengeId);
-        // The challenge TTL restarted with the new code; the cookie follows.
+        // 코드를 다시 보내면 challenge TTL이 새로 시작되므로 쿠키 수명도 맞춘다
         sessionCookieFactory.setLoginChallengeId(httpServletResponse, challengeId);
         return ApiResponse.success();
     }

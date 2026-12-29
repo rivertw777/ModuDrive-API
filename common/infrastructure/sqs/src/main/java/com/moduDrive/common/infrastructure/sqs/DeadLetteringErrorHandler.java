@@ -19,15 +19,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Moves a message to its DLQ with a {@code DeadLetterReason} when the failure is permanent or on the
- * last allowed receive; otherwise backs off exponentially (or by {@link RetryLaterException#delay()}).
- */
+/** 영구 실패이거나 마지막 수신이면 DLQ로 옮기고, 그 외에는 지수 백오프나 {@link RetryLaterException#delay()}로 미룬다 */
 @Slf4j
 class DeadLetteringErrorHandler implements AsyncErrorHandler<Object> {
 
     static final String REASON_ATTRIBUTE = "DeadLetterReason";
-    // SQS allows at most 10 message attributes.
+    // SQS가 허용하는 메시지 속성 수다
     private static final int MAX_ATTRIBUTES = 10;
     private static final int MAX_REASON_LENGTH = 500;
 
@@ -92,7 +89,7 @@ class DeadLetteringErrorHandler implements AsyncErrorHandler<Object> {
                         raw.messageId(), queue, deadLetterQueue, reason)));
     }
 
-    /** Runs on an SDK thread after the listener's span ended, so the trace comes from the message. */
+    /** 리스너 span이 끝난 뒤 SDK 스레드에서 실행돼 trace를 메시지에서 읽는다 */
     private Observation resumeTrace(software.amazon.awssdk.services.sqs.model.Message raw, String queue) {
         ReceiverContext<Map<String, MessageAttributeValue>> context = new ReceiverContext<>((attributes, key) -> {
             MessageAttributeValue value = attributes.get(key);

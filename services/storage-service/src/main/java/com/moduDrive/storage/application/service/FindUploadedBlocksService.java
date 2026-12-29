@@ -15,8 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Uploaded = URL signed within {@link Blocks#UPLOAD_TTL} and S3 holds it intact. Freshness comes from
- * the signing, because a second PUT of an existing block is refused (If-None-Match). */
+/** 이미 있는 블록의 PUT은 거절돼 수정 시각이 바뀌지 않으므로, 최근 업로드인지는 URL 서명 시각으로 본다 */
 @UseCase
 @RequiredArgsConstructor
 class FindUploadedBlocksService implements FindUploadedBlocksUseCase {

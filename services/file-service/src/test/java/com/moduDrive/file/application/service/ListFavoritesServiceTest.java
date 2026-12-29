@@ -76,14 +76,12 @@ class ListFavoritesServiceTest {
                             new FavoriteEntry(ownedId, ownedFavoritedAt)), null));
             given(findFilePort.findFilesByIds(List.of(new FileId(sharedId), new FileId(ownedId))))
                     .willReturn(List.of(file(sharedId, UUID.randomUUID(), FileStatus.UPLOADED), file(ownedId, userId, FileStatus.UPLOADED)));
-            // An entry means still reachable (a direct or an inherited folder grant).
             given(fileAccessGuard.effectiveRoles(any(), eq(userId))).willReturn(Map.of(sharedId, Role.EDITOR));
 
             List<FileView> result = listFavoritesService.listFavorites(command).content();
 
             assertThat(result).extracting(v -> v.file().getId()).containsExactly(sharedId, ownedId);
             assertThat(result).allMatch(v -> v.file().isFavorite());
-            // shared row carries the caller's role; owned row does not
             assertThat(result.get(0).callerRole()).isEqualTo(Role.EDITOR);
             assertThat(result.get(1).callerRole()).isNull();
             assertThat(result).extracting(FileView::favoritedAt)

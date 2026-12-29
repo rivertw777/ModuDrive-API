@@ -15,23 +15,21 @@ public interface SaveFilePort {
     File saveFile(File file);
 
     List<File> saveFiles(List<File> files);
-    /** The rows must be locked. */
+    /** 행을 먼저 잠가야 한다 */
     void markUploaded(List<File> files);
-    /** Empty if the slot is taken, so two commits making the same folder don't fail one of them. */
+    /** 슬롯이 이미 차 있으면 비어 있으며, 같은 폴더를 만드는 두 커밋이 실패하지 않게 한다 */
     Optional<File> saveDirectoryIfAbsent(File directory);
 
-    /** Keeps the row as a tombstone. {@code deletedBy} is null for the retention sweep. */
+    /** 행은 tombstone으로 남으며, 보관 기간 정리가 지우면 {@code deletedBy}가 null이다 */
     void purgeFile(FileId fileId, UUID deletedBy);
 
     void purgeFiles(Collection<FileId> fileIds, UUID deletedBy);
 
-    /** Each subtree rewrite locks the subtree top-down, then applies the {@link File} change in one statement. */
     void moveSubtree(NamespaceId namespaceId, String prefix, String newPrefix);
 
     void trashSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt);
 
     void restoreSubtree(NamespaceId namespaceId, String prefix);
 
-    /** Turns off every link scope below the prefix. */
     void restrictLinkedSubtree(NamespaceId namespaceId, String prefix);
 }

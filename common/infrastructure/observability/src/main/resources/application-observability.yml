@@ -1,5 +1,5 @@
 management:
-  # Separate port so Prometheus scrapes without auth. Never publish it to the host.
+  # 인증 없이 수집하는 포트이므로 호스트에 공개하지 않는다
   server:
     port: 9464
   opentelemetry:
@@ -14,7 +14,7 @@ management:
           endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/logs
   tracing:
     sampling:
-      # The collector's tail sampling decides what is kept.
+      # 무엇을 남길지는 collector의 tail sampling이 정한다
       probability: 1.0
   endpoints:
     web:
@@ -22,11 +22,11 @@ management:
         include: health,prometheus
   observations:
     enable:
-      # Otherwise every 401 is an ERROR span the collector keeps.
+      # 켜면 401마다 ERROR span이 생겨 collector가 모두 남긴다
       spring.security: false
   metrics:
     distribution:
-      # The slow-request alert reads the 1s bucket; it must match the collector's latency policy.
+      # 느린 요청 알림이 1초 버킷을 읽으며 collector의 latency 정책과 같아야 한다
       slo:
         http.server.requests: 100ms, 300ms, 1s, 3s, 10s
         spring.cloud.gateway.requests: 100ms, 300ms, 1s, 3s, 10s
@@ -34,7 +34,7 @@ management:
 spring:
   task:
     execution:
-      # Async handlers (StreamingResponseBody downloads) keep the request's trace.
+      # 비동기 처리(StreamingResponseBody 다운로드)도 요청의 trace를 잇게 한다
       propagate-context: true
 
 logging:

@@ -2,7 +2,7 @@ package com.moduDrive.file.domain.model;
 
 import java.util.Set;
 
-/** There is no OWNER role. Ownership is {@code file.owner_id}, checked directly. */
+/** OWNER 역할은 없으며 소유자는 {@code file.owner_id}로 확인한다 */
 public enum Role {
 
     VIEWER(Set.of(Permission.READ, Permission.DOWNLOAD)),

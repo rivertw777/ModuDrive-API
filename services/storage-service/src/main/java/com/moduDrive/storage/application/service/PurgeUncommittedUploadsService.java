@@ -20,7 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Deletes blocks uploaded but never committed, once past {@link Blocks#UPLOAD_TTL} + {@link #MARGIN}. */
+/** 커밋할 수 있는 시간({@link Blocks#UPLOAD_TTL})에 {@link #MARGIN}만큼 여유를 두고 지운다 */
 @Slf4j
 @UseCase
 @RequiredArgsConstructor
@@ -50,14 +50,14 @@ class PurgeUncommittedUploadsService implements PurgeUncommittedUploadsUseCase {
                 }
             });
             if (!failed.isEmpty()) {
-                // Back on the schedule; the next run retries.
+                // 다음 실행이 다시 처리하도록 되돌린다
                 claimStaleUploadsPort.release(failed, cutoff);
                 return;
             }
         } while (batch.size() == BATCH_SIZE);
     }
 
-    /** False if some blocks couldn't be handled; they are released for a retry. */
+    /** false면 처리하지 못해 되돌린 블록이 있다 */
     private boolean purge(UUID ownerId, List<String> hashes, Instant cutoff, Instant decidedAt) {
         try {
             Set<String> committed = findCommittedBlocksPort.findCommitted(ownerId, hashes);

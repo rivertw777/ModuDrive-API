@@ -35,7 +35,7 @@ class UpdateFileShareRoleService implements UpdateFileShareRoleUseCase {
         return saveFileSharePort.saveFileShare(fileShare);
     }
 
-    /** A share of another file reads as not found. */
+    /** 다른 파일의 공유는 없는 것으로 답한다 */
     private FileShare findShareOfFile(UpdateFileShareRoleCommand command) {
         return findFileSharePort.findByShareId(command.getShareId())
                 .filter(share -> share.getFileId().equals(command.getFileId().value()))

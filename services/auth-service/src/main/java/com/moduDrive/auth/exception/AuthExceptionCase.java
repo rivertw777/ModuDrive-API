@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 public enum AuthExceptionCase implements ExceptionCase {
 
     MEMBER_NOT_VALID(HttpStatus.UNAUTHORIZED, "유효한 사용자가 아닙니다."),
-    // Same wording as member-service's answer, whichever of email or password was wrong.
+    // 이메일과 비밀번호 중 무엇이 틀렸는지 알 수 없도록 member-service와 같은 문구를 쓴다
     INVALID_CREDENTIALS(HttpStatus.BAD_REQUEST, "이메일 또는 비밀번호가 일치하지 않습니다."),
     TOO_MANY_LOGIN_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."),
 
@@ -20,7 +20,7 @@ public enum AuthExceptionCase implements ExceptionCase {
     LOGIN_VERIFICATION_ATTEMPTS_EXCEEDED(HttpStatus.GONE, "인증 코드 입력 횟수를 초과했습니다. 코드를 다시 받아 주세요."),
     LOGIN_CODE_REQUEST_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 빈번합니다. 잠시 후 다시 시도해 주세요."),
     TOO_MANY_LOGIN_CODE_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."),
-    // One answer for missing, expired and forged ids alike.
+    // 없는 세션, 만료, 위조를 구분하지 않고 같은 답을 준다
     SESSION_NOT_FOUND(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
 
     private final HttpStatus httpStatus;

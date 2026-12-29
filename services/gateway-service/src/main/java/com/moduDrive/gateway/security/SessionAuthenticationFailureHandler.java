@@ -7,7 +7,7 @@ import org.springframework.security.web.server.authentication.ServerAuthenticati
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
-/** A dead session carries on anonymously, so permitAll paths still work. */
+/** 공개 경로가 계속 동작하도록 만료된 세션은 익명으로 넘긴다 */
 @Component
 class SessionAuthenticationFailureHandler implements ServerAuthenticationFailureHandler {
 

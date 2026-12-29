@@ -5,9 +5,7 @@ import org.springframework.stereotype.Component;
 
 import java.lang.annotation.*;
 
-/** Class-level stereotype for an inbound adapter that consumes events from other services
- * ({@code adapter/in/messaging}). Not Spring's method-level
- * {@link org.springframework.context.event.EventListener}; the methods still carry {@code @SqsListener}. */
+/** Spring의 메서드용 EventListener와 달리 클래스에 붙이며, 메서드에는 {@code @SqsListener}를 따로 붙인다 */
 @Target({ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

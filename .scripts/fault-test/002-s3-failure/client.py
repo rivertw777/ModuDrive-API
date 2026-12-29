@@ -15,13 +15,12 @@ import base64, collections, hashlib, http.client, json, os, sys, threading, time
 FILE_API, STORAGE_API = "http://file-service:10012", "http://storage-service:10013"
 GATEWAY_API = "http://gateway-service:10001"
 BLOCK = 4 * 1024 * 1024
-# Same retries as the WEB (upload-file.ts withRetry). No status or 5xx is retried after 1s, 2s, 4s (+ up to 50% jitter), then every
-# 30s (+ jitter) until 10 minutes have passed since the first of those; a PUT that moves nothing for 30s is
-# given up like a network failure (urllib's timeout works that way, per socket operation, not for the whole call).
+# WEB의 upload-file.ts withRetry와 같은 재시도 규칙이어야 한다
+# urllib의 제한 시간은 호출 전체가 아니라 소켓 작업마다 적용돼, 30초 동안 전송이 없으면 끊긴다
 RETRY_DELAYS = [1, 2, 4]
 PAUSED_RETRY, MAX_PAUSE = 30, 600
 PUT_IDLE_TIMEOUT = 30
-TIMEOUT = int(os.environ.get("CLIENT_TIMEOUT", 60))  # how long a commit or download is waited for
+TIMEOUT = int(os.environ.get("CLIENT_TIMEOUT", 60))
 
 
 def as_user(user):
@@ -75,8 +74,7 @@ def put(url, data):
         except (OSError, http.client.HTTPException):
             status = None
         tries.append((at, status))
-        # Done (2xx, 412: S3 already has it) or never worth another try; but a 409 (another PUT of the same
-        # block in flight) is tried again, as the WEB does.
+        # 412는 S3에 이미 있다는 뜻이라 끝내고, 409는 같은 블록의 다른 PUT이 진행 중이라 다시 시도한다
         if status is not None and status < 500 and status != 409:
             break
         if attempt < len(RETRY_DELAYS):
@@ -153,8 +151,7 @@ def previews(user, file_id, downloads, seconds, out):
     results = collections.Counter()
 
     def one():
-        # Preview, not download: it answers on the request thread, while a download streams from MVC's async
-        # executor and leaves the request thread free.
+        # 다운로드는 MVC의 비동기 스레드로 스트리밍하므로, 요청 스레드에서 답하는 미리보기를 쓴다
         req = urllib.request.Request(f"{public_api()}/api/v1/storage/view/{file_id}?fileName=a.bin", headers=as_user(user))
         try:
             with urllib.request.urlopen(req, timeout=seconds + 60) as r:
@@ -183,17 +180,17 @@ def flood(user, file_id, hashes, downloads, seconds):
     probes = {"lookup": [], "presign": []}
 
     def probe(name, send):
-        # Once a second, each on its own thread, so a hung lookup doesn't delay the presign probe.
+        # 멈춘 조회가 서명 확인을 늦추지 않도록 스레드를 따로 쓴다
         while (elapsed := time.perf_counter() - start) < seconds:
             status, _, ms = send()
             probes[name].append((status, ms))
             print(json.dumps({"t": round(elapsed), name: status, "ms": ms}), flush=True)
             time.sleep(max(0, 1 - ms / 1000))
 
-    # What file-service's commit asks (HEADs, not the hung GETs): it only shares S3's connections with them.
+    # 커밋이 묻는 조회이며, 멈춘 GET과는 S3 커넥션만 함께 쓴다
     lookup = lambda: call("POST", STORAGE_API + "/internal/storage/blocks/uploaded", user,
                           {"ownerId": user, "hashes": hashes}, timeout=30)
-    # Signing an upload URL never calls S3: it should answer whatever S3 does.
+    # 업로드 URL 서명은 S3를 부르지 않으므로 S3 상태와 상관없이 답해야 한다
     presign = lambda: call("POST", public_api() + "/api/v1/storage/blocks/upload-urls", user,
                            {"blocks": [{"hash": hashlib.sha256(os.urandom(8)).hexdigest(), "size": 1}]}, timeout=30,
                            headers=as_user(user))

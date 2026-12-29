@@ -8,38 +8,35 @@ variable "project" {
   default = "modudrive"
 }
 
-# Tags resources and names the GitHub environment the deploy role trusts (github.tf).
+# 배포 역할이 신뢰하는 GitHub environment의 이름이기도 하다(github.tf)
 variable "environment" {
   type = string
 }
 
-# The AWS account the stack lives in. The provider refuses any other account's credentials.
+# provider가 다른 계정의 자격 증명을 거부한다
 variable "account_id" {
   type    = string
   default = null
 }
 
-# WEB and API must share one registrable domain (app.<domain>, api.<domain>) for the SameSite=Strict session cookie.
-# Null until a domain is bought, and everything domain-bound (Route 53 zone, SES identity) is skipped until then.
+# 세션 쿠키가 SameSite=Strict라서 WEB과 API가 같은 등록 도메인을 써야 한다
+# null이면 Route 53, SES처럼 도메인이 필요한 리소스를 만들지 않는다
 variable "domain_name" {
   type    = string
   default = null
 }
 
-# The image the task definitions Terraform registers point at. Only the first apply needs a real one, since the
-# deploy workflow registers new revisions after that and the services ignore Terraform's (ecs.tf).
-# CI applies pass image_tag=template so the tag never shows up as a change.
+# 첫 apply에만 실제 태그가 필요하며, CI는 plan에 변경으로 나오지 않도록 template을 넣는다
 variable "image_tag" {
   type = string
 }
 
-# Sizing. There are no defaults, so every plan names its whole set with -var-file=envs/demo.tfvars.
+# 크기를 빠뜨리지 않도록 기본값을 두지 않으며 -var-file=envs/demo.tfvars로 넘긴다
 
 variable "fargate_spot" {
   type = bool
 }
 
-# Availability Zones the stack spreads over.
 variable "az_count" {
   type = number
 
@@ -49,20 +46,19 @@ variable "az_count" {
   }
 }
 
-# Days of automated RDS backups. An AWS free-plan account allows at most 1.
+# AWS 무료 플랜은 최대 1이다
 variable "db_backup_retention_days" {
   type    = number
   default = 7
 }
 
-# Hikari pool per service task. null keeps Hikari's default (10).
+# null이면 Hikari 기본값(10)을 쓴다
 variable "db_pool_size" {
   type    = number
   default = null
 }
 
-# PostgreSQL instances (nodes = 2 adds a Multi-AZ standby), and the services whose database each one holds (rds.tf).
-# Each service's database (member_db, file_db ...) lives on exactly one.
+# nodes가 2면 Multi-AZ 대기 인스턴스를 더하며, 서비스는 한 인스턴스에만 속해야 한다
 variable "db_instances" {
   type = map(object({
     instance_class = string
@@ -84,16 +80,16 @@ variable "db_instances" {
   }
 }
 
-# RDS deletion protection, and a final snapshot when the database is destroyed anyway.
+# 켜면 DB를 지울 때 마지막 스냅샷도 남긴다
 variable "deletion_protection" {
   type = bool
 }
 
-# Valkey clusters by purpose and the services that use each (redis.tf). A service uses exactly one cluster.
+# 서비스는 한 클러스터에만 속해야 한다
 variable "redis_clusters" {
   type = map(object({
     node_type = string
-    # A primary and nodes - 1 replicas, each in a different AZ.
+    # 프라이머리 하나와 nodes - 1개의 복제본이다
     nodes   = number
     clients = list(string)
   }))
@@ -107,9 +103,7 @@ variable "redis_clusters" {
   }
 }
 
-# Every service's task size, autoscaling bounds and CPU architecture: Graviton ARM64 (~20% cheaper, same
-# or better per vCPU) unless a service needs X86_64. The deploy builds each image for its task definition's
-# architecture (.github/workflows/deploy.yml).
+# 배포가 태스크 정의의 아키텍처에 맞춰 이미지를 빌드한다(.github/workflows/deploy.yml)
 variable "services" {
   type = map(object({
     cpu    = number
@@ -124,25 +118,22 @@ variable "services" {
   }
 }
 
-# Seconds the ALB keeps sending a stopping gateway task's in-flight requests before cutting them. Every
-# deploy waits it out, so a short one trades a cut-off stream mid-deploy for a faster rollout.
+# 배포마다 이 시간을 기다리므로, 짧으면 진행 중인 전송이 끊기는 대신 교체가 빠르다
 variable "alb_deregistration_delay" {
   type = number
 }
 
-# Monthly AWS budget in USD for this account. Forecast past it or actual past 80% → the alerts topic
-# (monitoring.tf), and the alert mail if set (ALERT_EMAIL in SSM).
+# 예상액이 이 값을 넘거나 실제 사용액이 80%를 넘으면 알린다
 variable "monthly_budget_usd" {
   type = number
 }
 
-# Stop the stack 00:00–08:00 KST (night_stop.tf).
+# 00:00~08:00 KST에 정지한다(night_stop.tf)
 variable "night_stop" {
   type = bool
 }
 
-# Central collector (monitoring.tf). Always one task, because tail sampling needs every span of a
-# trace in one process. scrape_interval is how often it reads each task's /actuator/prometheus.
+# tail sampling은 한 trace의 span이 한 프로세스에 모여야 하므로 태스크 수는 설정하지 않는다
 variable "otel_collector" {
   type = object({
     cpu             = number
@@ -151,30 +142,27 @@ variable "otel_collector" {
   })
 }
 
-# Grafana Cloud stack (monitoring.tf), where telemetry and alerting go.
-# The token is the SSM parameter /<project>/GRAFANA_CLOUD_TOKEN, put by hand before the first apply.
+# 토큰은 여기에 넣지 않고 SSM의 /<project>/GRAFANA_CLOUD_TOKEN에서 읽는다
 variable "grafana_cloud" {
   type = object({
-    otlp_url          = string # OpenTelemetry → Configure
+    otlp_url          = string # grafana.com의 OpenTelemetry, Configure 화면에 있다
     otlp_user         = string
-    prometheus_url    = string # Prometheus → Details, host only: remote write and the rules API hang off it
+    prometheus_url    = string # grafana.com의 Prometheus, Details 화면에 있으며 호스트만 넣는다
     prometheus_user   = string
-    alertmanager_url  = string # grafana.com/api/instances/<stack>: amInstanceUrl, amInstanceId
+    alertmanager_url  = string # grafana.com/api/instances/<stack>의 amInstanceUrl, amInstanceId다
     alertmanager_user = string
-    grafana_url       = string # https://<stack>.grafana.net, dashboards go up through its API
+    grafana_url       = string # https://<stack>.grafana.net 형식이다
   })
 }
 
-# The repository whose deploy workflow may assume the deploy role (github.tf), as its OIDC token
-# names it. This repository uses GitHub's immutable subject, owner@owner-id/repo@repo-id, which
-# survives a rename (gh api repos/{owner}/{repo}/actions/oidc/customization/sub).
+# 이름을 바꿔도 유지되는 GitHub의 immutable subject(owner@owner-id/repo@repo-id)를 쓴다
+# gh api repos/{owner}/{repo}/actions/oidc/customization/sub로 확인한다
 variable "github_repository" {
   type    = string
   default = "rivertw777@105557972/ModuDrive-API@1257948532"
 }
 
-# ModuDrive-WEB, as its OIDC token names it (immutable subject, like github_repository). Its deploy
-# workflow may assume the web deploy role (web.tf).
+# github_repository와 같은 immutable subject 형식이다
 variable "web_github_repository" {
   type    = string
   default = "rivertw777@105557972/ModuDrive-WEB@1305591929"

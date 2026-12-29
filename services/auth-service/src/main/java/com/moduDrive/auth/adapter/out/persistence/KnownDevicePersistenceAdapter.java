@@ -12,7 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Keyed by the SHA-256 of the device id, so a leaked table can't be turned into a working cookie. */
+/** 테이블이 유출돼도 쿠키로 쓸 수 없도록 기기 id의 SHA-256만 저장한다 */
 @RequiredArgsConstructor
 @PersistenceAdapter
 class KnownDevicePersistenceAdapter implements KnownDevicePort {

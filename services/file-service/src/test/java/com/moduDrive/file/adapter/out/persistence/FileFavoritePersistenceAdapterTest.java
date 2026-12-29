@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
-// The @DataJpaTest slice drops AuditingConfig; without it @CreatedDate never fires and the recency ordering is untestable.
+// @DataJpaTest는 AuditingConfig를 불러오지 않아 직접 넣어야 createdAt이 채워진다
 @Import({FileFavoritePersistenceAdapter.class, AuditingConfig.class})
 class FileFavoritePersistenceAdapterTest {
 

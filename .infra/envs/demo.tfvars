@@ -1,33 +1,28 @@
-# demo, the stack that actually runs, with the whole system up for the least money (~$130/month before traffic).
-# It trades redundancy for cost: one NAT instance, Spot tasks, one task per service, no Multi-AZ.
+# 비용을 아끼려고 이중화를 포기해 NAT 인스턴스 하나, Spot, 서비스당 태스크 하나로 둔다
 # terraform plan -var-file=envs/demo.tfvars
 
 environment = "demo"
 domain_name = "modudrive.help"
-account_id  = "569854554527" # this environment's AWS account; other accounts' credentials are refused
+account_id  = "569854554527" # 다른 계정의 자격 증명은 거부된다
 
 fargate_spot        = true
-deletion_protection = false # a demo stack gets torn down
-az_count            = 2     # a third AZ would add an ALB public IPv4 and buys nothing for a trial
+deletion_protection = false # demo는 스택을 지우는 일이 있어 끈다
+az_count            = 2     # AZ를 늘리면 ALB의 공인 IPv4 비용만 늘어난다
 
-# One instance for every service's database (each still its own database and login).
-db_backup_retention_days = 1 # the account is on the AWS free plan, which caps it at 1
-# 4 services x Hikari's default 10 kept 40 backends open on a 1 GB micro: ~60 MB free and swapping.
-# 5 each, always open: 20 with one task per service, 40 if all four scale to two.
+db_backup_retention_days = 1 # AWS 무료 플랜의 한도다
+# 기본 10개씩이면 1GB 인스턴스의 메모리가 부족해 스왑이 생긴다
 db_pool_size = 5
 db_instances = {
   file = { instance_class = "db.t4g.micro", nodes = 1, clients = ["member", "file", "notification", "auth"] }
 }
 
-# One cluster for everything, like local. Accepted for a demo: a burst of uploads shares memory with
-# the sessions, and a full Redis (noeviction) fails logins too.
+# 업로드가 몰리면 세션과 메모리를 나눠 쓰고, Redis가 꽉 차면 로그인도 실패한다
 redis_clusters = {
   auth = { node_type = "cache.t4g.micro", nodes = 1, clients = ["auth", "member", "mail", "storage"] }
 }
 
-# 0.5 vCPU, 1 GB, one task each and at most two, so a burst slows the demo down instead of raising the bill.
-# The upload path (gateway, auth, file, storage) runs at 1 vCPU, 2 GB for the upload measurements and goes
-# back to 512/1024 afterwards.
+# 최대 두 개로 묶어 부하가 비용 대신 속도에 나타나게 한다
+# 업로드 경로(gateway, auth, file, storage)는 측정하는 동안만 1 vCPU, 2GB로 두고 끝나면 512/1024로 되돌린다
 services = {
   gateway      = { cpu = 1024, memory = 2048, min = 1, max = 2 }
   member       = { cpu = 512, memory = 1024, min = 1, max = 2 }
@@ -38,20 +33,15 @@ services = {
   notification = { cpu = 512, memory = 1024, min = 1, max = 2 }
 }
 
-# A download cut off mid-deploy is acceptable on a trial stack; the rollout waits a minute less.
+# demo에서는 배포 중 다운로드가 끊겨도 되므로 교체를 1분 줄인다
 alb_deregistration_delay = 15
 
-# A trial account's first alarm. ~$130 of infrastructure + logs, with headroom.
 monthly_budget_usd = 150
 
-# Asleep 00:00–08:00 KST: tasks and RDS stop, about a third off what they cost.
 night_stop = true
 
-# The smallest collector, scraping once a minute.
 otel_collector = { cpu = 256, memory = 1024, scrape_interval = "60s" }
 
-# Grafana Cloud free tier (10k metric series, 50 GB logs and traces a month, 14 days kept):
-# one Grafana with metrics, logs and traces linked, like local.
 grafana_cloud = {
   otlp_url          = "https://otlp-gateway-prod-ap-northeast-0.grafana.net/otlp"
   otlp_user         = "1890952"

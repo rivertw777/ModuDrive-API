@@ -12,7 +12,7 @@ import java.util.UUID;
 
 @Getter
 @NoArgsConstructor
-// Named to match V1__init.sql: MemberPersistenceAdapter detects a duplicate email by this name.
+// MemberPersistenceAdapter가 이 이름으로 이메일 중복을 판단하므로 V1__init.sql과 같아야 한다
 @Table(name = "member", uniqueConstraints = @UniqueConstraint(name = "uk_member_email", columnNames = "email"))
 @Entity
 class MemberJpaEntity extends BaseTimeEntity {

@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Checks a whole upload selection for name conflicts. Creates nothing. */
 @Getter
 public class UploadBatchCommand {
 

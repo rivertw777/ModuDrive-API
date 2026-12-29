@@ -4,6 +4,6 @@ import java.time.Instant;
 
 public interface DeleteBlocksPort {
 
-    /** Keeps a block written after {@code decidedAt}: it belongs to a newer upload. */
+    /** {@code decidedAt} 이후에 쓰인 블록은 새 업로드의 것이므로 남긴다 */
     void deleteUnlessRewritten(String key, Instant decidedAt);
 }

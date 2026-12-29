@@ -50,8 +50,7 @@ class DirectoryCascaderTest {
         return file;
     }
 
-    // What each subtree rewrite does to the rows (skip removed, keep tombstones, ...) is SQL, covered on Postgres in
-    // FilePersistenceAdapterTest.WhenRewritingASubtree.
+    // 행별 변경은 SQL이라 FilePersistenceAdapterTest에서 Postgres로 검증한다
 
     @Test
     @DisplayName("이동한 디렉토리의 하위 경로를 한 번에 바꾼다")
@@ -126,7 +125,7 @@ class DirectoryCascaderTest {
 
         directoryCascader.purge(namespaceId, "/A", trashedAt, deletedBy);
 
-        // Blocks are released first, because purgeFiles deletes the versions that point at them.
+        // purgeFiles가 버전을 지우므로 블록 참조를 먼저 해제해야 한다
         List<FileId> ids = List.of(new FileId(deletedDirectory.getId()), new FileId(file.getId()));
         InOrder order = inOrder(releaseBlocksPort, saveFilePort);
         order.verify(releaseBlocksPort).releaseBlocksOfFiles(List.of(deletedDirectory.getId(), file.getId()));
@@ -136,8 +135,7 @@ class DirectoryCascaderTest {
     @Test
     @DisplayName("같은 경로를 나중에 재사용한, 아직 보존 기간이 남은 다른 디렉토리는 건드리지 않는다")
     void purgeSkipsADescendantTrashedLaterAtTheSamePath() {
-        // The root being purged was trashed at `trashedAt`. A namesake directory at the same
-        // path was created and trashed independently, later: its descendant must survive.
+        // 같은 경로에 나중에 만들었다가 버린 폴더의 하위 항목은 남아야 한다
         File ownDescendant = childAt("/A", "b.txt", FileStatus.TRASHED, trashedAt);
         File unrelatedNamesakeDescendant = childAt("/A", "c.txt", FileStatus.TRASHED, trashedAt.plusDays(29));
         given(findFilePort.lockTrashedByNamespaceIdAndPathStartingWith(namespaceId, "/A"))

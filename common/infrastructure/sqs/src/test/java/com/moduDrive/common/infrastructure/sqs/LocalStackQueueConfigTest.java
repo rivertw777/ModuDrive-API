@@ -42,9 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-/** Runs the real {@code .docker/localstack/init-aws.sh} against the real SQS client stack and this
- * module's error handling, so a queue-name typo, a missing DLQ, a broken redrive policy or a
- * misclassified failure fails here instead of in the E2E. */
+/** 실제 init-aws.sh를 실행해 큐 이름 오타, 빠진 DLQ, 잘못된 redrive 정책을 여기서 잡는다 */
 @SpringBootTest(classes = LocalStackQueueConfigTest.TestApp.class,
         properties = "spring.config.import=classpath:application-sqs.yml")
 class LocalStackQueueConfigTest {
@@ -52,8 +50,7 @@ class LocalStackQueueConfigTest {
     private static final String QUEUE = MemberQueues.SIGNED_UP;
     private static final String DLQ = "member-signed-up-dlq";
 
-    // Not stopped by hand because Spring's cached context still polls it until the JVM exits, and
-    // Testcontainers' reaper removes the container then.
+    // 캐시된 Spring 컨텍스트가 JVM 종료까지 폴링하므로 직접 멈추지 않는다
     private static final GenericContainer<?> LOCALSTACK = new GenericContainer<>("localstack/localstack:2026.08.3")
             .withEnv("LOCALSTACK_AUTH_TOKEN", Objects.requireNonNull(System.getenv("LOCALSTACK_AUTH_TOKEN"),
                     "LOCALSTACK_AUTH_TOKEN isn't set. Export it (app.localstack.cloud → Auth Tokens)"))
@@ -63,7 +60,7 @@ class LocalStackQueueConfigTest {
                     MountableFile.forHostPath(Path.of("../../../.docker/localstack/init-aws.sh").toAbsolutePath(), 0755),
                     "/etc/localstack/init/ready.d/init-aws.sh")
             .withExposedPorts(4566)
-            // The queues exist only once the init script has finished, not when the port opens.
+            // 포트가 열린 뒤 init 스크립트까지 끝나야 큐가 생긴다
             .waitingFor(Wait.forHttp("/_localstack/init/ready")
                     .forResponsePredicate(body -> body.matches("(?s).*\"completed\":\\s*true.*"))
                     .withStartupTimeout(Duration.ofMinutes(2)));
@@ -83,7 +80,6 @@ class LocalStackQueueConfigTest {
     @Autowired private RecordingListener listener;
     @Autowired private MessagePublisher messagePublisher;
     @Autowired private MeterRegistry meterRegistry;
-    // Refreshed by hand instead of waiting out the 30s poll.
     @Autowired private QueueDepthMetrics queueDepthMetrics;
 
     @BeforeEach
@@ -109,8 +105,7 @@ class LocalStackQueueConfigTest {
             assertThat(listener.deduplicationIds).containsExactly("outbox-42");
         }
 
-        // A standard queue doesn't deduplicate, so the outbox resending a row lands twice on purpose:
-        // both carry the same id and the consumer's idempotency check drops the second.
+        // 표준 큐는 중복을 거르지 않으므로 두 번 도착하는 것이 정상이다
         @Test
         @DisplayName("아웃박스가 같은 행을 다시 보내면 두 번 도착하고, 둘 다 같은 중복 제거 id를 달고 온다")
         void deliversTheResendAgainUnderTheSameDeduplicationId() {
@@ -195,7 +190,7 @@ class LocalStackQueueConfigTest {
         @Test
         @DisplayName("소비하는 큐 이름을 단 게이지로 DLQ 건수가 나온다")
         void publishesTheDeadLetterCountTaggedWithTheConsumedQueue() {
-            // Not read back from the DLQ: receiving would hide the message from the count.
+            // DLQ에서 받으면 메시지가 숨겨져 개수에서 빠지므로 읽지 않는다
             MemberSignedUp event = new MemberSignedUp(UUID.randomUUID(), "invalid-gauge@modudrive.com");
 
             send(event, "outbox-4");
@@ -213,7 +208,8 @@ class LocalStackQueueConfigTest {
             // when
             queueDepthMetrics.refresh();
 
-            // then: the listener drains it, so only that the series is there
+            // then
+            // 리스너가 큐를 비우므로 시계열이 있는지만 확인한다
             assertThat(meterRegistry.get(QueueDepthMetrics.QUEUE_METER_NAME).tag("queue", QUEUE).gauge().value())
                     .isGreaterThanOrEqualTo(0);
         }
@@ -223,7 +219,7 @@ class LocalStackQueueConfigTest {
     @DisplayName("본문이 JSON으로 안 읽히는 메시지(포이즌 필)가 오면")
     class WhenThePayloadCannotBeRead {
 
-        // A body that fails conversion never reaches the error handler, so the redrive policy moves it.
+        // 본문 변환에 실패하면 오류 핸들러에 닿지 않아 redrive 정책이 옮긴다
         @Test
         @DisplayName("리스너까지 가지 않고, 큐의 redrive로 원본 본문 그대로 DLQ에 옮겨진다")
         void movesTheRawBodyToTheDlqThroughRedrive() {
@@ -243,7 +239,6 @@ class LocalStackQueueConfigTest {
                 .build());
     }
 
-    /** Polls the DLQ until a message whose body contains {@code marker} shows up. */
     private Message awaitDeadLetter(String marker, Duration timeout) {
         String dlqUrl = sqsAsyncClient.getQueueUrl(r -> r.queueName(DLQ)).join().queueUrl();
         AtomicReference<Message> found = new AtomicReference<>();

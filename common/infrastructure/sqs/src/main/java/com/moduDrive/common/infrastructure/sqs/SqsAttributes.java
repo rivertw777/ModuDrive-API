@@ -1,10 +1,8 @@
 package com.moduDrive.common.infrastructure.sqs;
 
-/** Message attributes this adapter sets itself, because SQS has no field for them on a standard queue. */
 public final class SqsAttributes {
 
-    /** The outbox deduplication id ({@code outbox-<row id>}), the same on every resend of a row. The SQS
-     * message id changes per send. */
+    /** SQS 메시지 id는 보낼 때마다 바뀌므로 아웃박스 행 id로 만든 값을 쓴다 */
     public static final String DEDUPLICATION_ID = "DeduplicationId";
 
     private SqsAttributes() {

@@ -16,7 +16,7 @@ import java.util.List;
 @FeignClient(name = "file-service", url = "${clients.file-service.url}")
 interface FileClient {
 
-    // userId is the original caller, so file-service still checks DOWNLOAD.
+    // userId는 원래 호출자이므로 file-service가 다운로드 권한을 확인한다
     @GetMapping("/internal/files/{fileId}/revisions")
     @CircuitBreaker(name = "fileServiceCircuitBreaker")
     @Retry(name = "fileServiceRetry", fallbackMethod = "getFileRevisionsFallback")

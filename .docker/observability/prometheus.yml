@@ -1,4 +1,3 @@
-# Metrics arrive by the collector's remote write; this only stores them and evaluates alert rules.
 global:
   evaluation_interval: 1m
 

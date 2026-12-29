@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** "Am I logged in?" check. The gateway already validated the session. */
+/** gateway가 이미 세션을 검증해 여기서는 다시 확인하지 않는다 */
 @WebAdapter
 @RestController
 class GetSessionController {

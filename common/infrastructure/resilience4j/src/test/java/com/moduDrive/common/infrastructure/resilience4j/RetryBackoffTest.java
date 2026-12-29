@@ -13,7 +13,6 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The shared retry waits grow exponentially with jitter. */
 @SpringBootTest(
         classes = RetryBackoffTest.Config.class,
         properties = "spring.config.import=classpath:application-resilience4j.yml")
@@ -31,7 +30,7 @@ class RetryBackoffTest {
             assertThat(interval.apply(1, null)).isBetween(250L, 750L);
             assertThat(interval.apply(2, null)).isBetween(500L, 1500L);
         });
-        // Jitter means no single fixed value, and backoff means the second wait reaches past anything the first can be.
+        // jitter가 있으면 값이 하나로 고정되지 않고, backoff가 있으면 두 번째 대기가 첫 번째의 최댓값을 넘는다
         assertThat(IntStream.range(0, 50).mapToLong(i -> interval.apply(1, null)).distinct().count())
                 .isGreaterThan(1);
         assertThat(IntStream.range(0, 50).mapToLong(i -> interval.apply(2, null)).max().getAsLong())

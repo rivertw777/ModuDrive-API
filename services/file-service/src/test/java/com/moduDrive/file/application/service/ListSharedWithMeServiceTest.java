@@ -160,7 +160,6 @@ class ListSharedWithMeServiceTest {
         void listsBothAFileAndItsSeparatelySharedAncestorFolder() {
             UUID folderId = UUID.randomUUID();
             UUID fileId = UUID.randomUUID();
-            // a is shared as EDITOR, then its parent folder b as VIEWER, to the same person.
             File folder = makeEntry(folderId, "b", "/", true);
             File nestedFile = makeEntry(fileId, "a.txt", "/b", false);
             lenient().when(findMemberByIdPort.findMembersByIdsOrUnknown(any()))

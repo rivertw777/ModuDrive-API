@@ -86,7 +86,7 @@ class ShareFileService implements ShareFileUseCase {
         publishInvite(file, saved, command, null, saved.getToken());
     }
 
-    /** Through the outbox, so the mail and notification commit with the share row. */
+    /** 메일과 알림이 공유 행과 함께 커밋되도록 아웃박스로 보낸다 */
     private void publishInvite(File file, FileShare saved, ShareFileCommand command, UUID granteeId, UUID inviteToken) {
         MemberSummary granter = findMemberByIdPort.findMemberByIdOrUnknown(saved.getOwnerId());
         publishMailEventPort.publishShareInviteRequested(

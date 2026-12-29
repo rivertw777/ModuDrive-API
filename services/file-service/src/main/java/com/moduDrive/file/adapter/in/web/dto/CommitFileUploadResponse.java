@@ -18,7 +18,7 @@ public record CommitFileUploadResponse(List<Result> results, List<DirectoryResul
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Result(List<String> needBlocks, UUID fileId, UUID versionId, Error error) {}
 
-    /** {@code retryAfter} stands in for the header, since the response itself is a 200. */
+    /** 응답 자체는 200이라 Retry-After 헤더 대신 쓴다 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Error(int status, String message, Integer retryAfter) {}
 

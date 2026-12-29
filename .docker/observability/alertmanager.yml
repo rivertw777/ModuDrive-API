@@ -1,15 +1,15 @@
 
 route:
   receiver: service
-  # One message per alert name: separate posts firing together get a 429 from Discord.
+  # 알림마다 따로 보내면 동시에 울릴 때 Discord가 429로 거절한다
   group_by: [alertname]
-  # Resolution waits on this interval too, so it matches the 1m rule evaluation.
+  # 해소 알림도 이 간격을 기다리므로 1분인 규칙 평가 간격과 맞춘다
   group_interval: 1m
 
   repeat_interval: 4h
 
   routes:
-    # Locally the Watchdog heartbeat is dropped.
+    # 로컬에서는 heartbeat를 보내지 않는다
     - receiver: heartbeat
       matchers: [channel="heartbeat"]
       group_wait: 0s
@@ -25,7 +25,7 @@ inhibit_rules:
   - source_matchers: [alertname=~"ServiceDown|ServiceNoTasks"]
     target_matchers: [alertname=~"CircuitOpen|RouteErrorRate|RouteSlowRate"]
     equal: [target]
-  # On AWS a dead collector fires ServiceNoTasks for every service (no such rule locally).
+  # AWS에서 collector가 죽으면 모든 서비스의 ServiceNoTasks가 울리므로 막는다
   - source_matchers: [alertname="CollectorDown"]
     target_matchers: [alertname="ServiceNoTasks"]
 
@@ -37,21 +37,18 @@ receivers:
   - name: messaging
     discord_configs:
       - webhook_url_file: /alertmanager/webhooks/messaging
-        # Body in content, title-only embed below: red when firing, green when resolved.
         content: '{{ template "discord.content" . }}'
         title: '{{ template "discord.title" . }}'
         message: ''
   - name: service
     discord_configs:
       - webhook_url_file: /alertmanager/webhooks/service
-        # Body in content, title-only embed below: red when firing, green when resolved.
         content: '{{ template "discord.content" . }}'
         title: '{{ template "discord.title" . }}'
         message: ''
   - name: infra
     discord_configs:
       - webhook_url_file: /alertmanager/webhooks/infra
-        # Body in content, title-only embed below: red when firing, green when resolved.
         content: '{{ template "discord.content" . }}'
         title: '{{ template "discord.title" . }}'
         message: ''

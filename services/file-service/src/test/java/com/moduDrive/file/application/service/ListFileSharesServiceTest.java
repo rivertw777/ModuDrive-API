@@ -175,7 +175,6 @@ class ListFileSharesServiceTest {
             FileShare nearGrant = memberShare(nearId, grantee, Role.EDITOR);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of());
-            // ancestorDirectories returns root-most first
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of(parentDir, nearDir));
             given(findFileSharePort.findByFileIdIn(List.of(new FileId(parentId), new FileId(nearId))))
                     .willReturn(List.of(nearGrant, rootGrant));
@@ -185,7 +184,7 @@ class ListFileSharesServiceTest {
             FileSharesView result = listFileSharesService.listFileShares(command);
 
             assertThat(result.inheritedShares()).hasSize(2);
-            // containsExactly, because the web layer relies on root-most-first order (FileAccessListResponse.shares).
+            // 웹 응답이 루트에 가까운 순서에 의존하므로 순서까지 확인한다
             assertThat(result.inheritedShares())
                     .extracting(s -> s.source().getId(), s -> s.share().getRole())
                     .containsExactly(tuple(parentId, Role.VIEWER), tuple(nearId, Role.EDITOR));
@@ -207,7 +206,7 @@ class ListFileSharesServiceTest {
             assertThat(result.inheritedShares()).hasSize(1);
             assertThat(result.inheritedShares().get(0).share()).isEqualTo(pendingGuestInvite);
             assertThat(result.inheritedShares().get(0).source()).isEqualTo(parentDir);
-            // No sharedWithUserId to look up: a guest row is never asked for.
+            // 비회원 초대에는 조회할 회원 id가 없다
             assertThat(result.memberSummaries()).isEmpty();
             then(findMemberByIdPort).should().findMembersByIdsOrUnknown(Set.of());
         }

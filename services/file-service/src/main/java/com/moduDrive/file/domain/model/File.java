@@ -113,7 +113,7 @@ public class File {
         this.fileSize = size;
     }
 
-    /** A cascade shares one {@code trashedAt}: {@code DirectoryCascader.purge} relies on it. */
+    /** 하위 항목은 같은 {@code trashedAt}을 써야 {@code DirectoryCascader.purge}가 찾는다 */
     public void softDelete(LocalDateTime trashedAt) {
         this.status = FileStatus.TRASHED;
         this.trashedAt = trashedAt;
@@ -156,7 +156,7 @@ public class File {
         this.deletedAt = deletedAt;
     }
 
-    /** A link is a bearer credential, so it only ever grants VIEWER. */
+    /** 링크는 가진 사람이면 누구나 쓰므로 VIEWER만 준다 */
     public void enableLinkSharing() {
         this.accessScope = ShareScope.LINK;
         this.linkRole = Role.VIEWER;
@@ -167,7 +167,7 @@ public class File {
         this.linkRole = null;
     }
 
-    /** NFC, since macOS sends Hangul names decomposed (NFD). */
+    /** macOS는 한글 이름을 분해된 형태(NFD)로 보낸다 */
     public static String nfc(String value) {
         return value == null ? null : Normalizer.normalize(value, Normalizer.Form.NFC);
     }
@@ -176,7 +176,7 @@ public class File {
     public record FileNamespaceId(UUID value) {}
     public record FileName(String value) {
 
-        // The name and path columns are varchar(255): a 400 instead of a 500 from the DB.
+        // 컬럼이 varchar(255)라서 DB 오류 대신 400으로 답한다
         public static final int MAX_LENGTH = 255;
 
         public FileName {
@@ -192,7 +192,7 @@ public class File {
                     && !value.equals(".") && !value.equals("..");
         }
 
-        /** "report.pdf" + 1 -> "report (1).pdf". Directories and dotfiles: "v1.2 (1)", ".env (1)". */
+        /** 폴더와 점으로 시작하는 파일은 확장자로 나누지 않고 끝에 번호를 붙인다 */
         public FileName numbered(int n, boolean directory) {
             int dot = value.lastIndexOf('.');
             return !directory && dot > 0
@@ -212,7 +212,7 @@ public class File {
             return "/".equals(parent) ? "/" + name : parent + "/" + name;
         }
 
-        /** "//a" or "a/" would create rows no listing shows. */
+        /** //a나 a/를 허용하면 어느 목록에도 보이지 않는 행이 생긴다 */
         public static boolean isCanonical(String path) {
             return "/".equals(path) || (path != null && path.startsWith("/")
                     && Arrays.stream(path.substring(1).split("/", -1)).allMatch(FileName::isValid));

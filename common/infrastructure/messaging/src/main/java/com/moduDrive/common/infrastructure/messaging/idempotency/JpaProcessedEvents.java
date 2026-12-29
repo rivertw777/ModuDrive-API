@@ -9,8 +9,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** For a consumer with its own database. The record is written in the caller's transaction, so it
- * commits or rolls back with the business change. */
+/** 호출자의 트랜잭션에 기록해 비즈니스 변경과 함께 커밋되거나 롤백된다 */
 @Slf4j
 class JpaProcessedEvents implements ProcessedEvents {
 
@@ -23,7 +22,7 @@ class JpaProcessedEvents implements ProcessedEvents {
         this.transactionTemplate = transactionTemplate;
     }
 
-    /** Cheap pre-check only. The real guard is {@code uk_processed_event} on the insert in {@link #markProcessed}. */
+    /** 미리 거르는 용도이며 실제 중복은 {@link #markProcessed}의 {@code uk_processed_event}가 막는다 */
     @Override
     public boolean claim(String queue, String deduplicationId) {
         return entityManager.createQuery(
@@ -35,7 +34,7 @@ class JpaProcessedEvents implements ProcessedEvents {
                 .getResultList().isEmpty();
     }
 
-    /** Does nothing, because the record rolls back with the caller's failed transaction. */
+    /** 호출자의 트랜잭션이 롤백되면 기록도 사라져 할 일이 없다 */
     @Override
     public void release(String queue, String deduplicationId) {
     }

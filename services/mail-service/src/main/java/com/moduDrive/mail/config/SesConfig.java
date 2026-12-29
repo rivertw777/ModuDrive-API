@@ -9,7 +9,7 @@ import java.time.Duration;
 @Configuration
 class SesConfig {
 
-    /** Caps a send inside the queues' visibility timeout. No SDK retries: SendRawEmail isn't idempotent. */
+    /** 큐의 visibility timeout 안에 끝나야 하며, SendRawEmail은 멱등하지 않아 SDK 재시도를 끈다 */
     @Bean
     SesClientCustomizer sesTimeouts() {
         return builder -> builder.overrideConfiguration(builder.overrideConfiguration().toBuilder()

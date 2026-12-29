@@ -14,7 +14,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** Written only through native statements in {@link SpringDataBlockRepository}. */
+/** {@link SpringDataBlockRepository}의 네이티브 쿼리로만 쓴다 */
 @Getter
 @NoArgsConstructor
 @Table(name = "block")

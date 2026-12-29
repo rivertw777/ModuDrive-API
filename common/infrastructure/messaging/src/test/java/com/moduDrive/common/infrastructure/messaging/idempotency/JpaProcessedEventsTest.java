@@ -25,8 +25,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs against real Postgres because the unique constraint and "rolls back with the caller" are the whole
- * point, and neither shows up against a mock. */
+/** 유니크 제약과 롤백은 mock으로 검증할 수 없어 실제 Postgres를 쓴다 */
 class JpaProcessedEventsTest {
 
     private static final String QUEUE = "member-signed-up";
@@ -82,7 +81,6 @@ class JpaProcessedEventsTest {
 
             transactionTemplate.executeWithoutResult(status -> {
                 assertThat(processedEvents.claim(QUEUE, "outbox-1")).isFalse();
-                // Same id on another queue is a different event.
                 assertThat(processedEvents.claim("mail-verification-requested", "outbox-1")).isTrue();
             });
         }

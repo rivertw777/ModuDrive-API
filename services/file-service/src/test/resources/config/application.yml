@@ -1,4 +1,4 @@
-# Testcontainers Postgres; TC_DAEMON keeps it up after Flyway's own connection closes.
+# TC_DAEMON이 없으면 Flyway의 커넥션이 닫힐 때 컨테이너도 내려간다
 spring:
   datasource:
     url: jdbc:tc:postgresql:18-alpine:///test?TC_DAEMON=true&TC_INITSCRIPT=db/role-limits.sql

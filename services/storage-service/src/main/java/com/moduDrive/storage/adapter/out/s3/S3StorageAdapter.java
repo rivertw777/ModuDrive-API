@@ -63,11 +63,11 @@ import java.util.function.Supplier;
 class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUploadedBlocksPort {
 
     static final int LOOKUP_PARALLELISM = 8;
-    /** From this many hashes, list the owner's blocks instead of a HEAD each. */
+    /** 해시가 이 수 이상이면 HEAD를 하나씩 보내지 않고 목록을 조회한다 */
     static final int LIST_MIN_HASHES = 512;
-    /** Past this many pages per hash, a range falls back to HEADs: the owner's blocks are dense there. */
+    /** 소유자의 블록이 촘촘한 구간은 목록이 비효율적이라, 해시당 페이지가 이 수를 넘으면 HEAD로 바꾼다 */
     static final int HASHES_PER_LIST_PAGE = 4;
-    // Guards against a malformed version pre-allocating a huge list.
+    // 잘못된 버전 정보로 큰 리스트를 미리 할당하지 않게 한다
     private static final int MAX_BLOCK_COUNT = 100_000;
 
     private final S3Client s3Client;
@@ -88,7 +88,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
         this.readAhead = Math.max(1, properties.getDownloadReadAhead());
     }
 
-    /** One bulkhead and circuit per path, so one failing path doesn't refuse the others. */
+    /** 한 경로의 장애가 다른 경로를 막지 않도록 bulkhead와 서킷을 따로 둔다 */
     private record S3Path(Bulkhead bulkhead, CircuitBreaker circuitBreaker) {
         static S3Path of(String name, CircuitBreakerRegistry circuitBreakers, BulkheadRegistry bulkheads) {
             return new S3Path(bulkheads.bulkhead(name), circuitBreakers.circuitBreaker(name));
@@ -105,7 +105,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
         }
     }
 
-    /** Only blocks stored with a SHA-256 checksum count. Any lookup failure fails the whole answer. */
+    /** SHA-256 체크섬이 있는 블록만 인정하며, 하나라도 조회에 실패하면 전체가 실패한다 */
     @Override
     public Map<String, Integer> findUploaded(UUID ownerId, Collection<String> hashes) {
         if (hashes.isEmpty()) {
@@ -150,7 +150,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
         return uploaded;
     }
 
-    /** Null when the page budget ran out first. */
+    /** 페이지 한도를 먼저 넘으면 null이다 */
     private Map<String, Integer> listRange(UUID ownerId, NavigableSet<String> range, AtomicInteger pagesLeft) {
         String ownerPrefix = Blocks.key(ownerId, "");
         String first = Blocks.key(ownerId, range.first());
@@ -164,7 +164,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
             ListObjectsV2Request.Builder builder = ListObjectsV2Request.builder()
                     .bucket(properties.getS3().getBucket())
                     .prefix(ownerPrefix + range.first().charAt(0));
-            // Exclusive, because the first hash's own key minus one character sorts just before it.
+            // startAfter는 그 키를 제외하므로 첫 해시 바로 앞에 오는 값을 넘긴다
             ListObjectsV2Request request = (token == null
                     ? builder.startAfter(first.substring(0, first.length() - 1))
                     : builder.continuationToken(token)).build();
@@ -185,7 +185,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
 
     private <T> List<T> inParallel(UUID ownerId, List<Callable<T>> lookups) {
         Semaphore inFlight = new Semaphore(LOOKUP_PARALLELISM);
-        // taskWrapping carries the trace into the virtual threads.
+        // taskWrapping이 있어야 가상 스레드에 trace가 이어진다
         ExecutorService executor = Context.taskWrapping(Executors.newVirtualThreadPerTaskExecutor());
         try {
             List<Future<T>> futures = new ArrayList<>(lookups.size());
@@ -237,7 +237,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
                 : Optional.empty();
     }
 
-    /** HEAD, then a delete conditional on its ETag, so a write after {@code decidedAt} is kept. */
+    /** {@code decidedAt} 이후에 쓰인 블록을 지우지 않도록 HEAD로 얻은 ETag를 조건으로 삭제한다 */
     @Override
     public void deleteUnlessRewritten(String key, Instant decidedAt) {
         String bucket = properties.getS3().getBucket();
@@ -247,14 +247,14 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
         } catch (BusinessException e) {
             throw e;
         } catch (RuntimeException e) {
-            // NoSuchKeyException, or a bare 404: HEAD has no body to carry an error code.
+            // HEAD 응답에는 본문이 없어 오류 코드 없이 404만 올 수 있다
             if (e instanceof S3Exception s3 && s3.statusCode() == 404) {
                 return;
             }
             log.error("Failed to look up block {} before deleting it", key, e);
             throw new BusinessException(StorageExceptionCase.STORAGE_ERROR);
         }
-        // LastModified has second precision; a write in the same second counts as after.
+        // LastModified는 초 단위라서 같은 초에 쓰인 블록은 이후로 본다
         if (!head.lastModified().isBefore(decidedAt.truncatedTo(ChronoUnit.SECONDS))) {
             return;
         }
@@ -268,7 +268,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
             throw e;
         } catch (S3Exception e) {
             if (e.statusCode() == 412) {
-                return; // rewritten after the HEAD: the new upload keeps it
+                return; // HEAD 뒤에 다시 쓰여 새 업로드의 블록이 됐다
             }
             log.error("Failed to delete block {}", key, e);
             throw new BusinessException(StorageExceptionCase.STORAGE_ERROR);
@@ -288,7 +288,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
     @Override
     public void streamBlocks(List<String> keys, OutputStream out) {
         requireWithinBlockCountLimit(keys);
-        // taskWrapping carries the trace into the virtual threads.
+        // taskWrapping이 있어야 가상 스레드에 trace가 이어진다
         ExecutorService executor = Context.taskWrapping(Executors.newVirtualThreadPerTaskExecutor());
         Deque<Future<byte[]>> ahead = new ArrayDeque<>();
         int submitted = 0;
@@ -303,12 +303,12 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
         } catch (IOException e) {
             throw new UncheckedIOException("streaming download failed", e);
         } finally {
-            // Not shutdownNow, because an interrupted GET would count against the s3Read circuit.
+            // shutdownNow는 GET을 인터럽트해 s3Read 서킷에 실패로 잡힌다
             executor.shutdown();
         }
     }
 
-    /** A read-ahead block S3 refused is fetched once more. */
+    /** 미리 읽다가 S3가 거절한 블록은 한 번 더 읽는다 */
     private byte[] awaitBlock(Future<byte[]> fetched, String key) {
         try {
             return fetched.get();
@@ -333,7 +333,7 @@ class S3StorageAdapter implements RetrieveBlocksPort, DeleteBlocksPort, FindUplo
         }
     }
 
-    /** The read seat isn't held while a slow client takes the bytes. Corrupted bytes are never sent. */
+    /** 느린 클라이언트에 보내는 동안 읽기 자리를 잡지 않으며, 손상된 내용은 보내지 않는다 */
     private byte[] fetchBlock(String key) {
         byte[] block;
         try {

@@ -1,20 +1,20 @@
 spring:
   datasource:
     hikari:
-      # Below the callers' Feign read timeout (10s), so a DB outage answers 503 before they time out.
+      # 호출자의 Feign 읽기 제한(10초)보다 짧아야 DB 장애 때 시간 초과 전에 503으로 답한다
       connection-timeout: 3000
-      # statement_timeout and lock_timeout are set on each Postgres login (postgres_init.sh).
+      # statement_timeout과 lock_timeout은 Postgres 로그인에 걸려 있다(postgres_init.sh)
       data-source-properties:
-        # For a dead peer the server can't cancel. Above the 60s a folder cascade allows.
+        # 서버가 취소할 수 없는 끊긴 연결용이며, 폴더 연쇄 작업에 허용한 60초보다 길어야 한다
         socketTimeout: 75
   jpa:
-    # Off, or a request would hold a connection across Feign/Redis calls.
+    # 켜면 Feign과 Redis를 호출하는 동안에도 요청이 커넥션을 잡는다
     open-in-view: false
     hibernate:
 
       ddl-auto: validate
   flyway:
-    # Its own connection with the timeouts lifted, so they don't leak into the pool.
+    # 풀의 커넥션에 제한 해제가 남지 않도록 별도 커넥션을 쓴다
     url: ${spring.datasource.url}
     user: ${spring.datasource.username:}
     password: ${spring.datasource.password:}
@@ -22,14 +22,13 @@ spring:
       - set statement_timeout = 0;
       - set lock_timeout = 0;
     postgresql:
-      # create index concurrently would wait forever on a transaction-level lock.
+      # create index concurrently는 트랜잭션 잠금을 끝없이 기다린다
       transactional-lock: false
 
-# No ResultSet spans (one per row). Parameter values stay out: they can be PII.
+# ResultSet span은 행마다 생기고, 파라미터 값은 개인정보일 수 있어 뺀다
 jdbc:
   includes: connection, query
 ---
-# Local test users (test / test2).
 spring:
   config:
     activate:

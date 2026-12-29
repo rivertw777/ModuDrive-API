@@ -47,13 +47,13 @@ class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/v1/storage/public/**").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/storage/public/archive").permitAll()
                         .pathMatchers("/webjars/swagger-ui/**", "/v3/api-docs/**", "/*/v3/api-docs/**").permitAll()
-                        // Actuator only listens on the unpublished management port (9464).
+                        // Actuator는 공개하지 않는 관리 포트(9464)에서만 열린다
                         .pathMatchers("/actuator/**").permitAll()
 
                         .pathMatchers(HttpMethod.GET, "/readyz").permitAll()
                         .anyExchange().authenticated()
                 )
-                // The session lives in auth-service.
+                // 세션은 auth-service에 있어 gateway에 저장하지 않는다
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .addFilterAt(sessionAuthenticationFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                 .exceptionHandling(exceptionHandling ->
@@ -71,11 +71,11 @@ class SecurityConfig {
 
     private CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowCredentials(true); // the session cookie
+        config.setAllowCredentials(true); // 세션 쿠키를 보내려면 필요하다
         config.setAllowedOrigins(List.of(clientUrl));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        // Cross-origin JS can't read these without it.
+        // 노출하지 않으면 다른 출처의 JS가 이 헤더를 읽지 못한다
         config.setExposedHeaders(List.of("X-Trace-Id", "Retry-After"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

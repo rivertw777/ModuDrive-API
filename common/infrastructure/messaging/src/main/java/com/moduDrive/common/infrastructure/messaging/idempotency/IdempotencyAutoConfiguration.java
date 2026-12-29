@@ -13,7 +13,7 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Consumer idempotency, opt-in via {@code modudrive.messaging.idempotency.enabled}. JPA if present, else Redis. */
+/** JPA가 있으면 JPA에, 없으면 Redis에 기록한다 */
 @AutoConfiguration
 @ConditionalOnBooleanProperty("modudrive.messaging.idempotency.enabled")
 public class IdempotencyAutoConfiguration {

@@ -19,9 +19,9 @@ public interface FindFileVersionsPort {
 
     List<FileVersion> findAllByIds(Collection<UUID> versionIds);
 
-    /** Candidates only, not exact. */
+    /** 후보일 뿐이며 정확한 대상은 {@link #findVersionsToPrune}이 정한다 */
     List<UUID> findFileIdsWithVersionsToPrune(LocalDateTime cutoff, int keep, UUID afterFileId, int limit);
 
-    /** Never the current version. */
+    /** 현재 버전은 포함하지 않는다 */
     List<FileVersion> findVersionsToPrune(FileId fileId, LocalDateTime cutoff, int keep);
 }

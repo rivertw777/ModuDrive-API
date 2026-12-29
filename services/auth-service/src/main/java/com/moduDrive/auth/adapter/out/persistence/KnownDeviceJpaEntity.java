@@ -22,7 +22,7 @@ class KnownDeviceJpaEntity {
     @EmbeddedId
     private Key id;
 
-    // Lowercased.
+    // 소문자로 저장한다
     private String email;
 
     @Column(nullable = false)

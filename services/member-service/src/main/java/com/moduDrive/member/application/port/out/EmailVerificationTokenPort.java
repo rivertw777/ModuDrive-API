@@ -6,7 +6,7 @@ public interface EmailVerificationTokenPort {
 
     void saveCode(String email, String code);
 
-    /** Matches and invalidates in one step so the code can't be replayed. */
+    /** 코드를 다시 쓸 수 없도록 확인과 무효화를 한 번에 한다 */
     CodeConfirmation confirmCode(String email, String code);
 
     void markVerified(String email);

@@ -30,8 +30,7 @@ class LoginService implements LoginUseCase {
 
     @Override
     public LoginResult login(LoginCommand loginCommand) {
-        // Counted before the password check and cleared only once a session is issued, so knowing the
-        // password still leaves few guesses at a new device's code.
+        // 세션을 발급한 뒤에만 횟수를 지워 비밀번호를 아는 사람도 새 기기 코드를 계속 추측하지 못한다
         DeviceId knownDevice = loginCommand.getDeviceId() != null
                 && knownDevicePort.isKnown(loginCommand.getMemberEmail(), loginCommand.getDeviceId())
                 ? loginCommand.getDeviceId() : null;
@@ -45,14 +44,13 @@ class LoginService implements LoginUseCase {
                 && knownDevicePort.refreshIfKnown(
                         memberAuthData.getMemberId(), loginCommand.getMemberEmail(), loginCommand.getDeviceId())) {
             loginAttemptPort.clearAttempts(loginCommand.getMemberEmail(), knownDevice);
-            // Always a new id (no session fixation); the browser's previous session is deleted.
+            // 세션 고정 공격을 막기 위해 항상 새 id를 발급한다
             if (loginCommand.getPreviousSessionId() != null) {
                 deleteSessionPort.deleteSession(loginCommand.getPreviousSessionId());
             }
             return new LoginResult.SignedIn(createSessionPort.createSession(memberAuthData), loginCommand.getDeviceId());
         }
 
-        // An unknown device gets no session until the emailed code is confirmed.
         LoginChallengeId challengeId =
                 loginChallengePort.createChallenge(memberAuthData, loginCommand.getMemberEmail());
         return new LoginResult.VerificationRequired(challengeId);

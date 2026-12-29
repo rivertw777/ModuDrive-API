@@ -5,14 +5,13 @@ repositories {
 }
 
 dependencies {
-    // Spring Cloud 2025.1 still brings resilience4j-spring-boot3, whose retry metrics auto-config orders
-    // itself after Boot 3's MetricsAutoConfiguration and so never binds on Boot 4 (no retry metrics).
-    // Drop it for the Boot 4 module until spring-cloud-circuitbreaker 5.1 ships it.
+    // Spring Cloud 2025.1이 가져오는 resilience4j-spring-boot3는 Boot 4에서 재시도 지표를 등록하지 못한다
+    // spring-cloud-circuitbreaker 5.1이 Boot 4 모듈을 가져오면 이 교체를 지운다
     api('org.springframework.cloud:spring-cloud-starter-circuitbreaker-resilience4j') {
         exclude group: 'io.github.resilience4j', module: 'resilience4j-spring-boot3'
     }
     api platform('io.github.resilience4j:resilience4j-bom:2.4.0')
-    api 'io.github.resilience4j:resilience4j-spring-boot4:2.4.0' // not in resilience4j-bom 2.4.0
+    api 'io.github.resilience4j:resilience4j-spring-boot4:2.4.0' // resilience4j-bom 2.4.0에 없어 버전을 직접 적는다
     implementation project(':common:infrastructure:spring-cloud')
 
     implementation project(':common:core')

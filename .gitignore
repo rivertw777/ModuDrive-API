@@ -5,7 +5,6 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
-### STS ###
 .apt_generated
 .classpath
 .factorypath
@@ -17,7 +16,6 @@ bin/
 !**/src/main/**/bin/
 !**/src/test/**/bin/
 
-### IntelliJ IDEA ###
 .idea
 *.iws
 *.iml
@@ -26,14 +24,12 @@ out/
 !**/src/main/**/out/
 !**/src/test/**/out/
 
-### NetBeans ###
 /nbproject/private/
 /nbbuild/
 /dist/
 /nbdist/
 /.nb-gradle/
 
-### VS Code ###
 .vscode/
 
 .claude/answer/
@@ -44,12 +40,11 @@ out/
 
 .temp
 __pycache__/
-### Terraform ###
 .infra/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
-# Sizing only, no secrets — committed: envs/demo.tfvars.
+# 크기 설정만 있고 비밀 값이 없어 커밋한다
 !.infra/envs/*.tfvars
 .infra/backend.hcl
 .infra/envs/*.backend.hcl

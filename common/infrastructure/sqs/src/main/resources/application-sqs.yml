@@ -1,9 +1,8 @@
-# Queues and DLQs come from .docker/localstack/init-aws.sh locally and Terraform on AWS.
 spring:
   cloud:
     aws:
       sqs:
 
         observation-enabled: true
-        # Auto-creating would skip the DLQ setup.
+        # 자동으로 만들면 DLQ 설정이 빠진다
         queue-not-found-strategy: fail

@@ -33,11 +33,11 @@ class MailEventListener {
 
     private final SendVerificationMailUseCase sendVerificationMailUseCase;
     private final SendShareInviteMailUseCase sendShareInviteMailUseCase;
-    /** SES Send events (SES → SNS → this queue). Not in common:event because SES produces it. */
+    /** SES가 만드는 메시지라 common:event에 두지 않는다 */
     static final String SES_EVENTS_QUEUE = "mail-ses-events";
-    // Must match SesMailAdapter.DELIVERY_TAG; adapters don't reference each other.
+    // SesMailAdapter.DELIVERY_TAG와 같아야 하며 어댑터끼리는 서로 참조하지 않는다
     private static final String DELIVERY_TAG = "deliveryId";
-    /** How long a timed-out send waits for its SES Send event before it is retried. */
+    /** 시간 초과된 전송은 이 시간 동안 SES Send 이벤트를 기다린 뒤 재시도한다 */
     static final Duration SEND_EVENT_WAIT = Duration.ofSeconds(60);
 
     private final ProcessedEvents processedEvents;
@@ -69,7 +69,7 @@ class MailEventListener {
                                 event.message(), event.inviteToken(), deliveryId)));
     }
 
-    /** SES accepted the mail. Mark it processed so a redelivery of a timed-out send skips it. */
+    /** 시간 초과된 전송이 다시 전달돼도 건너뛰도록 처리 완료로 남긴다 */
     @SqsListener(SES_EVENTS_QUEUE)
     void onSesEvent(String body) {
         if (!body.startsWith("{")) {
@@ -87,19 +87,18 @@ class MailEventListener {
         processedEvents.markProcessed(deliveryId.substring(0, split), deliveryId.substring(split + 1));
     }
 
-    // Claim, send, mark processed: a mail can't be rolled back. A timed-out send keeps its claim and
-    // comes back after SEND_EVENT_WAIT, skipped if the Send event arrived meanwhile.
+    // 시간 초과된 전송은 실제로 나갔을 수 있어 선점을 유지한 채 나중에 다시 확인한다
     private void sendOnce(String queue, String deduplicationId, Consumer<String> send) {
         if (!processedEvents.claim(queue, deduplicationId)) {
             return;
         }
         try {
-            // Tag values allow only [A-Za-z0-9_-], so '_' separates queue and id.
+            // SES 태그 값은 영문, 숫자, _, -만 허용한다
             send.accept(queue + "_" + deduplicationId);
         } catch (MailOutcomeUnknownException e) {
             throw new RetryLaterException(SEND_EVENT_WAIT, e);
         } catch (MailRejectedException e) {
-            // Would be refused on every retry, so straight to the DLQ. Release the claim so a redrive can send it.
+            // 재시도해도 거절되므로 DLQ로 보내고, redrive 때 보낼 수 있게 선점은 푼다
             processedEvents.release(queue, deduplicationId);
             throw new PermanentConsumeException(e);
         } catch (RuntimeException e) {

@@ -4,6 +4,6 @@ import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 
 public interface UpdateNamespaceUsagePort {
 
-    /** False if it would exceed the quota. Locks the namespace row, so call it last in a transaction. */
+    /** 한도를 넘으면 false다. namespace 행을 잠그므로 트랜잭션의 마지막에 호출한다. */
     boolean addUsedBytes(NamespaceId namespaceId, long delta);
 }

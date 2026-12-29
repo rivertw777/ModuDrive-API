@@ -13,7 +13,7 @@ interface SpringDataMemberRepository extends JpaRepository<MemberJpaEntity, UUID
 
     Optional<MemberJpaEntity> findByEmail(String email);
 
-    // Joins the eager roles, which would otherwise be loaded with one query per member.
+    // 조인하지 않으면 회원마다 roles 쿼리가 나간다
     @EntityGraph(attributePaths = "roles")
     List<MemberJpaEntity> findByIdIn(Collection<UUID> ids);
 }

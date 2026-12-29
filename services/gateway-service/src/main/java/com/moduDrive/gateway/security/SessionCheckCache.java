@@ -12,10 +12,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
-/**
- * Successful session checks, kept for {@link #TTL} so a page load's burst costs one auth-service call.
- * A deleted session can keep passing for up to {@link #TTL} on other instances.
- */
+/** 삭제된 세션도 다른 인스턴스에서는 {@link #TTL} 동안 통과할 수 있다 */
 @Component
 class SessionCheckCache {
 
@@ -40,7 +37,7 @@ class SessionCheckCache {
         checks.synchronous().invalidate(key(sessionId));
     }
 
-    // One waiter cancelling (a client gone) must not cancel the shared check for the others.
+    // 한 요청이 취소돼도 함께 기다리는 요청의 확인은 계속돼야 한다
     private static Mono<Authentication> join(CompletableFuture<Authentication> future) {
         return Mono.fromFuture(future, true);
     }

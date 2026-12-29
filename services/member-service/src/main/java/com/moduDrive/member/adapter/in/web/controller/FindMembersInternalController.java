@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Internal only. The gateway doesn't route /internal/**. */
+/** gateway가 노출하지 않는 내부 경로다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor
@@ -26,7 +26,7 @@ class FindMembersInternalController {
     private final FindMembersUseCase findMembersUseCase;
     private final MemberResponseMapper memberResponseMapper;
 
-    // POST, because a long id list doesn't fit in a URL.
+    // id 목록이 길면 URL에 담기지 않는다
     @PostMapping("/internal/v1/member/by-ids")
     public ApiResponse<List<MemberResponse>> findMembers(@Valid @RequestBody FindMembersRequest request) {
         val command = new FindMembersCommand(request.ids().stream().map(MemberId::new).toList());

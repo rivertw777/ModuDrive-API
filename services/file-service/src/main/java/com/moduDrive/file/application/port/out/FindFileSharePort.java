@@ -19,7 +19,7 @@ public interface FindFileSharePort {
 
     List<FileShare> findBySharedWithUserIdAndFileIdIn(UUID sharedWithUserId, Collection<FileId> fileIds);
 
-    /** The invite lasts until the share is revoked. */
+    /** 토큰은 공유를 해제할 때까지 유효하다 */
     Optional<FileShare> findByToken(UUID token);
 
     Optional<FileShare> findByShareId(FileShareId shareId);
@@ -28,10 +28,9 @@ public interface FindFileSharePort {
 
     List<FileShare> findByFileIdIn(Collection<FileId> fileIds);
 
-    /** Whether anything below the directory has a share of its own. */
     boolean existsBelowDirectory(NamespaceId namespaceId, String directoryPath);
 
-    /** Most recently shared first, without files in the trash. */
+    /** 휴지통에 있는 파일은 빠진다 */
     CursorPage<FileShare> findSharedWithUserPage(UUID sharedWithUserId, String cursor, int limit);
 
     List<FileShare> findPendingByGranteeEmail(String granteeEmail);

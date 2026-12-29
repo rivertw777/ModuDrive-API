@@ -6,6 +6,6 @@ import java.util.UUID;
 
 public interface PurgeStorageBlocksPort {
 
-    /** Call it inside the transaction that deletes the rows (outbox). */
+    /** 행을 지우는 트랜잭션 안에서 호출해야 한다 */
     void purgeBlocks(UUID ownerId, List<String> hashes, Instant decidedAt);
 }

@@ -29,7 +29,7 @@ class GetFileController {
             @RequestHeader("X_USER_ID") UUID userId,
             @PathVariable UUID fileId) {
         FileView view = getFileUseCase.getFile(new GetFileCommand(fileId, userId));
-        // Folders stay out of "recent". recordAccess never throws.
+        // 폴더는 최근 문서함에 넣지 않으며 recordAccess는 예외를 던지지 않는다
         if (!view.file().isDirectory()) {
             recordFileAccessUseCase.recordAccess(new RecordFileAccessCommand(userId, fileId));
         }

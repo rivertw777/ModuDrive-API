@@ -13,7 +13,7 @@ def run(user, op_call, commit_path):
         while not stop.is_set():
             s, ms, body = commit_empty(user, commit_path)
             lat.append(ms)
-            # The commit answers 200 with a per-file result; a file that failed alone carries error.status.
+            # 커밋은 파일별 결과를 200으로 답하며, 실패한 파일에만 error.status가 있다
             if s == 200:
                 err = json.loads(body)["data"]["results"][0].get("error")
                 s = err["status"] if err else 200
@@ -21,7 +21,7 @@ def run(user, op_call, commit_path):
 
     th = threading.Thread(target=committer)
     th.start()
-    time.sleep(0.2)  # committer warm and running before the cascade starts
+    time.sleep(0.2)
     s, op_ms, body = http(op_call[0], op_call[1], user, op_call[2])
     stop.set(); th.join()
     assert s < 300, body[:300]
