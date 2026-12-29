@@ -452,7 +452,7 @@ demo는 `dev`를 `demo` 브랜치로 병합(PR)하면 인프라와 코드가 같
 
 #### deploy job
 
-1. 이전 push와 비교해 코드가 바뀐 서비스를 고른다. `common/`, 빌드 설정(`build.gradle`, `settings.gradle`, `gradle/`), `.docker/Dockerfile`이 바뀌었거나 수동 실행이면 7개 전부다.
+1. 서비스마다 실행 중인 이미지의 커밋(태그)과 비교해 코드가 바뀐 서비스를 고른다. 앞선 배포가 실패했거나 취소돼 나가지 못한 변경도 이때 함께 나간다. `common/`, 빌드 설정(`build.gradle`, `settings.gradle`, `gradle/`), `.docker/Dockerfile`이 바뀌었거나 수동 실행이면 7개 전부다.
 2. 고른 서비스만 이미지를 빌드해 ECR에 올린다. 태그는 커밋 SHA이고, 이미 올라간 태그는 건너뛴다. 이미지는 Java AOT 캐시를 담는다(`--build-arg AOT=true`, `.docker/Dockerfile`). 빌드할 때 앱을 한 번 띄워 기동 때 읽는 클래스를 기록해 두고, 기동할 때 그 캐시를 읽는다. 기록에 이미지마다 1~2분이 들어 로컬 이미지는 건너뛴다.
 3. 서비스마다 태스크 정의의 최신 리비전을 가져와 이미지만 바꾼 새 리비전을 등록하고, 서비스를 그 리비전으로 바꾼다. 고르지 않은 서비스는 최신 리비전이 실행 중인 것과 이미지 말고도 다를 때(Terraform이 바꾼 환경 변수, 크기)만 실행 중인 이미지로 바꾼다.
 4. 바꾼 서비스가 안정될 때까지 기다린다. 배포 서킷 브레이커가 롤백했으면 실패로 끝난다.
@@ -465,7 +465,31 @@ demo는 `dev`를 `demo` 브랜치로 병합(PR)하면 인프라와 코드가 같
 - 배포 역할(`github-deploy`)은 그 환경의 GitHub environment에서 도는 job만 받는다. 할 수 있는 건 이미지 푸시, 태스크 정의 등록, 서비스 갱신뿐이라 배포 권한으로 DB나 네트워크를 건드릴 수 없다.
 - Terraform은 서비스가 돌리는 리비전과 태스크 수를 무시한다(`ignore_changes = [desired_count, task_definition]`). 그래서 apply를 해도 서비스가 옛 이미지로 돌아가거나 오토스케일이 늘려 놓은 태스크가 줄지 않는다.
 - 스키마 변경은 이전 코드와 새 코드 둘 다에서 돌아가야 한다. 새 태스크가 뜨면서 Flyway가 도는 동안 이전 태스크가 아직 요청을 받고 있기 때문이다. 컬럼 삭제나 이름 변경은 배포 두 번으로 나눈다([001-db-migration.md](001-db-migration.md) 5장).
-- 롤백은 이전 커밋으로 워크플로를 수동 실행하면 된다. ECR에는 최근 이미지 30개가 남아 있다.
+
+#### 롤백
+
+서비스를 이전 태스크 정의 리비전으로 되돌린다. 이미지를 새로 빌드하지 않는다. ECR에는 서비스마다 최근 이미지 10개가 남아 있다.
+
+1. 되돌릴 리비전을 고른다. 이미지 태그가 `template`인 리비전은 Terraform이 등록한 틀이라 실행할 수 없으니, 태그가 커밋 SHA인 것 중에서 고른다.
+
+   ```bash
+   svc=file
+   aws ecs describe-services --cluster modudrive --services $svc-service --query 'services[0].taskDefinition' --output text  # 지금 리비전
+   for arn in $(aws ecs list-task-definitions --family-prefix modudrive-$svc --sort DESC --no-paginate --query 'taskDefinitionArns[:10]' --output text); do
+     aws ecs describe-task-definition --task-definition "$arn" --query 'taskDefinition.[revision, containerDefinitions[0].image]' --output text
+   done
+   ```
+
+2. 그 리비전으로 바꾸고 안정될 때까지 기다린다.
+
+   ```bash
+   aws ecs update-service --cluster modudrive --service $svc-service --task-definition modudrive-$svc:<리비전> --query 'service.taskDefinition'
+   aws ecs wait services-stable --cluster modudrive --services $svc-service
+   ```
+
+3. 문제가 된 커밋을 git에서도 revert해 `dev` → `demo`로 병합한다. 그러지 않으면 다음 배포 때 문제가 된 코드가 다시 나간다.
+
+DB 스키마는 되돌아가지 않는다.
 
 ### 2-4. 크기·엔진 변경
 
