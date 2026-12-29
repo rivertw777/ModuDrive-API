@@ -445,6 +445,7 @@ demo는 `dev`를 `demo` 브랜치로 병합(PR)하면 인프라와 코드가 같
 
 #### terraform job
 
+- 23:30–08:00(KST)에는 시작하자마자 실패하고 deploy job도 돌지 않는다(3-5). 08:00 이후에 그 실행을 다시 돌리면 된다.
 - `terraform plan -var-file=envs/demo.tfvars -var image_tag=template`을 돌리고, 계획 요약을 실행 요약(Summary)에 남긴 뒤 apply한다.
 - 데이터가 들어 있는 리소스(DB, Redis, S3 버킷, 큐, KMS 키, 비밀값)를 지우거나 교체하는 계획이면 apply하지 않고 실패한다. 이런 변경은 스냅샷을 뜬 뒤 사람이 직접 한다(2-4).
 - 역할은 `github-terraform`(`github.tf`)이다. Terraform이 IAM, KMS, 네트워크까지 만지므로 계정 관리자 권한이 필요하다. 그래서 `terraform_in_ci = true`인 demo에만 만들고, GitHub environment `demo-terraform`에서 도는 job만 이 역할을 받는다.
@@ -456,6 +457,7 @@ demo는 `dev`를 `demo` 브랜치로 병합(PR)하면 인프라와 코드가 같
 2. 고른 서비스만 이미지를 빌드해 ECR에 올린다. 태그는 커밋 SHA이고, 이미 올라간 태그는 건너뛴다. 이미지는 Java AOT 캐시를 담는다(`--build-arg AOT=true`, `.docker/Dockerfile`). 빌드할 때 앱을 한 번 띄워 기동 때 읽는 클래스를 기록해 두고, 기동할 때 그 캐시를 읽는다. 기록에 이미지마다 1~2분이 들어 로컬 이미지는 건너뛴다.
 3. 서비스마다 태스크 정의의 최신 리비전을 가져와 이미지만 바꾼 새 리비전을 등록하고, 서비스를 그 리비전으로 바꾼다. 고르지 않은 서비스는 최신 리비전이 실행 중인 것과 이미지 말고도 다를 때(Terraform이 바꾼 환경 변수, 크기)만 실행 중인 이미지로 바꾼다.
 4. 바꾼 서비스가 안정될 때까지 기다린다. 배포 서킷 브레이커가 롤백했으면 실패로 끝난다.
+5. demo는 바깥에서 `https://api.modudrive.help/readyz`를 불러 응답을 확인한다. 1분쯤 재시도해도 안 되면 실패로 끝난다.
 
 `.infra`나 문서만 바뀐 배포는 Terraform만 돌고 1분 남짓에 끝난다.
 
@@ -607,7 +609,7 @@ Grafana Cloud 기본 데이터소스(`grafanacloud-<스택>-*`)는 읽기 전용
 - Grafana Cloud 알림은 Alertmanager의 mute interval(00:00–08:20, `monitoring/alertmanager-grafana-cloud.yaml`)로 같은 시간 동안 막는다.
 - ALB, ElastiCache, 공인 IPv4는 멈출 수 없어서 밤에도 요금이 나간다.
 - NAT 인스턴스는 끄지 않는다. 껐다 켜니 masquerade 설정 없이 올라와 태스크가 SSM과 ECR에 닿지 못했고, 꺼서 아끼는 돈도 하루 $0.12쯤이었다.
-- 밤에 `terraform apply`를 하면 서비스의 min/max가 원래대로 돌아가서 태스크가 DB 없이 뜬다.
+- 밤에 `terraform apply`를 하면 서비스의 min/max가 원래대로 돌아가서 태스크가 DB 없이 뜬다. 그래서 배포 워크플로는 이 시간에 돌지 않는다(2-3).
 
 ## 4. prod
 
