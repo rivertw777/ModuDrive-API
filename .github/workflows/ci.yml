@@ -1,0 +1,50 @@
+# Tests and Checkstyle for every pull request. PRs into demo and prod are left out: deploy.yml tests those.
+name: ci
+
+on:
+  pull_request:
+    branches-ignore: [demo, prod]
+
+# A new push to the PR replaces the run before it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      # The checkout is the PR merged into its base, so its first parent is the base.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # The job still runs and passes for a docs-only PR: a required check that never starts blocks the merge.
+      - id: changes
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          if grep -qvE '\.md$|^\.docs/|^\.claude/' <<< "$files"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Only docs or Claude settings changed, so Gradle is skipped"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.changes.outputs.code == 'true'
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.changes.outputs.code == 'true'
+
+      - name: Check
+        if: steps.changes.outputs.code == 'true'
+        run: ./gradlew check
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
