@@ -128,50 +128,61 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.ready.outputs.ok == 'true'
         with:
-          fetch-depth: 0 # the diff below needs the previous head
-
-      # Which services' code changed since the last push to this branch: only those are built and
-      # pushed. The build files and the Dockerfile reach every service. A manual run, or a
-      # previous head that isn't in the history (force push), builds everything.
-      - id: changes
-        if: steps.ready.outputs.ok == 'true'
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [ "${{ github.event_name }}" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"
-            echo "Building every service (no previous head to compare)"; exit 0
-          fi
-          files=$(git diff --name-only --no-renames "$BEFORE" HEAD) # a move counts for both modules
-          if grep -qE '^(build\.gradle$|settings\.gradle$|gradle/|gradle\.properties$|gradlew|\.docker/Dockerfile$)' <<< "$files"; then
-            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"
-            echo "Shared code changed: building every service"; exit 0
-          fi
-          # A changed common module reaches the services whose project(':…') dependencies lead to it, directly
-          # or through another common module. A file under common/ outside any module builds everything.
-          FILES="$files" python3 - <<'EOF'
-          import os, pathlib, re
-          files, services = os.environ["FILES"].splitlines(), os.environ["SERVICES"].split()
-          deps = {"/".join(p.parent.parts): {d.strip(":").replace(":", "/") for d in re.findall(r"project\(\s*['\"](:[^'\"]+)['\"]", p.read_text())}
-                  for p in [*pathlib.Path("common").glob("**/build.gradle"), *pathlib.Path("services").glob("*/build.gradle")]}
-          def owner(f):
-              return max((m for m in deps if f.startswith(m + "/")), key=len, default=None)
-          changed = {owner(f) for f in files if f.startswith(("common/", "services/"))}
-          def reaches(m, seen=()):
-              return m in changed or any(reaches(d, (*seen, m)) for d in deps.get(m, ()) if d not in seen)
-          everything = None in changed
-          build = services if everything else [s for s in services if reaches(f"services/{s}-service")]
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"build={' '.join(build)}\n")
-          print("File outside any module: building every service" if everything
-                else f"Changed services: {' '.join(build) or 'none'}")
-          EOF
+          fetch-depth: 0 # the diff below needs the commits the running images were built from
 
       - uses: aws-actions/configure-aws-credentials@v4
         if: steps.ready.outputs.ok == 'true'
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+
+      # Each service is compared with the commit its running image was built from, not with the previous
+      # push, so a change whose deploy failed or was cancelled goes out with the next one.
+      - id: changes
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          if [ "${{ github.event_name }}" != push ]; then
+            echo "build=$SERVICES" >> "$GITHUB_OUTPUT"
+            echo "Manual run: building every service"; exit 0
+          fi
+          for svc in $SERVICES; do
+            running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
+              --query 'services[0].taskDefinition' --output text)
+            image=$(aws ecs describe-task-definition --task-definition "$running" \
+              --query 'taskDefinition.containerDefinitions[0].image' --output text)
+            echo "$svc ${image##*:}"
+          done > running.txt
+          # A changed common module reaches the services whose project(':…') dependencies lead to it, directly
+          # or through another common module. A file under common/ outside any module builds everything.
+          python3 - <<'EOF'
+          import functools, os, pathlib, re, subprocess
+          SHARED = re.compile(r"(build\.gradle|settings\.gradle|gradle\.properties|\.docker/Dockerfile)$|gradle/|gradlew")
+          deps = {"/".join(p.parent.parts): {d.strip(":").replace(":", "/") for d in re.findall(r"project\(\s*['\"](:[^'\"]+)['\"]", p.read_text())}
+                  for p in [*pathlib.Path("common").glob("**/build.gradle"), *pathlib.Path("services").glob("*/build.gradle")]}
+          def owner(f):
+              return max((m for m in deps if f.startswith(m + "/")), key=len, default=None)
+          @functools.cache
+          def changed_since(commit):
+              """Changed modules, or None when every service has to be built."""
+              # --no-renames, so a move counts for both modules.
+              diff = subprocess.run(["git", "diff", "--name-only", "--no-renames", commit, "HEAD", "--"], capture_output=True, text=True)
+              if diff.returncode != 0:  # The image's tag isn't a commit in the history.
+                  return None
+              files = diff.stdout.splitlines()
+              modules = {owner(f) for f in files if f.startswith(("common/", "services/"))}
+              return None if None in modules or any(SHARED.match(f) for f in files) else modules
+          def reaches(m, changed, seen=()):
+              return m in changed or any(reaches(d, changed, (*seen, m)) for d in deps.get(m, ()) if d not in seen)
+          build = []
+          for line in pathlib.Path("running.txt").read_text().splitlines():
+              svc, commit = line.split()
+              changed = changed_since(commit)
+              if changed is None or reaches(f"services/{svc}-service", changed):
+                  build.append(svc)
+              print(f"{svc}: running {commit[:8]}, {'build' if svc in build else 'unchanged'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"build={' '.join(build)}\n")
+          EOF
 
       - id: ecr
         if: steps.ready.outputs.ok == 'true'
