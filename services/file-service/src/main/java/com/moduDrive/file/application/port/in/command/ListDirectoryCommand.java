@@ -1,40 +1,40 @@
 package com.moduDrive.file.application.port.in.command;
 
+import com.moduDrive.common.core.validation.SelfValidating;
 import com.moduDrive.file.domain.model.DirectorySort;
 import com.moduDrive.file.domain.model.File.FilePath;
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.PageLimit;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class ListDirectoryCommand {
+@EqualsAndHashCode(callSuper = false)
+public class ListDirectoryCommand extends SelfValidating<ListDirectoryCommand> {
 
-    private static final int DEFAULT_LIMIT = 100;
-    private static final int MAX_LIMIT = 200;
+    @NotNull
+    private final CallerId callerId;
 
-    private final NamespaceUserId userId;
+    @NotNull
     private final FilePath path;
+
+    @NotNull
     private final DirectorySort sort;
 
+    /** 첫 페이지면 null이다 */
     private final String cursor;
-    private final int limit;
 
-    public ListDirectoryCommand(UUID userId, String path, DirectorySort sort, String cursor, int limit) {
-        if (path == null || path.isBlank()) {
-            throw new IllegalArgumentException("path must not be blank");
-        }
-        if (sort == null) {
-            throw new IllegalArgumentException("sort must not be null");
-        }
-        this.userId = new NamespaceUserId(userId);
-        this.path = new FilePath(path);
+    @NotNull
+    private final PageLimit limit;
+
+    public ListDirectoryCommand(CallerId callerId, FilePath path, DirectorySort sort, String cursor, PageLimit limit) {
+        this.callerId = callerId;
+        this.path = path;
         this.sort = sort;
-        this.cursor = (cursor == null || cursor.isBlank()) ? null : cursor;
-        this.limit = clampLimit(limit);
-    }
-
-    static int clampLimit(int limit) {
-        return limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+        this.cursor = cursor;
+        this.limit = limit;
+        this.validateSelf();
     }
 }

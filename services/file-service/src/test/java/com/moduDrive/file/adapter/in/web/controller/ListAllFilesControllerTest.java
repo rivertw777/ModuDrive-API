@@ -6,6 +6,7 @@ import com.moduDrive.file.application.port.in.usecase.ListAllFilesUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,10 +40,10 @@ class ListAllFilesControllerTest {
 
         @Test
         void returnsAllFileList() throws Exception {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/1/docs"),
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1/docs",
                     new FileOwnerId(UUID.fromString(USER_ID)), null, null, FileStatus.UPLOADED,
-                    new FileIsDirectory(false));
+                    false);
             given(listAllFilesUseCase.listAllFiles(any(ListAllFilesCommand.class))).willReturn(List.of(file));
 
             mockMvc.perform(get("/api/v1/files/all").header("X_USER_ID", USER_ID))

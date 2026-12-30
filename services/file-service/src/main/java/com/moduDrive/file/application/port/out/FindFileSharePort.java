@@ -13,11 +13,11 @@ import java.util.UUID;
 
 public interface FindFileSharePort {
 
-    boolean existsByFileIdAndSharedWithUserId(FileId fileId, UUID sharedWithUserId);
+    boolean existsByFileIdAndGranteeId(FileId fileId, UUID granteeId);
 
     boolean existsByFileIdAndGranteeEmail(FileId fileId, String granteeEmail);
 
-    List<FileShare> findBySharedWithUserIdAndFileIdIn(UUID sharedWithUserId, Collection<FileId> fileIds);
+    List<FileShare> findByGranteeIdAndFileIdIn(UUID granteeId, Collection<FileId> fileIds);
 
     /** 토큰은 공유를 해제할 때까지 유효하다 */
     Optional<FileShare> findByToken(UUID token);
@@ -31,7 +31,7 @@ public interface FindFileSharePort {
     boolean existsBelowDirectory(NamespaceId namespaceId, String directoryPath);
 
     /** 휴지통에 있는 파일은 빠진다 */
-    CursorPage<FileShare> findSharedWithUserPage(UUID sharedWithUserId, String cursor, int limit);
+    CursorPage<FileShare> findPageByGranteeId(UUID granteeId, String cursor, int limit);
 
     List<FileShare> findPendingByGranteeEmail(String granteeEmail);
 }

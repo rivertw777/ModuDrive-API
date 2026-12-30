@@ -3,6 +3,8 @@ package com.moduDrive.file.adapter.out.persistence;
 import com.moduDrive.common.core.annotation.PersistenceAdapter;
 import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.application.port.out.FileFavoritePort;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.MemberId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,12 +21,12 @@ class FileFavoritePersistenceAdapter implements FileFavoritePort {
 
     @Transactional
     @Override
-    public void favorite(UUID userId, UUID fileId) {
-        if (fileFavoriteRepository.existsByUserIdAndFileId(userId, fileId)) {
+    public void favorite(MemberId userId, FileId fileId) {
+        if (fileFavoriteRepository.existsByUserIdAndFileId(userId.value(), fileId.value())) {
             return;
         }
         try {
-            fileFavoriteRepository.save(new FileFavoriteJpaEntity(userId, fileId));
+            fileFavoriteRepository.save(new FileFavoriteJpaEntity(userId.value(), fileId.value()));
         } catch (DataIntegrityViolationException ignored) {
             // 동시 요청이 이미 즐겨찾기에 넣었다
         }
@@ -32,13 +34,13 @@ class FileFavoritePersistenceAdapter implements FileFavoritePort {
 
     @Transactional
     @Override
-    public void unfavorite(UUID userId, UUID fileId) {
-        fileFavoriteRepository.deleteByUserIdAndFileId(userId, fileId);
+    public void unfavorite(MemberId userId, FileId fileId) {
+        fileFavoriteRepository.deleteByUserIdAndFileId(userId.value(), fileId.value());
     }
 
     @Override
-    public boolean isFavorite(UUID userId, UUID fileId) {
-        return fileFavoriteRepository.existsByUserIdAndFileId(userId, fileId);
+    public boolean isFavorite(MemberId userId, FileId fileId) {
+        return fileFavoriteRepository.existsByUserIdAndFileId(userId.value(), fileId.value());
     }
 
     @Override

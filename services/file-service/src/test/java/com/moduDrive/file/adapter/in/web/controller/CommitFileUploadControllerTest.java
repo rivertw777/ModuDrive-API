@@ -109,9 +109,9 @@ class CommitFileUploadControllerTest {
             ArgumentCaptor<List<CommitFileUploadCommand>> commands = ArgumentCaptor.forClass(List.class);
             then(commitFileUploadUseCase).should().commit(commands.capture());
             CommitFileUploadCommand command = commands.getValue().getFirst();
-            assertThat(command.getCallerId()).isEqualTo(UUID.fromString(USER_ID));
-            assertThat(command.getPath()).isEqualTo("/사진");
-            assertThat(command.getName()).isEqualTo("a.jpg");
+            assertThat(command.getCallerId().value()).isEqualTo(UUID.fromString(USER_ID));
+            assertThat(command.getPath().value()).isEqualTo("/사진");
+            assertThat(command.getName().value()).isEqualTo("a.jpg");
             assertThat(command.getUploadId().value()).isEqualTo(UPLOAD_ID);
             assertThat(command.getBlocklist().value()).containsExactly(HASH_A);
         }
@@ -159,7 +159,8 @@ class CommitFileUploadControllerTest {
 
             ArgumentCaptor<List<CommitDirectoryCommand>> commands = ArgumentCaptor.captor();
             then(commitFileUploadUseCase).should().commitDirectories(commands.capture());
-            assertThat(commands.getValue()).extracting(CommitDirectoryCommand::getPath, CommitDirectoryCommand::getName)
+            assertThat(commands.getValue())
+                    .extracting(c -> c.getPath().value(), c -> c.getName().value())
                     .containsExactly(tuple("/사진", "빈폴더"), tuple("/", "a.bin"));
         }
     }

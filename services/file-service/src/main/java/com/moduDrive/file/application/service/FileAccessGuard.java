@@ -10,6 +10,7 @@ import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
 import com.moduDrive.file.domain.model.Role;
 import com.moduDrive.file.domain.model.ShareScope;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,7 +33,7 @@ class FileAccessGuard {
     private final FindFilePort findFilePort;
 
     /** 호출자가 소유한 파일과 접근할 수 없는 파일은 결과에 없다 */
-    Map<UUID, Role> effectiveRoles(Collection<File> files, UUID callerId) {
+    Map<UUID, Role> effectiveRoles(Collection<File> files, CallerId callerId) {
         List<File> others = files.stream().filter(file -> !isOwner(file, callerId)).toList();
         if (callerId == null || others.isEmpty()) {
             return Map.of();
@@ -50,14 +51,14 @@ class FileAccessGuard {
         return roles;
     }
 
-    void requireOwner(File file, UUID callerId) {
+    void requireOwner(File file, CallerId callerId) {
         if (!isOwner(file, callerId)) {
             throw accessDenied(file);
         }
     }
 
     /** 확인하면서 찾은 권한을 돌려줘 호출자가 다시 조회하지 않게 한다 */
-    Access requirePermission(File file, UUID callerId, Permission required) {
+    Access requirePermission(File file, CallerId callerId, Permission required) {
         if (isOwner(file, callerId)) {
             return Access.NONE;
         }
@@ -82,7 +83,7 @@ class FileAccessGuard {
     }
 
     /** 직접 공유, 가장 가까운 조상의 공유, 링크 공유 순서로 먼저 찾은 것을 쓴다 */
-    Access access(File file, UUID callerId) {
+    Access access(File file, CallerId callerId) {
         if (callerId == null) {
             return Access.NONE;
         }
@@ -90,9 +91,9 @@ class FileAccessGuard {
         return resolve(file, ancestors, grantsOn(Stream.concat(Stream.of(file), ancestors.stream()), callerId));
     }
 
-    private Map<UUID, FileShare> grantsOn(Stream<File> files, UUID callerId) {
+    private Map<UUID, FileShare> grantsOn(Stream<File> files, CallerId callerId) {
         Set<FileId> fileIds = files.map(file -> new FileId(file.getId())).collect(Collectors.toSet());
-        return findFileSharePort.findBySharedWithUserIdAndFileIdIn(callerId, fileIds).stream()
+        return findFileSharePort.findByGranteeIdAndFileIdIn(callerId.value(), fileIds).stream()
                 .collect(Collectors.toMap(FileShare::getFileId, share -> share, (a, b) -> a));
     }
 
@@ -125,7 +126,7 @@ class FileAccessGuard {
         return findFilePort.findActiveAncestorDirectories(new NamespaceId(file.getNamespaceId()), file.getPath());
     }
 
-    private boolean isOwner(File file, UUID callerId) {
-        return callerId != null && callerId.equals(file.getOwnerId());
+    private boolean isOwner(File file, CallerId callerId) {
+        return callerId != null && callerId.value().equals(file.getOwnerId());
     }
 }

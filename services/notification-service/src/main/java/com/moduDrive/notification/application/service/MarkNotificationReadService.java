@@ -25,7 +25,7 @@ class MarkNotificationReadService implements MarkNotificationReadUseCase {
     @Override
     public Notification markNotificationRead(MarkNotificationReadCommand command) {
         Notification notification = findNotificationPort.findById(command.getNotificationId())
-                .filter(found -> found.getRecipientId().equals(command.getRecipientId().value()))
+                .filter(found -> found.getRecipientId().equals(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(NotificationExceptionCase.NOTIFICATION_NOT_FOUND));
 
         if (notification.isRead()) {

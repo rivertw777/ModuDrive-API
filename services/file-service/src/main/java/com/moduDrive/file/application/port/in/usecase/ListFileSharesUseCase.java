@@ -1,9 +1,9 @@
 package com.moduDrive.file.application.port.in.usecase;
 
 import com.moduDrive.file.application.port.in.command.ListFileSharesCommand;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.FileShare;
+import com.moduDrive.file.domain.vo.MemberSummary;
 
 import java.util.List;
 import java.util.Map;

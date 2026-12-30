@@ -7,6 +7,9 @@ import com.moduDrive.file.application.port.in.command.GetLatestFileVersionsComma
 import com.moduDrive.file.application.port.in.command.RecordFileAccessCommand;
 import com.moduDrive.file.application.port.in.usecase.GetLatestFileVersionsUseCase;
 import com.moduDrive.file.application.port.in.usecase.RecordFileAccessUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.PageLimit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code userId}는 원래 호출자이므로 다운로드 권한을 그대로 검사한다 */
+/** {@code callerId}는 원래 호출자이므로 다운로드 권한을 그대로 검사한다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor
@@ -28,17 +31,19 @@ class GetLatestFileVersionsController {
     @GetMapping("/internal/files/{fileId}/revisions")
     public ApiResponse<List<FileVersionResponse>> getLatestFileVersions(
             @PathVariable UUID fileId,
-            @RequestParam UUID userId,
+            @RequestParam("userId") UUID callerId,
             @RequestParam(defaultValue = "1") int limit,
             @RequestParam(defaultValue = "false") boolean markAccessed) {
         List<FileVersionResponse> revisions = getLatestFileVersionsUseCase
-                .getLatestFileVersions(new GetLatestFileVersionsCommand(fileId, limit, userId))
+                .getLatestFileVersions(new GetLatestFileVersionsCommand(
+                        new FileId(fileId), new PageLimit(limit), new CallerId(callerId)))
                 .stream()
                 .map(FileVersionResponse::from)
                 .toList();
 
         if (markAccessed) {
-            recordFileAccessUseCase.recordAccess(new RecordFileAccessCommand(userId, fileId));
+            recordFileAccessUseCase.recordAccess(new RecordFileAccessCommand(
+                    new CallerId(callerId), new FileId(fileId)));
         }
         return ApiResponse.success(revisions);
     }

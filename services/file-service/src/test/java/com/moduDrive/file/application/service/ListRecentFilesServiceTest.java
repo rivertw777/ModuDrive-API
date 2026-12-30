@@ -9,14 +9,14 @@ import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileAccess;
-import com.moduDrive.file.domain.model.FileAccess.FileAccessFileId;
 import com.moduDrive.file.domain.model.FileAccess.FileAccessUserId;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace;
-import com.moduDrive.file.domain.model.Role;
-import com.moduDrive.file.domain.model.Namespace.NamespaceQuotaBytes;
-import com.moduDrive.file.domain.model.Namespace.NamespaceRootPath;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.RecentFileLimit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -56,7 +56,8 @@ class ListRecentFilesServiceTest {
 
     private final UUID userId = UUID.randomUUID();
     private final UUID ownNamespaceId = UUID.randomUUID();
-    private final ListRecentFilesCommand command = new ListRecentFilesCommand(userId, 20);
+    private final ListRecentFilesCommand command = new ListRecentFilesCommand(
+            new CallerId(userId), new RecentFileLimit(20));
 
     private File makeFile(UUID fileId, UUID namespaceId, FileStatus status) {
         return makeEntry(fileId, namespaceId, status, false);
@@ -64,19 +65,19 @@ class ListRecentFilesServiceTest {
 
     private File makeEntry(UUID fileId, UUID namespaceId, FileStatus status, boolean directory) {
         return File.withId(
-                new FileId(fileId), new FileNamespaceId(namespaceId),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
-                new FileOwnerId(UUID.randomUUID()), null, null, status, new FileIsDirectory(directory));
+                new FileId(fileId), new NamespaceId(namespaceId),
+                "report.pdf", "/1/docs",
+                new FileOwnerId(UUID.randomUUID()), null, null, status, directory);
     }
 
     private FileAccess makeAccess(UUID fileId) {
-        return FileAccess.of(new FileAccessUserId(userId), new FileAccessFileId(fileId), LocalDateTime.now());
+        return FileAccess.of(new FileAccessUserId(userId), new FileId(fileId), LocalDateTime.now());
     }
 
     private void givenOwnNamespace() {
         given(findNamespacePort.findByUserId(new NamespaceUserId(userId))).willReturn(Optional.of(
                 Namespace.withId(new Namespace.NamespaceId(ownNamespaceId), new NamespaceUserId(userId),
-                        new NamespaceRootPath("/" + userId), new NamespaceQuotaBytes(1_000_000L))));
+                        "/" + userId, 1_000_000L, 0L)));
     }
 
     @Nested
@@ -92,7 +93,7 @@ class ListRecentFilesServiceTest {
 
             given(findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, 20))
                     .willReturn(List.of(
-                            FileAccess.of(new FileAccessUserId(userId), new FileAccessFileId(activeFileId), accessedAt),
+                            FileAccess.of(new FileAccessUserId(userId), new FileId(activeFileId), accessedAt),
                             makeAccess(deletedFileId)));
             given(findFilePort.findFilesByIds(List.of(new FileId(activeFileId), new FileId(deletedFileId))))
                     .willReturn(List.of(makeFile(activeFileId, ownNamespaceId, FileStatus.UPLOADED), makeFile(deletedFileId, ownNamespaceId, FileStatus.TRASHED)));
@@ -168,7 +169,7 @@ class ListRecentFilesServiceTest {
                     .willReturn(List.of(makeAccess(sharedFileId)));
             given(findFilePort.findFilesByIds(List.of(new FileId(sharedFileId))))
                     .willReturn(List.of(shared));
-            given(fileAccessGuard.effectiveRoles(List.of(shared), userId)).willReturn(Map.of(shared.getId(), Role.VIEWER));
+            given(fileAccessGuard.effectiveRoles(List.of(shared), new CallerId(userId))).willReturn(Map.of(shared.getId(), Role.VIEWER));
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 
@@ -188,7 +189,7 @@ class ListRecentFilesServiceTest {
             given(findFilePort.findFilesByIds(List.of(new FileId(inheritedFileId))))
                     .willReturn(List.of(inherited));
             // 직접 공유 없이 상위 폴더의 공유로만 접근한다
-            given(fileAccessGuard.effectiveRoles(List.of(inherited), userId)).willReturn(Map.of(inherited.getId(), Role.EDITOR));
+            given(fileAccessGuard.effectiveRoles(List.of(inherited), new CallerId(userId))).willReturn(Map.of(inherited.getId(), Role.EDITOR));
 
             List<FileView> result = listRecentFilesService.listRecentFiles(command);
 

@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -37,7 +38,7 @@ class ShareFileControllerTest {
 
     private static final UUID FILE_ID = UUID.randomUUID();
     private static final String OWNER_ID = "11111111-1111-1111-1111-111111111111";
-    private static final String SHARED_WITH_USER_ID = "22222222-2222-2222-2222-222222222222";
+    private static final String GRANTEE_ID = "22222222-2222-2222-2222-222222222222";
     private static final String REQUEST_JSON = """
             {"email":"river@modudrive.com","role":"VIEWER"}
             """;
@@ -48,11 +49,8 @@ class ShareFileControllerTest {
 
         @Test
         void returnsFileShare() throws Exception {
-            FileShare share = FileShare.withId(
-                    new FileShareId(UUID.randomUUID()), new FileShareFileId(FILE_ID),
-                    new FileShareOwnerId(UUID.fromString(OWNER_ID)),
-                    new FileShareSharedWithUserId(UUID.fromString(SHARED_WITH_USER_ID)),
-                    new FileShareRole(Role.VIEWER));
+            FileShare share = aShare(UUID.randomUUID(), FILE_ID, UUID.fromString(OWNER_ID),
+                    UUID.fromString(GRANTEE_ID), Role.VIEWER);
             given(shareFileUseCase.shareFile(any(ShareFileCommand.class))).willReturn(Optional.of(share));
 
             mockMvc.perform(post("/api/v1/files/{fileId}/shares", FILE_ID)

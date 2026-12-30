@@ -6,6 +6,8 @@ import com.moduDrive.file.adapter.in.web.dto.FileScopeResponse;
 import com.moduDrive.file.adapter.in.web.dto.UpdateFileScopeRequest;
 import com.moduDrive.file.application.port.in.command.UpdateFileScopeCommand;
 import com.moduDrive.file.application.port.in.usecase.UpdateFileScopeUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,7 +30,8 @@ class UpdateFileScopeController {
             @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId,
             @Valid @RequestBody UpdateFileScopeRequest request) {
-        var command = new UpdateFileScopeCommand(fileId, callerId, request.scope(), request.role());
+        var command = new UpdateFileScopeCommand(
+                new FileId(fileId), new CallerId(callerId), request.scope(), request.role());
         var file = updateFileScopeUseCase.updateFileScope(command);
         return ApiResponse.success(FileScopeResponse.from(file));
     }

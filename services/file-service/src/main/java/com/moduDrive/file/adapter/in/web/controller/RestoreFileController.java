@@ -5,6 +5,8 @@ import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.file.adapter.in.web.dto.FileResponse;
 import com.moduDrive.file.application.port.in.command.RestoreFileCommand;
 import com.moduDrive.file.application.port.in.usecase.RestoreFileUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,7 +26,7 @@ class RestoreFileController {
     public ApiResponse<FileResponse> restoreFile(
             @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId) {
-        var file = restoreFileUseCase.restoreFile(new RestoreFileCommand(fileId, callerId));
+        var file = restoreFileUseCase.restoreFile(new RestoreFileCommand(new FileId(fileId), new CallerId(callerId)));
         return ApiResponse.success(FileResponse.from(file));
     }
 }

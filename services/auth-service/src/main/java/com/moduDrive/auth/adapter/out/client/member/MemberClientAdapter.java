@@ -1,12 +1,11 @@
 package com.moduDrive.auth.adapter.out.client.member;
 
 import com.moduDrive.auth.application.port.out.AuthenticateMemberPort;
-import com.moduDrive.auth.exception.AuthExceptionCase;
 import com.moduDrive.auth.domain.model.MemberAuthData;
 import com.moduDrive.auth.domain.model.MemberAuthData.MemberId;
-import com.moduDrive.auth.domain.model.MemberAuthData.MemberRoles;
 import com.moduDrive.auth.domain.vo.MemberEmail;
 import com.moduDrive.auth.domain.vo.MemberPassword;
+import com.moduDrive.auth.exception.AuthExceptionCase;
 import com.moduDrive.common.api.dto.member.AuthenticateMemberRequest;
 import com.moduDrive.common.api.dto.member.AuthenticateMemberResponse;
 import com.moduDrive.common.core.exception.BusinessException;
@@ -38,7 +37,7 @@ class MemberClientAdapter implements AuthenticateMemberPort {
 
         return MemberAuthData.create(
                 new MemberId(response.id()),
-                new MemberRoles(response.roles())
+                response.roles()
         );
     }
 }

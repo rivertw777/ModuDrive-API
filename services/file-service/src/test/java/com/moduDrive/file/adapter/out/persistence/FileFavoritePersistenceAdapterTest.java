@@ -1,9 +1,13 @@
 package com.moduDrive.file.adapter.out.persistence;
 
+import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.infrastructure.jpa.config.AuditingConfig;
 import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.application.port.out.FileFavoritePort.FavoriteEntry;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.vo.MemberId;
+import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,12 +43,12 @@ class FileFavoritePersistenceAdapterTest {
         void favoriteIsIdempotentAndUnfavoriteClears() {
             UUID fileId = UUID.randomUUID();
 
-            fileFavoritePersistenceAdapter.favorite(userId, fileId);
-            fileFavoritePersistenceAdapter.favorite(userId, fileId);
-            assertThat(fileFavoritePersistenceAdapter.isFavorite(userId, fileId)).isTrue();
+            fileFavoritePersistenceAdapter.favorite(new MemberId(userId), new FileId(fileId));
+            fileFavoritePersistenceAdapter.favorite(new MemberId(userId), new FileId(fileId));
+            assertThat(fileFavoritePersistenceAdapter.isFavorite(new MemberId(userId), new FileId(fileId))).isTrue();
 
-            fileFavoritePersistenceAdapter.unfavorite(userId, fileId);
-            assertThat(fileFavoritePersistenceAdapter.isFavorite(userId, fileId)).isFalse();
+            fileFavoritePersistenceAdapter.unfavorite(new MemberId(userId), new FileId(fileId));
+            assertThat(fileFavoritePersistenceAdapter.isFavorite(new MemberId(userId), new FileId(fileId))).isFalse();
         }
     }
 
@@ -55,7 +59,7 @@ class FileFavoritePersistenceAdapterTest {
         private UUID starred(FileStatus status) {
             UUID fileId = fileRepository.save(new FileJpaEntity(
                     UUID.randomUUID(), UUID.randomUUID() + ".txt", "/", UUID.randomUUID(), status, false)).getId();
-            fileFavoritePersistenceAdapter.favorite(userId, fileId);
+            fileFavoritePersistenceAdapter.favorite(new MemberId(userId), new FileId(fileId));
             return fileId;
         }
 
@@ -80,7 +84,8 @@ class FileFavoritePersistenceAdapterTest {
         @DisplayName("변조된 커서는 거부한다")
         void rejectsATamperedCursor() {
             assertThatThrownBy(() -> fileFavoritePersistenceAdapter.findFavoritesPage(userId, "not-a-cursor", 2))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getExceptionCase()).isEqualTo(FileExceptionCase.INVALID_CURSOR));
         }
 
         @Test

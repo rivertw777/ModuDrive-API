@@ -6,6 +6,8 @@ import com.moduDrive.file.application.port.in.usecase.ArchiveEntry;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.vo.PublicFileId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,9 +32,9 @@ class ResolvePublicArchiveEntriesServiceTest {
     @Mock private ArchiveEntryCollector archiveEntryCollector;
     @InjectMocks private ResolvePublicArchiveEntriesService resolvePublicArchiveEntriesService;
 
-    private final File folder = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-            new FileName("shared"), new FilePath("/"), new FileOwnerId(UUID.randomUUID()),
-            null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+    private final File folder = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+            "shared", "/", new FileOwnerId(UUID.randomUUID()),
+            null, null, FileStatus.UPLOADED, true);
 
     @Nested
     @DisplayName("링크로 열리는 항목이면")
@@ -46,7 +48,7 @@ class ResolvePublicArchiveEntriesServiceTest {
             given(archiveEntryCollector.collect(List.of(folder))).willReturn(laidOut);
 
             List<ArchiveEntry> result = resolvePublicArchiveEntriesService.resolvePublicArchiveEntries(
-                    new ResolvePublicArchiveEntriesCommand(List.of(id), "k"));
+                    new ResolvePublicArchiveEntriesCommand(List.of(new PublicFileId(id)), "k"));
 
             assertThat(result).isEqualTo(laidOut);
         }
@@ -62,7 +64,7 @@ class ResolvePublicArchiveEntriesServiceTest {
                     .willThrow(new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
 
             Throwable thrown = catchThrowable(() -> resolvePublicArchiveEntriesService.resolvePublicArchiveEntries(
-                    new ResolvePublicArchiveEntriesCommand(List.of("nope"), null)));
+                    new ResolvePublicArchiveEntriesCommand(List.of(new PublicFileId("nope")), null)));
 
             assertThat(((BusinessException) thrown).getExceptionCase()).isEqualTo(FileExceptionCase.FILE_NOT_FOUND);
             then(archiveEntryCollector).shouldHaveNoInteractions();

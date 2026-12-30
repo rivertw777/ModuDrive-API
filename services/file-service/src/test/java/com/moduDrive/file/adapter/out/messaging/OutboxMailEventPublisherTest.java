@@ -3,6 +3,7 @@ package com.moduDrive.file.adapter.out.messaging;
 import com.moduDrive.common.event.file.FileQueues;
 import com.moduDrive.common.event.file.ShareInviteMailRequested;
 import com.moduDrive.common.infrastructure.messaging.outbox.OutboxEventRecorder;
+import com.moduDrive.file.domain.model.File.FileId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class OutboxMailEventPublisherTest {
             UUID fileId = UUID.randomUUID();
 
             publisher.publishShareInviteRequested(
-                    fileId, "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", "홍길동",
+                    new FileId(fileId), "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", "홍길동",
                     "owner@modudrive.com", "확인 부탁드려요", null);
 
             then(outboxEventRecorder).should().record(
@@ -47,7 +48,7 @@ class OutboxMailEventPublisherTest {
             UUID inviteToken = UUID.randomUUID();
 
             publisher.publishShareInviteRequested(
-                    fileId, "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", "홍길동",
+                    new FileId(fileId), "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", "홍길동",
                     "owner@modudrive.com", null, inviteToken);
 
             then(outboxEventRecorder).should().record(

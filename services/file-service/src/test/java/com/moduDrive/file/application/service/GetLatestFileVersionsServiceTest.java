@@ -1,6 +1,5 @@
 package com.moduDrive.file.application.service;
 
-import com.moduDrive.file.fixture.FileVersionTestFixture;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.in.command.GetLatestFileVersionsCommand;
 import com.moduDrive.file.application.port.out.FindFilePort;
@@ -10,8 +9,12 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.FileVersion.*;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.PageLimit;
 import com.moduDrive.file.exception.FileExceptionCase;
+import com.moduDrive.file.fixture.FileVersionTestFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,11 +45,12 @@ class GetLatestFileVersionsServiceTest {
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
-    private final GetLatestFileVersionsCommand command = new GetLatestFileVersionsCommand(fileId, 1, callerId);
+    private final GetLatestFileVersionsCommand command = new GetLatestFileVersionsCommand(
+            new FileId(fileId), new PageLimit(1), new CallerId(callerId));
 
-    private final File file = File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-            new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(UUID.randomUUID()),
-            null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+    private final File file = File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+            "report.pdf", "/1", new FileOwnerId(UUID.randomUUID()),
+            null, null, FileStatus.UPLOADED, false);
 
     @Nested
     @DisplayName("파일이 존재하고 접근 권한이 있을 때")
@@ -90,7 +94,7 @@ class GetLatestFileVersionsServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requirePermission(any(File.class), eq(callerId), eq(Permission.DOWNLOAD));
+                    .given(fileAccessGuard).requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.DOWNLOAD));
 
             Throwable thrown = catchThrowable(() -> getLatestFileVersionsService.getLatestFileVersions(command));
 

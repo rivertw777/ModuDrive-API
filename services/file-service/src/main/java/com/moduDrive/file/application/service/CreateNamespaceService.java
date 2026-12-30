@@ -6,7 +6,7 @@ import com.moduDrive.file.application.port.in.usecase.CreateNamespaceUseCase;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.application.port.out.SaveNamespacePort;
 import com.moduDrive.file.domain.model.Namespace;
-import com.moduDrive.file.domain.model.Namespace.NamespaceQuotaBytes;
+import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,8 +30,8 @@ class CreateNamespaceService implements CreateNamespaceUseCase {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Override
     public Namespace createNamespace(CreateNamespaceCommand command) {
-        return findNamespacePort.findByUserId(command.getUserId())
+        return findNamespacePort.findByUserId(new NamespaceUserId(command.getMemberId().value()))
                 .orElseGet(() -> saveNamespacePort.saveNamespace(
-                        Namespace.create(command.getUserId(), new NamespaceQuotaBytes(defaultQuotaBytes))));
+                        Namespace.create(new NamespaceUserId(command.getMemberId().value()), defaultQuotaBytes)));
     }
 }

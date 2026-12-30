@@ -15,10 +15,10 @@ public class MemberAuthData {
     private final List<String> memberRoles;
 
     public static MemberAuthData create(MemberId memberId,
-                                        MemberRoles memberRoles) {
+                                        List<String> memberRoles) {
         return new MemberAuthData(
                 memberId.idValue,
-                memberRoles.roleValues
+                memberRoles
         );
     }
 
@@ -28,14 +28,6 @@ public class MemberAuthData {
             this.idValue = value;
         }
         String idValue;
-    }
-
-    @Value
-    public static class MemberRoles {
-        public MemberRoles(List<String> values) {
-            this.roleValues = values;
-        }
-        List<String> roleValues;
     }
 
 }

@@ -6,6 +6,9 @@ import com.moduDrive.file.adapter.in.web.dto.FileResponse;
 import com.moduDrive.file.adapter.in.web.dto.RenameFileRequest;
 import com.moduDrive.file.application.port.in.command.RenameFileCommand;
 import com.moduDrive.file.application.port.in.usecase.RenameFileUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.File.FileName;
+import com.moduDrive.file.domain.vo.CallerId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -28,7 +31,7 @@ class RenameFileController {
             @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId,
             @Valid @RequestBody RenameFileRequest request) {
-        var command = new RenameFileCommand(fileId, callerId, request.name());
+        var command = new RenameFileCommand(new FileId(fileId), new CallerId(callerId), new FileName(request.name()));
         var file = renameFileUseCase.renameFile(command);
         return ApiResponse.success(FileResponse.from(file));
     }

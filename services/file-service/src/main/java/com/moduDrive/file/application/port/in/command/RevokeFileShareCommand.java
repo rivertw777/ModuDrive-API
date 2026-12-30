@@ -1,21 +1,31 @@
 package com.moduDrive.file.application.port.in.command;
 
+import com.moduDrive.common.core.validation.SelfValidating;
 import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileShare.FileShareId;
+import com.moduDrive.file.domain.vo.CallerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class RevokeFileShareCommand {
+@EqualsAndHashCode(callSuper = false)
+public class RevokeFileShareCommand extends SelfValidating<RevokeFileShareCommand> {
 
+    @NotNull
     private final FileId fileId;
-    private final FileShareId shareId;
-    private final UUID callerId;
 
-    public RevokeFileShareCommand(UUID fileId, UUID shareId, UUID callerId) {
-        this.fileId = new FileId(fileId);
-        this.shareId = new FileShareId(shareId);
+    @NotNull
+    private final FileShareId shareId;
+
+    @NotNull
+    private final CallerId callerId;
+
+    public RevokeFileShareCommand(FileId fileId, FileShareId shareId, CallerId callerId) {
+        this.fileId = fileId;
+        this.shareId = shareId;
         this.callerId = callerId;
+        this.validateSelf();
     }
 }

@@ -1,12 +1,13 @@
 package com.moduDrive.mail.adapter.out.mail;
 
-import com.moduDrive.mail.application.port.out.MailRejectedException;
+import com.moduDrive.mail.exception.MailRejectedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
-import java.io.UnsupportedEncodingException;
-import java.util.Map;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.MimeMessageHelper;
+
+import java.io.UnsupportedEncodingException;
+import java.util.Map;
 
 final class HtmlMime {
 

@@ -3,6 +3,7 @@ package com.moduDrive.auth.adapter.in.web.controller;
 import com.moduDrive.auth.adapter.in.web.dto.VerifyLoginRequest;
 import com.moduDrive.auth.application.port.in.command.VerifyLoginCommand;
 import com.moduDrive.auth.application.port.in.usecase.VerifyLoginUseCase;
+import com.moduDrive.auth.domain.vo.VerificationCode;
 import com.moduDrive.auth.exception.AuthExceptionCase;
 import com.moduDrive.common.core.annotation.WebAdapter;
 import com.moduDrive.common.core.exception.BusinessException;
@@ -32,7 +33,7 @@ class VerifyLoginController {
                 .orElseThrow(() -> new BusinessException(AuthExceptionCase.LOGIN_VERIFICATION_EXPIRED));
         val command = new VerifyLoginCommand(
                 challengeId,
-                request.code(),
+                new VerificationCode(request.code()),
                 sessionCookieFactory.readDeviceId(httpServletRequest).orElse(null),
                 sessionCookieFactory.readSessionId(httpServletRequest).orElse(null)
         );

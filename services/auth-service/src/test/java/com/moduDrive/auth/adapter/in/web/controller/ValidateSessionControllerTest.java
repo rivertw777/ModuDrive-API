@@ -38,7 +38,8 @@ class ValidateSessionControllerTest {
 
         @Test
         void returnsMemberIdAndRoles() throws Exception {
-            given(validateSessionUseCase.validateSession(new ValidateSessionCommand(new SessionId("session-id"), false)))
+            given(validateSessionUseCase.validateSession(new ValidateSessionCommand(
+                    new SessionId("session-id"), false)))
                     .willReturn(MemberAuthDataTestFixture.aMemberAuthData());
 
             mockMvc.perform(post("/internal/v1/auth/sessions/validate")
@@ -58,7 +59,8 @@ class ValidateSessionControllerTest {
 
         @Test
         void returnsUnauthorized() throws Exception {
-            given(validateSessionUseCase.validateSession(new ValidateSessionCommand(new SessionId("session-id"), true)))
+            given(validateSessionUseCase.validateSession(new ValidateSessionCommand(
+                    new SessionId("session-id"), true)))
                     .willThrow(new BusinessException(AuthExceptionCase.SESSION_NOT_FOUND));
 
             mockMvc.perform(post("/internal/v1/auth/sessions/validate")

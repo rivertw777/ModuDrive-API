@@ -35,9 +35,7 @@ class MoveFileService implements MoveFileUseCase {
         }
 
         String oldFullPath = file.fullPath();
-        String newParentPath = command.getPath().value();
-
-        if (file.isDirectory() && (newParentPath.equals(oldFullPath) || newParentPath.startsWith(oldFullPath + "/"))) {
+        if (!file.canMoveTo(command.getPath())) {
             throw new BusinessException(FileExceptionCase.INVALID_MOVE_TARGET);
         }
 

@@ -5,6 +5,9 @@ import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.file.adapter.in.web.dto.FileVersionResponse;
 import com.moduDrive.file.application.port.in.command.GetFileRevisionsCommand;
 import com.moduDrive.file.application.port.in.usecase.GetFileRevisionsUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.PageLimit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,7 +31,8 @@ class GetFileRevisionsController {
             @PathVariable UUID fileId,
             @RequestParam(defaultValue = "20") int limit) {
         List<FileVersionResponse> revisions = getFileRevisionsUseCase
-                .getFileRevisions(new GetFileRevisionsCommand(fileId, callerId, limit))
+                .getFileRevisions(new GetFileRevisionsCommand(
+                        new FileId(fileId), new CallerId(callerId), new PageLimit(limit)))
                 .stream()
                 .map(FileVersionResponse::from)
                 .toList();

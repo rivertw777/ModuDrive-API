@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
@@ -67,6 +68,33 @@ class SignUpMemberControllerTest {
                     .andExpect(status().isBadRequest());
 
             then(signUpMemberUseCase).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
+    @DisplayName("비밀번호가 BCrypt 한도인 72바이트 근처일 때")
+    class WhenPasswordIsNearTheBcryptLimit {
+
+        private ResultActions signUpWith(String password) throws Exception {
+            return mockMvc.perform(post("/api/v1/member/sign-up")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name":"river","email":"river@modudrive.com","password":"%s"}
+                            """.formatted(password)));
+        }
+
+        @Test
+        void rejectsMoreThan72BytesBeforeTheUseCaseRuns() throws Exception {
+            signUpWith("가".repeat(25))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("비밀번호가 너무 깁니다. 영문은 72자, 한글은 24자까지 쓸 수 있습니다"));
+
+            then(signUpMemberUseCase).shouldHaveNoInteractions();
+        }
+
+        @Test
+        void acceptsExactly72Bytes() throws Exception {
+            signUpWith("가".repeat(24)).andExpect(status().isOk());
         }
     }
 

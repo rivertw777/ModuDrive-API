@@ -1,6 +1,5 @@
 package com.moduDrive.file.application.service;
 
-import com.moduDrive.file.fixture.FileVersionTestFixture;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.in.usecase.ArchiveEntry;
 import com.moduDrive.file.application.port.out.FindFilePort;
@@ -12,6 +11,7 @@ import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.FileVersion.*;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
+import com.moduDrive.file.fixture.FileVersionTestFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -40,14 +40,14 @@ class ArchiveEntryCollectorTest {
     private static final UUID NAMESPACE = UUID.randomUUID();
 
     private static File file(String path, String name, UUID versionId, FileStatus status) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(NAMESPACE), new FileName(name),
-                new FilePath(path), new FileOwnerId(UUID.randomUUID()),
-                versionId == null ? null : new FileCurrentVersionId(versionId), null, status, new FileIsDirectory(false));
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(NAMESPACE), name,
+                path, new FileOwnerId(UUID.randomUUID()),
+                versionId == null ? null : new FileCurrentVersionId(versionId), null, status, false);
     }
 
     private static File dir(String path, String name, FileStatus status) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(NAMESPACE), new FileName(name),
-                new FilePath(path), new FileOwnerId(UUID.randomUUID()), null, null, status, new FileIsDirectory(true));
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(NAMESPACE), name,
+                path, new FileOwnerId(UUID.randomUUID()), null, null, status, true);
     }
 
     private static FileVersion version(UUID id, File file) {

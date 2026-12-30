@@ -1,7 +1,7 @@
 package com.moduDrive.mail.adapter.out.mail;
 
-import com.moduDrive.mail.application.port.out.MailOutcomeUnknownException;
-import com.moduDrive.mail.application.port.out.MailRejectedException;
+import com.moduDrive.mail.exception.MailOutcomeUnknownException;
+import com.moduDrive.mail.exception.MailRejectedException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

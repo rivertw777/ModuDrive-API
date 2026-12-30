@@ -7,7 +7,6 @@ import com.moduDrive.file.application.port.in.usecase.ArchiveEntry;
 import com.moduDrive.file.application.port.in.usecase.ResolveArchiveEntriesUseCase;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.domain.model.File;
-import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.Permission;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +28,7 @@ class ResolveArchiveEntriesService implements ResolveArchiveEntriesUseCase {
     public List<ArchiveEntry> resolveArchiveEntries(ResolveArchiveEntriesCommand command) {
         List<File> roots = command.getFileIds().stream().distinct()
                 .map(id -> {
-                    File file = findFilePort.findById(new FileId(id))
+                    File file = findFilePort.findById(id)
                             .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
                     fileAccessGuard.requirePermission(file, command.getCallerId(), Permission.DOWNLOAD);
                     return file;

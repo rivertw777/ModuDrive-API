@@ -50,15 +50,15 @@ class PresignBlockUploadsService implements PresignBlockUploadsUseCase {
             }
         }
 
-        if (!recordUploadedBlockPort.tryCountUploads(command.getUserId(), blocks.size(), uploadLimit)) {
+        if (!recordUploadedBlockPort.tryCountUploads(command.getCallerId().value(), blocks.size(), uploadLimit)) {
             throw new BusinessException(StorageExceptionCase.UPLOAD_LIMIT_EXCEEDED);
         }
 
-        recordUploadedBlockPort.scheduleSweep(command.getUserId(), blocks.stream().map(Block::hash).toList());
+        recordUploadedBlockPort.scheduleSweep(command.getCallerId().value(), blocks.stream().map(Block::hash).toList());
         List<String> urls = new ArrayList<>(blocks.size());
         for (Block block : blocks) {
             urls.add(presignBlockUploadPort.presignUpload(
-                    Blocks.key(command.getUserId(), block.hash()), block.size(), block.hash()));
+                    Blocks.key(command.getCallerId().value(), block.hash()), block.size(), block.hash()));
         }
         return urls;
     }

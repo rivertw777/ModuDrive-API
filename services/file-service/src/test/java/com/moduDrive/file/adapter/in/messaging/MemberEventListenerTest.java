@@ -49,11 +49,11 @@ class MemberEventListenerTest {
 
             InOrder order = inOrder(createNamespaceUseCase, claimPendingFileSharesUseCase);
             order.verify(createNamespaceUseCase).createNamespace(argThat(
-                    (CreateNamespaceCommand c) -> c.getUserId().value().equals(memberId)));
+                    (CreateNamespaceCommand c) -> c.getMemberId().value().equals(memberId)));
             order.verify(claimPendingFileSharesUseCase).claimPendingFileShares(any());
             then(claimPendingFileSharesUseCase).should().claimPendingFileShares(argThat(
-                    (ClaimPendingFileSharesCommand c) -> c.getMemberId().equals(memberId)
-                            && c.getGranteeEmail().equals("river@modudrive.com")));
+                    (ClaimPendingFileSharesCommand c) -> c.getMemberId().value().equals(memberId)
+                            && c.getGranteeEmail().value().equals("river@modudrive.com")));
             then(processedEvents).should().markProcessed(MemberQueues.SIGNED_UP, "outbox-1");
         }
     }

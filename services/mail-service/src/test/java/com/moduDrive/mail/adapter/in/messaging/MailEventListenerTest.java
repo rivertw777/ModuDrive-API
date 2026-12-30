@@ -7,12 +7,12 @@ import com.moduDrive.common.event.member.SignUpVerificationMailRequested;
 import com.moduDrive.common.infrastructure.messaging.PermanentConsumeException;
 import com.moduDrive.common.infrastructure.messaging.RetryLaterException;
 import com.moduDrive.common.infrastructure.messaging.idempotency.ProcessedEvents;
-import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand.Purpose;
 import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand;
+import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand.Purpose;
 import com.moduDrive.mail.application.port.in.usecase.SendShareInviteMailUseCase;
 import com.moduDrive.mail.application.port.in.usecase.SendVerificationMailUseCase;
-import com.moduDrive.mail.application.port.out.MailOutcomeUnknownException;
-import com.moduDrive.mail.application.port.out.MailRejectedException;
+import com.moduDrive.mail.exception.MailOutcomeUnknownException;
+import com.moduDrive.mail.exception.MailRejectedException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -114,7 +114,7 @@ class MailEventListenerTest {
 
             ArgumentCaptor<SendVerificationMailCommand> captor = ArgumentCaptor.forClass(SendVerificationMailCommand.class);
             then(sendVerificationMailUseCase).should().sendVerificationMail(captor.capture());
-            assertThat(captor.getValue().getDeliveryId())
+            assertThat(captor.getValue().getDeliveryId().value())
                     .isEqualTo(MemberQueues.SIGN_UP_VERIFICATION_MAIL_REQUESTED + "_outbox-1");
         }
     }

@@ -6,7 +6,6 @@ import com.moduDrive.file.application.port.in.usecase.CursorPage;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileAccess;
-import com.moduDrive.file.domain.model.FileAccess.FileAccessFileId;
 import com.moduDrive.file.domain.model.FileAccess.FileAccessUserId;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.*;
@@ -115,6 +114,16 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
+        @DisplayName("지금의 이름 규칙에 맞지 않는 예전 행도 읽는다")
+        void readsARowThatBreaksTheCurrentNameRule() {
+            save("/1/docs", "a\\b");
+
+            var result = filePersistenceAdapter.findActiveByNamespaceIdAndPathAndName(namespaceId, "/1/docs", "a\\b");
+
+            assertThat(result).get().extracting(File::getName).isEqualTo("a\\b");
+        }
+
+        @Test
         @DisplayName("이름이 다르면 찾지 못한다")
         void findsNothingForADifferentName() {
             save("/1/docs", "report.pdf");
@@ -201,7 +210,7 @@ class FilePersistenceAdapterTest {
         }
 
         private File directory(String path, String name) {
-            return File.createDirectory(new FileNamespaceId(namespaceIdValue), new FileName(name), new FilePath(path),
+            return File.createDirectory(new NamespaceId(namespaceIdValue), new FileName(name), new FilePath(path),
                     new FileOwnerId(UUID.randomUUID()));
         }
 
@@ -249,14 +258,14 @@ class FilePersistenceAdapterTest {
         @DisplayName("여러 파일을 한 번에 저장하면 새 파일은 만들고 있던 파일은 바꿔, 준 순서대로 돌려준다")
         void savesManyFilesInOrder() {
             File existing = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("a.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("a.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
             UUID versionId = UUID.randomUUID();
             existing.markUploaded(versionId, 7L);
 
             var saved = filePersistenceAdapter.saveFiles(List.of(existing, File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("b.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false))));
+                    new NamespaceId(namespaceIdValue), new FileName("b.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false)));
 
             assertThat(saved).extracting(File::getName).containsExactly("a.pdf", "b.pdf");
             assertThat(saved.get(1).getId()).isNotNull();
@@ -267,11 +276,11 @@ class FilePersistenceAdapterTest {
         @DisplayName("여러 파일의 현재 버전과 크기를 한 문장으로 바꾼다")
         void marksManyFilesUploaded() {
             File a = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("a.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("a.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
             File b = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("b.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("b.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
             UUID versionA = UUID.randomUUID();
             UUID versionB = UUID.randomUUID();
             a.markUploaded(versionA, 7L);
@@ -293,10 +302,10 @@ class FilePersistenceAdapterTest {
             save("/1/docs", "a.pdf");
 
             Throwable thrown = catchThrowable(() -> filePersistenceAdapter.saveFiles(List.of(
-                    File.create(new FileNamespaceId(namespaceIdValue), new FileName("b.pdf"),
-                            new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)),
-                    File.create(new FileNamespaceId(namespaceIdValue), new FileName("a.pdf"),
-                            new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)))));
+                    File.create(new NamespaceId(namespaceIdValue), new FileName("b.pdf"),
+                            new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false),
+                    File.create(new NamespaceId(namespaceIdValue), new FileName("a.pdf"),
+                            new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false))));
 
             assertThat(thrown)
                     .isInstanceOf(BusinessException.class)
@@ -308,12 +317,12 @@ class FilePersistenceAdapterTest {
         @DisplayName("같은 자리에 두 번째 활성 파일을 저장하면 DB 유니크 제약 위반이 비즈니스 예외로 변환된다")
         void translatesUniqueConstraintViolationToBusinessException() {
             filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("report.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("report.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
 
             Throwable thrown = catchThrowable(() -> filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("report.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false))));
+                    new NamespaceId(namespaceIdValue), new FileName("report.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false)));
 
             assertThat(thrown)
                     .isInstanceOf(BusinessException.class)
@@ -327,8 +336,8 @@ class FilePersistenceAdapterTest {
             save("/1/docs", "report.pdf", FileStatus.TRASHED);
 
             File saved = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("report.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("report.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
 
             assertThat(saved.getId()).isNotNull();
         }
@@ -339,8 +348,8 @@ class FilePersistenceAdapterTest {
             save("/1/docs", "report.pdf", FileStatus.DELETED);
 
             File saved = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("report.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("report.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
 
             assertThat(saved.getId()).isNotNull();
         }
@@ -349,11 +358,11 @@ class FilePersistenceAdapterTest {
         @DisplayName("update 경로(rename/move/restore)로 다른 활성 파일의 슬롯을 밟아도 비즈니스 예외로 변환된다: 원본 SQL 예외가 새지 않는다")
         void translatesUniqueConstraintViolationOnUpdateToo() {
             filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("report.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("report.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
             File other = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("draft.pdf"),
-                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("draft.pdf"),
+                    new FilePath("/1/docs"), new FileOwnerId(UUID.randomUUID()), false));
             other.rename(new FileName("report.pdf"));
 
             Throwable thrown = catchThrowable(() -> filePersistenceAdapter.saveFile(other));
@@ -373,8 +382,8 @@ class FilePersistenceAdapterTest {
         @DisplayName("LINK로 전환한 파일은 scope/뷰어 role이 그대로 다시 조회된다")
         void roundTripsAccessScopeAndLinkRole() {
             File saved = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("public.pdf"),
-                    new FilePath("/1"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("public.pdf"),
+                    new FilePath("/1"), new FileOwnerId(UUID.randomUUID()), false));
             saved.enableLinkSharing();
             File linked = filePersistenceAdapter.saveFile(saved);
 
@@ -389,8 +398,8 @@ class FilePersistenceAdapterTest {
         @DisplayName("RESTRICTED로 되돌리면 scope/role이 함께 사라진다")
         void clearsScopeOnRestricted() {
             File saved = filePersistenceAdapter.saveFile(File.create(
-                    new FileNamespaceId(namespaceIdValue), new FileName("was-public.pdf"),
-                    new FilePath("/1"), new FileOwnerId(UUID.randomUUID()), new FileIsDirectory(false)));
+                    new NamespaceId(namespaceIdValue), new FileName("was-public.pdf"),
+                    new FilePath("/1"), new FileOwnerId(UUID.randomUUID()), false));
             saved.enableLinkSharing();
             File linked = filePersistenceAdapter.saveFile(saved);
             linked.disableLinkSharing();
@@ -417,16 +426,16 @@ class FilePersistenceAdapterTest {
             FileId fileId = new FileId(fileIdValue);
 
             FileShare created = fileSharePersistenceAdapter.saveFileShare(FileShare.create(
-                    new FileShareFileId(fileIdValue), new FileShareOwnerId(ownerIdValue),
-                    new FileShareSharedWithUserId(granteeId), new FileShareRole(Role.VIEWER)));
+                    new FileId(fileIdValue), new FileShareOwnerId(ownerIdValue),
+                    new FileShareGranteeId(granteeId), new FileShareRole(Role.VIEWER)));
 
             created.changeRole(new FileShareRole(Role.EDITOR));
             fileSharePersistenceAdapter.saveFileShare(created);
 
             assertThat(fileSharePersistenceAdapter.findByFileId(fileId)).hasSize(1);
-            assertThat(fileSharePersistenceAdapter.findBySharedWithUserIdAndFileIdIn(granteeId, List.of(fileId)))
+            assertThat(fileSharePersistenceAdapter.findByGranteeIdAndFileIdIn(granteeId, List.of(fileId)))
                     .extracting(FileShare::getRole).containsExactly(Role.EDITOR);
-            assertThat(fileSharePersistenceAdapter.existsByFileIdAndSharedWithUserId(fileId, granteeId)).isTrue();
+            assertThat(fileSharePersistenceAdapter.existsByFileIdAndGranteeId(fileId, granteeId)).isTrue();
         }
 
         @Test
@@ -442,8 +451,8 @@ class FilePersistenceAdapterTest {
                 fileIds.add(id);
             }
 
-            CursorPage<FileShare> page = fileSharePersistenceAdapter.findSharedWithUserPage(granteeId, null, 2);
-            CursorPage<FileShare> last = fileSharePersistenceAdapter.findSharedWithUserPage(granteeId, page.nextCursor(), 2);
+            CursorPage<FileShare> page = fileSharePersistenceAdapter.findPageByGranteeId(granteeId, null, 2);
+            CursorPage<FileShare> last = fileSharePersistenceAdapter.findPageByGranteeId(granteeId, page.nextCursor(), 2);
 
             assertThat(page.content()).extracting(FileShare::getFileId).containsExactly(fileIds.get(3), fileIds.get(1));
             assertThat(last.content()).extracting(FileShare::getFileId).containsExactly(fileIds.get(0));
@@ -467,7 +476,7 @@ class FilePersistenceAdapterTest {
             List<UUID> seen = new ArrayList<>();
             String cursor = null;
             do {
-                CursorPage<FileShare> page = fileSharePersistenceAdapter.findSharedWithUserPage(granteeId, cursor, 2);
+                CursorPage<FileShare> page = fileSharePersistenceAdapter.findPageByGranteeId(granteeId, cursor, 2);
                 page.content().forEach(share -> seen.add(share.getFileId()));
                 cursor = page.nextCursor();
             } while (cursor != null);
@@ -534,10 +543,10 @@ class FilePersistenceAdapterTest {
             FileId fileId = new FileId(fileIdValue);
 
             FileShare created = fileSharePersistenceAdapter.saveFileShare(FileShare.createPending(
-                    new FileShareFileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
+                    new FileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
                     new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER)));
 
-            assertThat(created.getSharedWithUserId()).isNull();
+            assertThat(created.getGranteeId()).isNull();
             assertThat(created.getToken()).isNotNull();
             assertThat(fileSharePersistenceAdapter.existsByFileIdAndGranteeEmail(fileId, "guest@example.com")).isTrue();
             assertThat(fileSharePersistenceAdapter.findByToken(created.getToken()))
@@ -550,7 +559,7 @@ class FilePersistenceAdapterTest {
             UUID fileIdValue = UUID.randomUUID();
             UUID memberId = UUID.randomUUID();
             FileShare created = fileSharePersistenceAdapter.saveFileShare(FileShare.createPending(
-                    new FileShareFileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
+                    new FileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
                     new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER)));
 
             UUID token = created.getToken();
@@ -558,7 +567,7 @@ class FilePersistenceAdapterTest {
             fileSharePersistenceAdapter.saveFileShare(created);
 
             assertThat(fileSharePersistenceAdapter.findPendingByGranteeEmail("guest@example.com")).isEmpty();
-            assertThat(fileSharePersistenceAdapter.findBySharedWithUserIdAndFileIdIn(memberId, List.of(new FileId(fileIdValue))))
+            assertThat(fileSharePersistenceAdapter.findByGranteeIdAndFileIdIn(memberId, List.of(new FileId(fileIdValue))))
                     .extracting(FileShare::getRole).containsExactly(Role.VIEWER);
             assertThat(fileSharePersistenceAdapter.findByToken(token)).isPresent();
             // claim()이 granteeEmail을 지우며 RevokeFileShareService가 이 동작에 의존한다
@@ -570,10 +579,10 @@ class FilePersistenceAdapterTest {
         @DisplayName("다른 파일의 대기 공유는 클레임 대상에서 제외된다")
         void findsPendingSharesOnlyForTheGivenEmail() {
             fileSharePersistenceAdapter.saveFileShare(FileShare.createPending(
-                    new FileShareFileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
+                    new FileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
                     new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER)));
             fileSharePersistenceAdapter.saveFileShare(FileShare.createPending(
-                    new FileShareFileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
+                    new FileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
                     new FileShareGranteeEmail("someone-else@example.com"), new FileShareRole(Role.VIEWER)));
 
             assertThat(fileSharePersistenceAdapter.findPendingByGranteeEmail("guest@example.com")).hasSize(1);
@@ -602,7 +611,7 @@ class FilePersistenceAdapterTest {
             springDataFileShareRepository.save(new FileShareJpaEntity(unrelated, UUID.randomUUID(), grantee, Role.EDITOR));
             springDataFileShareRepository.save(new FileShareJpaEntity(parent, UUID.randomUUID(), UUID.randomUUID(), Role.EDITOR));
 
-            List<FileShare> grants = fileSharePersistenceAdapter.findBySharedWithUserIdAndFileIdIn(
+            List<FileShare> grants = fileSharePersistenceAdapter.findByGranteeIdAndFileIdIn(
                     grantee, List.of(new FileId(parent), new FileId(child)));
 
             assertThat(grants).extracting(FileShare::getFileId).containsExactlyInAnyOrder(parent, child);
@@ -614,8 +623,8 @@ class FilePersistenceAdapterTest {
             UUID fileIdValue = UUID.randomUUID();
             UUID granteeId = UUID.randomUUID();
             FileShare created = fileSharePersistenceAdapter.saveFileShare(FileShare.create(
-                    new FileShareFileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
-                    new FileShareSharedWithUserId(granteeId), new FileShareRole(Role.VIEWER)));
+                    new FileId(fileIdValue), new FileShareOwnerId(UUID.randomUUID()),
+                    new FileShareGranteeId(granteeId), new FileShareRole(Role.VIEWER)));
 
             fileSharePersistenceAdapter.deleteFileShares(List.of(new FileShareId(created.getId()), new FileShareId(UUID.randomUUID())));
             fileSharePersistenceAdapter.deleteFileShares(List.of());
@@ -647,9 +656,9 @@ class FilePersistenceAdapterTest {
 
         private com.moduDrive.file.domain.model.FileVersion newVersion(UUID fileId, long size, List<String> hashes) {
             return com.moduDrive.file.domain.model.FileVersion.create(
-                    new com.moduDrive.file.domain.model.FileVersion.FileVersionFileId(fileId),
+                    new FileId(fileId),
                     new com.moduDrive.file.domain.model.FileVersion.FileVersionOwnerId(UUID.randomUUID()),
-                    new com.moduDrive.file.domain.model.FileVersion.FileVersionFileSize(size),
+                    size,
                     new com.moduDrive.file.domain.model.FileVersion.FileVersionUploadId(UUID.randomUUID()),
                     new com.moduDrive.file.domain.model.FileVersion.FileVersionHashes(hashes));
         }
@@ -1028,9 +1037,9 @@ class FilePersistenceAdapterTest {
             LocalDateTime secondAccess = LocalDateTime.now();
 
             fileAccessPersistenceAdapter.recordAccess(
-                    FileAccess.of(new FileAccessUserId(userId), new FileAccessFileId(fileId), firstAccess));
+                    FileAccess.of(new FileAccessUserId(userId), new FileId(fileId), firstAccess));
             fileAccessPersistenceAdapter.recordAccess(
-                    FileAccess.of(new FileAccessUserId(userId), new FileAccessFileId(fileId), secondAccess));
+                    FileAccess.of(new FileAccessUserId(userId), new FileId(fileId), secondAccess));
 
             var rows = springDataFileAccessRepository.findByUserIdOrderByAccessedAtDesc(
                     userId, org.springframework.data.domain.PageRequest.of(0, 10));
@@ -1046,10 +1055,10 @@ class FilePersistenceAdapterTest {
             UUID newerFileId = UUID.randomUUID();
 
             fileAccessPersistenceAdapter.recordAccess(FileAccess.of(
-                    new FileAccessUserId(userId), new FileAccessFileId(olderFileId),
+                    new FileAccessUserId(userId), new FileId(olderFileId),
                     LocalDateTime.now().minusMinutes(10)));
             fileAccessPersistenceAdapter.recordAccess(FileAccess.of(
-                    new FileAccessUserId(userId), new FileAccessFileId(newerFileId), LocalDateTime.now()));
+                    new FileAccessUserId(userId), new FileId(newerFileId), LocalDateTime.now()));
 
             var result = fileAccessPersistenceAdapter.findByUserIdOrderByAccessedAtDesc(userId, 1);
 
@@ -1064,7 +1073,7 @@ class FilePersistenceAdapterTest {
             UUID newFileId = UUID.randomUUID();
             LocalDateTime now = LocalDateTime.now();
             fileAccessPersistenceAdapter.recordAccess(FileAccess.of(
-                    new FileAccessUserId(userId), new FileAccessFileId(seenFileId), now.minusDays(1)));
+                    new FileAccessUserId(userId), new FileId(seenFileId), now.minusDays(1)));
 
             fileAccessPersistenceAdapter.recordAccesses(userId, List.of(seenFileId, newFileId), now);
             entityManager.flush();

@@ -2,7 +2,6 @@ package com.moduDrive.member.adapter.in.web.controller;
 
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.core.web.GlobalExceptionHandler;
-import com.moduDrive.member.adapter.in.web.mapper.MemberResponseMapper;
 import com.moduDrive.member.application.port.in.command.FindMemberCommand;
 import com.moduDrive.member.application.port.in.usecase.FindMemberUseCase;
 import com.moduDrive.member.domain.model.Member;
@@ -28,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(FindMemberController.class)
-@Import({GlobalExceptionHandler.class, MemberResponseMapper.class})
+@Import(GlobalExceptionHandler.class)
 class FindMemberControllerTest {
 
     @Autowired

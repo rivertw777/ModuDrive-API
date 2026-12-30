@@ -1,6 +1,8 @@
 package com.moduDrive.file.adapter.out.persistence;
 
+import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.in.usecase.CursorPage;
+import com.moduDrive.file.exception.FileExceptionCase;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -22,7 +24,7 @@ record RecencyCursor(LocalDateTime createdAt, UUID id) {
             String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|");
             return new RecencyCursor(LocalDateTime.parse(parts[0]), UUID.fromString(parts[1]));
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("invalid cursor", e);
+            throw new BusinessException(FileExceptionCase.INVALID_CURSOR);
         }
     }
 

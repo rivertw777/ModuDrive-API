@@ -4,6 +4,7 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,18 +40,18 @@ class PurgeExpiredTrashServiceTest {
             UUID namespaceA = UUID.randomUUID();
             UUID namespaceB = UUID.randomUUID();
 
-            File fileInA = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceA),
-                    new FileName("old.pdf"), new FilePath("/1"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-            File directoryInA = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceA),
-                    new FileName("폴더"), new FilePath("/1"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(true));
-            File nestedFileInA = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceA),
-                    new FileName("b.txt"), new FilePath("/1/폴더"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-            File fileInB = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceB),
-                    new FileName("stale.png"), new FilePath("/2"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File fileInA = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceA),
+                    "old.pdf", "/1",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
+            File directoryInA = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceA),
+                    "폴더", "/1",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, true);
+            File nestedFileInA = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceA),
+                    "b.txt", "/1/폴더",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
+            File fileInB = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceB),
+                    "stale.png", "/2",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
 
             given(findFilePort.findExpiredTrash(any(LocalDateTime.class)))
                     .willReturn(List.of(fileInA, directoryInA, nestedFileInA, fileInB));
@@ -73,12 +74,12 @@ class PurgeExpiredTrashServiceTest {
         void stillPurgesRootsInOtherNamespaces() {
             UUID namespaceA = UUID.randomUUID();
             UUID namespaceB = UUID.randomUUID();
-            File failing = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceA),
-                    new FileName("broken.pdf"), new FilePath("/1"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-            File ok = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceB),
-                    new FileName("fine.pdf"), new FilePath("/2"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File failing = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceA),
+                    "broken.pdf", "/1",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
+            File ok = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceB),
+                    "fine.pdf", "/2",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
 
             given(findFilePort.findExpiredTrash(any(LocalDateTime.class)))
                     .willReturn(List.of(failing, ok));

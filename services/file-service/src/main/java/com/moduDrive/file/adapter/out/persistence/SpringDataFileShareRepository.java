@@ -17,7 +17,7 @@ interface SpringDataFileShareRepository extends JpaRepository<FileShareJpaEntity
     @Query(value = "delete from file_share where id = any(:ids)", nativeQuery = true)
     void deleteByIds(@Param("ids") UUID[] ids);
 
-    boolean existsByFileIdAndSharedWithUserId(UUID fileId, UUID sharedWithUserId);
+    boolean existsByFileIdAndGranteeId(UUID fileId, UUID granteeId);
 
     boolean existsByFileIdAndGranteeEmail(UUID fileId, String granteeEmail);
 
@@ -29,10 +29,10 @@ interface SpringDataFileShareRepository extends JpaRepository<FileShareJpaEntity
     @Query(value = "select * from file_share where file_id = any(:fileIds)", nativeQuery = true)
     List<FileShareJpaEntity> findByFileIds(@Param("fileIds") UUID[] fileIds);
 
-    @Query(value = "select * from file_share where file_id = any(:fileIds) and shared_with_user_id = :sharedWithUserId",
+    @Query(value = "select * from file_share where file_id = any(:fileIds) and shared_with_user_id = :granteeId",
             nativeQuery = true)
-    List<FileShareJpaEntity> findByFileIdsAndSharedWithUserId(@Param("fileIds") UUID[] fileIds,
-                                                              @Param("sharedWithUserId") UUID sharedWithUserId);
+    List<FileShareJpaEntity> findByFileIdsAndGranteeId(@Param("fileIds") UUID[] fileIds,
+                                                       @Param("granteeId") UUID granteeId);
 
     @Query(value = "select exists (select 1 from file f join file_share s on s.file_id = f.id "
             + "where f.namespace_id = :namespaceId "
@@ -48,9 +48,9 @@ interface SpringDataFileShareRepository extends JpaRepository<FileShareJpaEntity
     @Query(value = "select s.* from file_share s join file f on f.id = s.file_id "
             + "where s.shared_with_user_id = :userId and f.status = 'UPLOADED' and (s.created_at, s.id) < (:createdAt, :id) "
             + "order by s.created_at desc, s.id desc limit :limit", nativeQuery = true)
-    List<FileShareJpaEntity> findPageBySharedWithUserId(@Param("userId") UUID userId,
+    List<FileShareJpaEntity> findPageByGranteeId(@Param("userId") UUID userId,
                                                         @Param("createdAt") LocalDateTime createdAt,
                                                         @Param("id") UUID id, @Param("limit") int limit);
 
-    List<FileShareJpaEntity> findByGranteeEmailAndSharedWithUserIdIsNull(String granteeEmail);
+    List<FileShareJpaEntity> findByGranteeEmailAndGranteeIdIsNull(String granteeEmail);
 }

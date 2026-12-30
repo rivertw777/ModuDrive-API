@@ -6,14 +6,17 @@ import com.moduDrive.file.application.port.out.DeleteFileSharePort;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import com.moduDrive.file.exception.FileExceptionCase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -21,11 +24,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aPendingShare;
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,6 +42,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,17 +53,19 @@ class RevokeFileShareServiceTest {
     @Mock private DeleteFileSharePort deleteFileSharePort;
     @Mock private FindMemberByIdPort findMemberByIdPort;
     @Mock private FileAccessGuard fileAccessGuard;
+    @Mock private TransactionTemplate transactionTemplate;
     @InjectMocks private RevokeFileShareService revokeFileShareService;
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID shareId = UUID.randomUUID();
     private final UUID ownerId = UUID.randomUUID();
     private final UUID granteeId = UUID.randomUUID();
-    private final RevokeFileShareCommand command = new RevokeFileShareCommand(fileId, shareId, ownerId);
+    private final RevokeFileShareCommand command = new RevokeFileShareCommand(
+            new FileId(fileId), new FileShareId(shareId), new CallerId(ownerId));
 
-    private final File file = File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-            new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(ownerId),
-            null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+    private final File file = File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+            "report.pdf", "/1", new FileOwnerId(ownerId),
+            null, null, FileStatus.UPLOADED, false);
 
     private FileShare share(UUID belongsToFileId) {
         return share(belongsToFileId, Role.VIEWER);
@@ -65,14 +76,19 @@ class RevokeFileShareServiceTest {
     }
 
     private FileShare share(UUID belongsToFileId, Role role, UUID grantee) {
-        return FileShare.withId(new FileShareId(shareId), new FileShareFileId(belongsToFileId),
-                new FileShareOwnerId(ownerId), new FileShareSharedWithUserId(grantee),
-                new FileShareRole(role));
+        return aShare(shareId, belongsToFileId, ownerId, grantee, role);
     }
 
     private FileShare guestInviteOn(UUID onFileId, UUID inviteId, String email) {
-        return FileShare.withId(new FileShareId(inviteId), new FileShareFileId(onFileId),
-                new FileShareOwnerId(ownerId), null, new FileShareRole(Role.EDITOR), UUID.randomUUID(), email, null);
+        return aPendingShare(inviteId, onFileId, ownerId, Role.EDITOR, email);
+    }
+
+    @BeforeEach
+    void runTransactions() {
+        lenient().doAnswer(inv -> {
+            inv.<Consumer<TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(transactionTemplate).executeWithoutResult(any());
     }
 
     private void thenDeletes(UUID... shareIds) {
@@ -101,15 +117,13 @@ class RevokeFileShareServiceTest {
     class WhenTheSameGranteeAlsoHasAnAncestorGrant {
 
         private File directory(String name, String path) {
-            return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName(name), new FilePath(path), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+            return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    name, path, new FileOwnerId(ownerId),
+                    null, null, FileStatus.UPLOADED, true);
         }
 
         private FileShare grantOn(UUID onFileId, UUID grantShareId, Role role) {
-            return FileShare.withId(new FileShareId(grantShareId), new FileShareFileId(onFileId),
-                    new FileShareOwnerId(ownerId), new FileShareSharedWithUserId(granteeId),
-                    new FileShareRole(role));
+            return aShare(grantShareId, onFileId, ownerId, granteeId, role);
         }
 
         @Test
@@ -154,9 +168,7 @@ class RevokeFileShareServiceTest {
             // 수락하지 않은 초대에는 회원 id가 없어 이메일로 찾아야 한다
             File parent = directory("projects", "/");
             UUID parentShareId = UUID.randomUUID();
-            FileShare pendingGuestShare = FileShare.withId(new FileShareId(shareId),
-                    new FileShareFileId(fileId), new FileShareOwnerId(ownerId), null,
-                    new FileShareRole(Role.VIEWER), UUID.randomUUID(), "guest@example.com", null);
+            FileShare pendingGuestShare = aPendingShare(shareId, fileId, ownerId, Role.VIEWER, "guest@example.com");
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(pendingGuestShare));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
@@ -180,12 +192,16 @@ class RevokeFileShareServiceTest {
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
             given(findFileSharePort.findByFileIdIn(List.of(new FileId(parent.getId()))))
                     .willReturn(List.of(guestInviteOn(parent.getId(), parentShareId, "guest@example.com")));
-            given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId))
-                    .willReturn(new MemberSummary("guest", "guest@example.com"));
+            given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId)).willAnswer(inv -> {
+                // 원격 호출은 트랜잭션 밖에서 해야 한다
+                then(transactionTemplate).shouldHaveNoInteractions();
+                return new MemberSummary("guest", "guest@example.com");
+            });
 
             revokeFileShareService.revokeFileShare(command);
 
             thenDeletes(parentShareId, shareId);
+            then(transactionTemplate).should().executeWithoutResult(any());
         }
 
         @Test
@@ -197,7 +213,7 @@ class RevokeFileShareServiceTest {
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
             given(findFileSharePort.findByFileIdIn(List.of(new FileId(parent.getId()))))
                     .willReturn(List.of(guestInviteOn(parent.getId(), UUID.randomUUID(), "guest@example.com")));
-            given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId)).willReturn(FindMemberByIdPort.UNKNOWN_MEMBER);
+            given(findMemberByIdPort.findMemberByIdOrUnknown(granteeId)).willReturn(MemberSummary.UNKNOWN);
 
             revokeFileShareService.revokeFileShare(command);
 
@@ -233,13 +249,12 @@ class RevokeFileShareServiceTest {
         @Test
         void leavesTheOtherGranteesAncestorGrantAlone() {
             // 한 사람을 해제해도 다른 사람의 공유는 남아야 한다
-            File parent = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("projects"), new FilePath("/"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+            File parent = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "projects", "/", new FileOwnerId(ownerId),
+                    null, null, FileStatus.UPLOADED, true);
             UUID someoneElsesShareId = UUID.randomUUID();
-            FileShare someoneElsesGrant = FileShare.withId(new FileShareId(someoneElsesShareId),
-                    new FileShareFileId(parent.getId()), new FileShareOwnerId(ownerId),
-                    new FileShareSharedWithUserId(UUID.randomUUID()), new FileShareRole(Role.EDITOR));
+            FileShare someoneElsesGrant = aShare(someoneElsesShareId, parent.getId(), ownerId,
+                    UUID.randomUUID(), Role.EDITOR);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByShareId(command.getShareId())).willReturn(Optional.of(share(fileId)));
             given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent));
@@ -295,7 +310,7 @@ class RevokeFileShareServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(ownerId));
+                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(ownerId)));
 
             Throwable thrown = catchThrowable(() -> revokeFileShareService.revokeFileShare(command));
 

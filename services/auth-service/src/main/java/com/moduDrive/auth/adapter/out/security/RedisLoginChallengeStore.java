@@ -4,7 +4,6 @@ import com.moduDrive.auth.application.port.out.LoginChallengePort;
 import com.moduDrive.auth.domain.model.LoginChallenge;
 import com.moduDrive.auth.domain.model.MemberAuthData;
 import com.moduDrive.auth.domain.model.MemberAuthData.MemberId;
-import com.moduDrive.auth.domain.model.MemberAuthData.MemberRoles;
 import com.moduDrive.auth.domain.vo.LoginChallengeId;
 import com.moduDrive.auth.domain.vo.MemberEmail;
 import com.moduDrive.auth.exception.AuthExceptionCase;
@@ -111,7 +110,7 @@ class RedisLoginChallengeStore implements LoginChallengePort {
         redisRepository.delete(cooldownKey(memberEmail));
         MemberAuthData memberAuthData = MemberAuthData.create(
                 new MemberId((String) result.get(0)),
-                new MemberRoles(parseRoles((String) result.get(1))));
+                parseRoles((String) result.get(1)));
         return new LoginChallenge(memberAuthData, memberEmail);
     }
 

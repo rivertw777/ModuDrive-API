@@ -5,6 +5,11 @@ import com.moduDrive.common.event.file.FileSharedNotified;
 import com.moduDrive.common.infrastructure.messaging.idempotency.ProcessedEvents;
 import com.moduDrive.notification.application.port.in.command.RecordFileSharedNotificationCommand;
 import com.moduDrive.notification.application.port.in.usecase.RecordFileSharedNotificationUseCase;
+import com.moduDrive.notification.domain.model.Notification.NotificationEventId;
+import com.moduDrive.notification.domain.model.Notification.NotificationFileId;
+import com.moduDrive.notification.domain.model.Notification.NotificationFileName;
+import com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
+import com.moduDrive.notification.domain.model.Notification.NotificationRole;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -47,8 +52,30 @@ class NotificationEventListenerTest {
 
             then(recordFileSharedNotificationUseCase).should().recordFileSharedNotification(
                     new RecordFileSharedNotificationCommand(
-                            eventId, recipientId, fileId, "report.pdf", "EDITOR", true, "홍길동", "owner@modudrive.com"));
+                            new NotificationEventId(eventId), new NotificationRecipientId(recipientId),
+                            new NotificationFileId(fileId), new NotificationFileName("report.pdf"),
+                            new NotificationRole("EDITOR"), true,
+                            "홍길동", "owner@modudrive.com"));
             then(processedEvents).should().markProcessed(FileQueues.FILE_SHARED, "outbox-1");
+        }
+
+        @Test
+        @DisplayName("공유한 사람 정보가 없으면 null로 넘긴다")
+        void passesNullWhenSharerIsUnknown() {
+            given(processedEvents.claim(FileQueues.FILE_SHARED, "outbox-1")).willReturn(true);
+            UUID eventId = UUID.randomUUID();
+            UUID fileId = UUID.randomUUID();
+            UUID recipientId = UUID.randomUUID();
+            FileSharedNotified event = new FileSharedNotified(
+                    eventId, fileId, recipientId, "report.pdf", "EDITOR", true, null, null);
+
+            notificationEventListener.onFileShared(event, "outbox-1");
+
+            then(recordFileSharedNotificationUseCase).should().recordFileSharedNotification(
+                    new RecordFileSharedNotificationCommand(
+                            new NotificationEventId(eventId), new NotificationRecipientId(recipientId),
+                            new NotificationFileId(fileId), new NotificationFileName("report.pdf"),
+                            new NotificationRole("EDITOR"), true, null, null));
         }
     }
 

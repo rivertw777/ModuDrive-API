@@ -1,15 +1,25 @@
 package com.moduDrive.auth.architecture;
 
+import com.moduDrive.common.core.validation.SelfValidating;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
+import java.util.UUID;
+
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.INTERFACES;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 class HexagonalArchitectureTest {
 
@@ -39,9 +49,63 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    void domainDoesNotLog() {
+    void domainDoesNotDependOnFrameworks() {
         ArchRule rule = noClasses().that().resideInAPackage("..domain..")
-                .should().dependOnClassesThat().resideInAPackage("org.slf4j..");
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "org.springframework..", "jakarta..", "org.hibernate..",
+                        "tools.jackson..", "com.fasterxml.jackson..", "org.slf4j..");
+        rule.check(classes);
+    }
+
+    @Test
+    void jpaEntitiesStayInPersistenceAdapter() {
+        ArchRule rule = classes().that().areAnnotatedWith("jakarta.persistence.Entity")
+                .should().resideInAPackage("..adapter.out.persistence..")
+                .andShould().onlyHaveDependentClassesThat().resideInAPackage("..adapter.out.persistence..")
+                .allowEmptyShould(true);
+        rule.check(classes);
+    }
+
+    @Test
+    void commandsValidateThemselves() {
+        ArchRule rule = classes().that().resideInAPackage("..application.port.in.command..")
+                .and().areTopLevelClasses()
+                .should().beAssignableTo(SelfValidating.class);
+        rule.check(classes);
+    }
+
+    @Test
+    void servicesDoNotInjectUseCases() {
+        ArchRule rule = noFields().that().areDeclaredInClassesThat().resideInAPackage("..application.service..")
+                .should().haveRawType(simpleNameEndingWith("UseCase"));
+        rule.check(classes);
+    }
+
+    @Test
+    void inSideDoesNotDependOnOutPorts() {
+        ArchRule rule = noClasses().that().resideInAnyPackage("..adapter.in..", "..application.port.in..")
+                .should().dependOnClassesThat().resideInAPackage("..application.port.out..");
+        rule.check(classes);
+    }
+
+    @Test
+    void applicationUsesOnlyAllowedSpringPackages() {
+        ArchRule rule = noClasses().that().resideInAPackage("..application..")
+                .should().dependOnClassesThat(resideInAPackage("org.springframework..")
+                        .and(resideOutsideOfPackages(
+                                "org.springframework.stereotype..", "org.springframework.transaction..",
+                                "org.springframework.beans.factory.annotation..", "org.springframework.dao..",
+                                "org.springframework.web.util..")));
+        rule.check(classes);
+    }
+
+    @Test
+    void outPortsDoNotTakeTwoRawIds() {
+        // 타입이 같은 id가 둘이면 순서를 바꿔 넘겨도 컴파일된다
+        ArchRule rule = noMethods().that().areDeclaredInClassesThat().resideInAPackage("..application.port.out..")
+                .should().haveRawParameterTypes(describe("two or more UUIDs",
+                        types -> types.stream().filter(type -> type.isEquivalentTo(UUID.class)).count() > 1))
+                .allowEmptyShould(true);
         rule.check(classes);
     }
 

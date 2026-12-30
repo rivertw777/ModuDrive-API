@@ -3,7 +3,11 @@ package com.moduDrive.notification.application.service;
 import com.moduDrive.notification.application.port.in.command.ListNotificationsCommand;
 import com.moduDrive.notification.application.port.in.usecase.NotificationPage;
 import com.moduDrive.notification.application.port.out.FindNotificationPort;
+import com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
 import com.moduDrive.notification.domain.model.Notification;
+import com.moduDrive.notification.domain.vo.CallerId;
+import com.moduDrive.notification.domain.vo.PageNumber;
+import com.moduDrive.notification.domain.vo.PageSize;
 import com.moduDrive.notification.fixture.NotificationTestFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -36,15 +40,16 @@ class ListNotificationsServiceTest {
 
         @Test
         void delegatesToTheFindPortWithUnreadOnlyFalse() {
-            ListNotificationsCommand command = new ListNotificationsCommand(recipientId, false, 0, 20);
+            ListNotificationsCommand command = new ListNotificationsCommand(
+                    new CallerId(recipientId), false, new PageNumber(0), new PageSize(20));
             Notification notification = NotificationTestFixture.anUnreadNotification(UUID.randomUUID(), recipientId);
-            given(findNotificationPort.findByRecipientId(command.getRecipientId(), false, 0, 20))
+            given(findNotificationPort.findByRecipientId(new NotificationRecipientId(recipientId), false, 0, 20))
                     .willReturn(new NotificationPage(List.of(notification), 0, true, 1));
 
             NotificationPage result = listNotificationsService.listNotifications(command);
 
             assertThat(result.content()).containsExactly(notification);
-            then(findNotificationPort).should().findByRecipientId(command.getRecipientId(), false, 0, 20);
+            then(findNotificationPort).should().findByRecipientId(new NotificationRecipientId(recipientId), false, 0, 20);
         }
     }
 
@@ -54,14 +59,15 @@ class ListNotificationsServiceTest {
 
         @Test
         void passesTheUnreadOnlyFlagThrough() {
-            ListNotificationsCommand command = new ListNotificationsCommand(recipientId, true, 0, 20);
-            given(findNotificationPort.findByRecipientId(command.getRecipientId(), true, 0, 20))
+            ListNotificationsCommand command = new ListNotificationsCommand(
+                    new CallerId(recipientId), true, new PageNumber(0), new PageSize(20));
+            given(findNotificationPort.findByRecipientId(new NotificationRecipientId(recipientId), true, 0, 20))
                     .willReturn(new NotificationPage(List.of(), 0, true, 0));
 
             NotificationPage result = listNotificationsService.listNotifications(command);
 
             assertThat(result.content()).isEmpty();
-            then(findNotificationPort).should().findByRecipientId(command.getRecipientId(), true, 0, 20);
+            then(findNotificationPort).should().findByRecipientId(new NotificationRecipientId(recipientId), true, 0, 20);
         }
     }
 }

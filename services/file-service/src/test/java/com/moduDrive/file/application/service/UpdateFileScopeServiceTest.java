@@ -10,6 +10,7 @@ import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
 import com.moduDrive.file.domain.model.ShareScope;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,9 +57,9 @@ class UpdateFileScopeServiceTest {
     }
 
     private File makeFile() {
-        return File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(ownerId),
-                null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+        return File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1", new FileOwnerId(ownerId),
+                null, null, FileStatus.UPLOADED, false);
     }
 
     private void givenFile(File file) {
@@ -71,7 +72,7 @@ class UpdateFileScopeServiceTest {
     }
 
     private UpdateFileScopeCommand command(ShareScope scope, Role role) {
-        return new UpdateFileScopeCommand(fileId, ownerId, scope, role);
+        return new UpdateFileScopeCommand(new FileId(fileId), new CallerId(ownerId), scope, role);
     }
 
     @Nested
@@ -129,9 +130,9 @@ class UpdateFileScopeServiceTest {
         private final UUID namespaceId = UUID.randomUUID();
 
         private File makeLinkedDirectory() {
-            File directory = File.withId(new FileId(fileId), new FileNamespaceId(namespaceId),
-                    new FileName("a"), new FilePath("/"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+            File directory = File.withId(new FileId(fileId), new NamespaceId(namespaceId),
+                    "a", "/", new FileOwnerId(ownerId),
+                    null, null, FileStatus.UPLOADED, true);
             directory.enableLinkSharing();
             return directory;
         }
@@ -150,9 +151,9 @@ class UpdateFileScopeServiceTest {
         @Test
         void doesNotSweepWhenTheDirectoryWasAlreadyRestricted() {
             // 바뀐 것이 없을 때 하위를 제한하면 하위의 링크 공유가 사라진다
-            File directory = File.withId(new FileId(fileId), new FileNamespaceId(namespaceId),
-                    new FileName("a"), new FilePath("/"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+            File directory = File.withId(new FileId(fileId), new NamespaceId(namespaceId),
+                    "a", "/", new FileOwnerId(ownerId),
+                    null, null, FileStatus.UPLOADED, true);
             givenFile(directory);
             given(saveFilePort.saveFile(any(File.class))).willAnswer(inv -> inv.getArgument(0));
 
@@ -181,9 +182,9 @@ class UpdateFileScopeServiceTest {
         private final UUID namespaceId = UUID.randomUUID();
 
         private File makeLinkedAncestor(String name, String path) {
-            File ancestor = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
-                    new FileName(name), new FilePath(path), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+            File ancestor = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceId),
+                    name, path, new FileOwnerId(ownerId),
+                    null, null, FileStatus.UPLOADED, true);
             ancestor.enableLinkSharing();
             return ancestor;
         }
@@ -256,9 +257,9 @@ class UpdateFileScopeServiceTest {
         @Test
         void savesNothingExtraWhenNoAncestorIsLinkShared() {
             File alreadyRestricted = makeFile();
-            File plainAncestor = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
-                    new FileName("a"), new FilePath("/"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+            File plainAncestor = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceId),
+                    "a", "/", new FileOwnerId(ownerId),
+                    null, null, FileStatus.UPLOADED, true);
             givenFile(alreadyRestricted);
             given(fileAccessGuard.ancestorDirectories(alreadyRestricted)).willReturn(List.of(plainAncestor));
             given(saveFilePort.saveFile(any(File.class))).willAnswer(inv -> inv.getArgument(0));
@@ -309,7 +310,7 @@ class UpdateFileScopeServiceTest {
         void throwsFileAccessDenied() {
             givenFile(makeFile());
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(ownerId));
+                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(ownerId)));
 
             Throwable thrown = catchThrowable(() -> updateFileScopeService.updateFileScope(command(ShareScope.LINK)));
 

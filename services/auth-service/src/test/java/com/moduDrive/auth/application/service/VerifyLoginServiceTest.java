@@ -13,6 +13,7 @@ import com.moduDrive.auth.domain.vo.DeviceId;
 import com.moduDrive.auth.domain.vo.LoginChallengeId;
 import com.moduDrive.auth.domain.vo.MemberEmail;
 import com.moduDrive.auth.domain.vo.SessionId;
+import com.moduDrive.auth.domain.vo.VerificationCode;
 import com.moduDrive.auth.exception.AuthExceptionCase;
 import com.moduDrive.auth.fixture.MemberAuthDataTestFixture;
 import com.moduDrive.common.core.exception.BusinessException;
@@ -67,7 +68,7 @@ class VerifyLoginServiceTest {
             given(createSessionPort.createSession(memberAuthData)).willReturn(NEW_SESSION_ID);
 
             LoginResult.SignedIn result = verifyLoginService.verifyLogin(
-                    new VerifyLoginCommand(CHALLENGE_ID, "042917", null, PREVIOUS_SESSION_ID));
+                    new VerifyLoginCommand(CHALLENGE_ID, new VerificationCode("042917"), null, PREVIOUS_SESSION_ID));
 
             assertThat(result).isEqualTo(new LoginResult.SignedIn(NEW_SESSION_ID, DEVICE_ID));
             then(loginAttemptPort).should().clearAttempts(EMAIL, null);
@@ -82,7 +83,8 @@ class VerifyLoginServiceTest {
             given(knownDevicePort.remember("member-id", EMAIL, DEVICE_ID)).willReturn(DEVICE_ID);
             given(createSessionPort.createSession(memberAuthData)).willReturn(NEW_SESSION_ID);
 
-            verifyLoginService.verifyLogin(new VerifyLoginCommand(CHALLENGE_ID, "042917", DEVICE_ID, null));
+            verifyLoginService.verifyLogin(new VerifyLoginCommand(
+                    CHALLENGE_ID, new VerificationCode("042917"), DEVICE_ID, null));
 
             then(knownDevicePort).should().remember("member-id", EMAIL, DEVICE_ID);
             then(deleteSessionPort).shouldHaveNoInteractions();
@@ -100,7 +102,8 @@ class VerifyLoginServiceTest {
                     .given(loginChallengePort).confirmChallenge(CHALLENGE_ID, "000000");
 
             Throwable thrown = catchThrowable(() -> verifyLoginService.verifyLogin(
-                    new VerifyLoginCommand(CHALLENGE_ID, "000000", DEVICE_ID, PREVIOUS_SESSION_ID)));
+                    new VerifyLoginCommand(
+                            CHALLENGE_ID, new VerificationCode("000000"), DEVICE_ID, PREVIOUS_SESSION_ID)));
 
             assertThat(thrown).isInstanceOf(BusinessException.class);
             then(knownDevicePort).shouldHaveNoInteractions();

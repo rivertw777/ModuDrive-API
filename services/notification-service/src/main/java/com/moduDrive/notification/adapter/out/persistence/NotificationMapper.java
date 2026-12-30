@@ -3,15 +3,10 @@ package com.moduDrive.notification.adapter.out.persistence;
 import com.moduDrive.notification.domain.model.Notification;
 import org.springframework.stereotype.Component;
 
-import static com.moduDrive.notification.domain.model.Notification.NotificationDirectory;
 import static com.moduDrive.notification.domain.model.Notification.NotificationEventId;
 import static com.moduDrive.notification.domain.model.Notification.NotificationFileId;
-import static com.moduDrive.notification.domain.model.Notification.NotificationFileName;
 import static com.moduDrive.notification.domain.model.Notification.NotificationId;
 import static com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
-import static com.moduDrive.notification.domain.model.Notification.NotificationRole;
-import static com.moduDrive.notification.domain.model.Notification.NotificationSharerEmail;
-import static com.moduDrive.notification.domain.model.Notification.NotificationSharerName;
 
 @Component
 class NotificationMapper {
@@ -22,11 +17,11 @@ class NotificationMapper {
                 new NotificationEventId(entity.getEventId()),
                 new NotificationRecipientId(entity.getRecipientId()),
                 new NotificationFileId(entity.getFileId()),
-                new NotificationFileName(entity.getFileName()),
-                new NotificationRole(entity.getRole()),
-                new NotificationDirectory(entity.isDirectory()),
-                new NotificationSharerName(entity.getSharerName()),
-                new NotificationSharerEmail(entity.getSharerEmail()),
+                entity.getFileName(),
+                entity.getRole(),
+                entity.isDirectory(),
+                entity.getSharerName(),
+                entity.getSharerEmail(),
                 entity.getReadAt(),
                 entity.getCreatedAt()
         );

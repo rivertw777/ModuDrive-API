@@ -6,6 +6,7 @@ import com.moduDrive.storage.application.port.in.command.PresignBlockUploadsComm
 import com.moduDrive.storage.application.port.out.PresignBlockUploadPort;
 import com.moduDrive.storage.application.port.out.RecordUploadedBlockPort;
 import com.moduDrive.storage.domain.model.Blocks;
+import com.moduDrive.storage.domain.vo.CallerId;
 import com.moduDrive.storage.exception.StorageExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,7 +50,8 @@ class PresignBlockUploadsServiceTest {
     }
 
     private StorageExceptionCase rejection(List<Block> blocks) {
-        Throwable thrown = catchThrowable(() -> service.presignBlockUploads(new PresignBlockUploadsCommand(userId, blocks)));
+        Throwable thrown = catchThrowable(() -> service.presignBlockUploads(new PresignBlockUploadsCommand(
+                new CallerId(userId), blocks)));
         then(presignBlockUploadPort).shouldHaveNoInteractions();
         then(recordUploadedBlockPort).shouldHaveNoInteractions();
         return (StorageExceptionCase) ((BusinessException) thrown).getExceptionCase();
@@ -66,7 +68,7 @@ class PresignBlockUploadsServiceTest {
             given(presignBlockUploadPort.presignUpload(Blocks.key(userId, HASH_A), 4, HASH_A)).willReturn("url-a");
             given(presignBlockUploadPort.presignUpload(Blocks.key(userId, HASH_B), 8, HASH_B)).willReturn("url-b");
 
-            List<String> urls = service.presignBlockUploads(new PresignBlockUploadsCommand(userId,
+            List<String> urls = service.presignBlockUploads(new PresignBlockUploadsCommand(new CallerId(userId),
                     List.of(new Block(HASH_A, 4), new Block(HASH_B, 8))));
 
             assertThat(urls).containsExactly("url-a", "url-b");
@@ -77,7 +79,8 @@ class PresignBlockUploadsServiceTest {
         void schedulesBeforeSigning() {
             given(recordUploadedBlockPort.tryCountUploads(userId, 1, LIMIT)).willReturn(true);
 
-            service.presignBlockUploads(new PresignBlockUploadsCommand(userId, List.of(new Block(HASH_A, 4))));
+            service.presignBlockUploads(new PresignBlockUploadsCommand(
+                    new CallerId(userId), List.of(new Block(HASH_A, 4))));
 
             InOrder order = inOrder(recordUploadedBlockPort, presignBlockUploadPort);
             order.verify(recordUploadedBlockPort).scheduleSweep(userId, List.of(HASH_A));
@@ -89,8 +92,8 @@ class PresignBlockUploadsServiceTest {
         void refusesTheWholeRequestPastTheUploadLimit() {
             given(recordUploadedBlockPort.tryCountUploads(userId, 2, LIMIT)).willReturn(false);
 
-            Throwable thrown = catchThrowable(() -> service.presignBlockUploads(new PresignBlockUploadsCommand(userId,
-                    List.of(new Block(HASH_A, 4), new Block(HASH_B, 4)))));
+            Throwable thrown = catchThrowable(() -> service.presignBlockUploads(new PresignBlockUploadsCommand(
+                    new CallerId(userId), List.of(new Block(HASH_A, 4), new Block(HASH_B, 4)))));
 
             assertThat(((BusinessException) thrown).getExceptionCase()).isEqualTo(StorageExceptionCase.UPLOAD_LIMIT_EXCEEDED);
             then(presignBlockUploadPort).shouldHaveNoInteractions();

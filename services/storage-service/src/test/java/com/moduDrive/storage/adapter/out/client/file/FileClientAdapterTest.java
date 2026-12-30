@@ -4,6 +4,8 @@ import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.storage.application.port.out.GetArchiveEntriesPort.ArchiveEntry;
 import com.moduDrive.storage.application.port.out.GetFileVersionPort.VersionLocation;
+import com.moduDrive.storage.domain.vo.CallerId;
+import com.moduDrive.storage.domain.vo.FileId;
 import com.moduDrive.storage.exception.StorageExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,7 +47,7 @@ class FileClientAdapterTest {
                     .willReturn(ApiResponse.success(List.of(
                             new FileVersionDto(VERSION_ID, 10L, OWNER_ID, List.of("h1", "h2", "h1")))));
 
-            VersionLocation result = adapter.getLatestVersion(fileId, userId);
+            VersionLocation result = adapter.getLatestVersion(new FileId(fileId), new CallerId(userId));
 
             assertThat(result).isEqualTo(new VersionLocation(VERSION_ID.toString(), List.of(
                     "blocks/" + OWNER_ID + "/h1", "blocks/" + OWNER_ID + "/h2", "blocks/" + OWNER_ID + "/h1"), 10L));
@@ -62,7 +64,7 @@ class FileClientAdapterTest {
             given(fileClient.getFileRevisions(anyString(), anyString(), anyInt(), anyBoolean()))
                     .willReturn(ApiResponse.success(List.of()));
 
-            Throwable thrown = catchThrowable(() -> adapter.getLatestVersion(fileId, userId));
+            Throwable thrown = catchThrowable(() -> adapter.getLatestVersion(new FileId(fileId), new CallerId(userId)));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())

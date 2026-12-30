@@ -6,6 +6,8 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -38,15 +40,15 @@ class PurgeFileServiceTest {
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
-    private final PurgeFileCommand command = new PurgeFileCommand(fileId, callerId);
+    private final PurgeFileCommand command = new PurgeFileCommand(new FileId(fileId), new CallerId(callerId));
 
     private File makeFile(FileStatus status) {
-        return makeFile(status, new FileIsDirectory(false));
+        return makeFile(status, false);
     }
 
-    private File makeFile(FileStatus status, FileIsDirectory isDirectory) {
-        return File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
+    private File makeFile(FileStatus status, boolean isDirectory) {
+        return File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1/docs",
                 new FileOwnerId(callerId), null, null, status, isDirectory);
     }
 
@@ -121,7 +123,7 @@ class PurgeFileServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.DELETED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(callerId));
+                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> purgeFileService.purgeFile(command));
 

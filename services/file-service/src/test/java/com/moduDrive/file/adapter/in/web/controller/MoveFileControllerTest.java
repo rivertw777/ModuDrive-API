@@ -7,6 +7,7 @@ import com.moduDrive.file.application.port.in.usecase.MoveFileUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,9 +44,9 @@ class MoveFileControllerTest {
 
         @Test
         void returnsMovedFile() throws Exception {
-            File moved = File.withId(new FileId(FILE_ID), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/1/archive"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File moved = File.withId(new FileId(FILE_ID), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1/archive",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, false);
             given(moveFileUseCase.moveFile(any(MoveFileCommand.class))).willReturn(moved);
 
             mockMvc.perform(patch("/api/v1/files/{fileId}/path", FILE_ID)

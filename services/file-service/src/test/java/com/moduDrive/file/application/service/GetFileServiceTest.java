@@ -6,14 +6,17 @@ import com.moduDrive.file.application.port.in.usecase.FileView;
 import com.moduDrive.file.application.port.out.FileFavoritePort;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.MemberId;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -27,6 +30,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,19 +51,17 @@ class GetFileServiceTest {
     private final UUID fileId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
     private final UUID otherOwnerId = UUID.randomUUID();
-    private final GetFileCommand command = new GetFileCommand(fileId, callerId);
+    private final GetFileCommand command = new GetFileCommand(new FileId(fileId), new CallerId(callerId));
 
     private File fileOwnedBy(UUID ownerId, FileStatus status) {
         return File.withId(
-                new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
-                new FileOwnerId(ownerId), null, null, status, new FileIsDirectory(false));
+                new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1/docs",
+                new FileOwnerId(ownerId), null, null, status, false);
     }
 
-    private FileShare grantTo(UUID sharedWithUserId, LocalDateTime sharedAt) {
-        return FileShare.withId(new FileShareId(UUID.randomUUID()),
-                new FileShareFileId(UUID.randomUUID()), new FileShareOwnerId(otherOwnerId),
-                new FileShareSharedWithUserId(sharedWithUserId), new FileShareRole(Role.VIEWER), sharedAt);
+    private FileShare grantTo(UUID granteeId, LocalDateTime sharedAt) {
+        return aShare(UUID.randomUUID(), UUID.randomUUID(), otherOwnerId, granteeId, Role.VIEWER, sharedAt);
     }
 
     @Nested
@@ -86,8 +88,8 @@ class GetFileServiceTest {
         void returnsTheFileWithTheCallersRoleSharerAndPerUserFavorite() {
             given(findFilePort.findById(command.getFileId()))
                     .willReturn(Optional.of(fileOwnedBy(otherOwnerId, FileStatus.UPLOADED)));
-            given(fileFavoritePort.isFavorite(callerId, fileId)).willReturn(true);
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileFavoritePort.isFavorite(new MemberId(callerId), new FileId(fileId))).willReturn(true);
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.EDITOR, grantTo(callerId, LocalDateTime.of(2026, 9, 4, 15, 5))));
             given(findMemberByIdPort.findMemberByIdOrUnknown(otherOwnerId))
                     .willReturn(new MemberSummary("홍길동", "owner@modudrive.com"));
@@ -107,7 +109,7 @@ class GetFileServiceTest {
             FileShare inheritedGrant = grantTo(callerId, sharedAt);
             given(findFilePort.findById(command.getFileId()))
                     .willReturn(Optional.of(fileOwnedBy(otherOwnerId, FileStatus.UPLOADED)));
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, inheritedGrant));
             given(findMemberByIdPort.findMemberByIdOrUnknown(otherOwnerId))
                     .willReturn(new MemberSummary("홍길동", "owner@modudrive.com"));
@@ -128,7 +130,7 @@ class GetFileServiceTest {
             given(findFilePort.findById(command.getFileId()))
                     .willReturn(Optional.of(fileOwnedBy(otherOwnerId, FileStatus.UPLOADED)));
             // 링크로만 접근해 공유 행이 없다
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
 
             FileView result = getFileService.getFile(command);
@@ -183,7 +185,7 @@ class GetFileServiceTest {
             given(findFilePort.findById(command.getFileId()))
                     .willReturn(Optional.of(fileOwnedBy(otherOwnerId, FileStatus.UPLOADED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requirePermission(any(File.class), eq(callerId), eq(Permission.READ));
+                    .given(fileAccessGuard).requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ));
 
             Throwable thrown = catchThrowable(() -> getFileService.getFile(command));
 

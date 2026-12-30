@@ -1,9 +1,10 @@
 package com.moduDrive.file.application.port.out;
 
-import java.util.UUID;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.FileShare.FileShareGranteeId;
 
 public interface PublishNotificationEventPort {
 
-    void publishFileShared(UUID fileId, UUID recipientId, String fileName, String role,
+    void publishFileShared(FileId fileId, FileShareGranteeId recipientId, String fileName, String role,
                            boolean directory, String sharerName, String sharerEmail);
 }

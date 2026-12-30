@@ -7,6 +7,8 @@ import com.moduDrive.file.adapter.in.web.dto.FileResponse;
 import com.moduDrive.file.application.port.in.command.SearchFilesCommand;
 import com.moduDrive.file.application.port.in.usecase.SearchFilesUseCase;
 import com.moduDrive.file.domain.model.File;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.SearchQuery;
 import com.moduDrive.file.exception.FileExceptionCase;
 import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.bulkhead.BulkheadFullException;
@@ -34,11 +36,12 @@ class SearchFilesController {
     /** 넘치는 검색이 커넥션을 잡지 않도록 트랜잭션 전에 자리를 얻는다 */
     @GetMapping("/api/v1/files/search")
     public ApiResponse<List<FileResponse>> searchFiles(
-            @RequestHeader("X_USER_ID") UUID userId,
+            @RequestHeader("X_USER_ID") UUID callerId,
             @RequestParam String query) {
         List<File> found;
         try {
-            found = bulkhead.executeSupplier(() -> searchFilesUseCase.searchFiles(new SearchFilesCommand(userId, query)));
+            found = bulkhead.executeSupplier(() -> searchFilesUseCase.searchFiles(new SearchFilesCommand(
+                    new CallerId(callerId), new SearchQuery(query))));
         } catch (BulkheadFullException e) {
             throw new BusinessException(FileExceptionCase.SEARCH_UNAVAILABLE);
         }

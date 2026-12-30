@@ -6,6 +6,7 @@ import com.moduDrive.file.application.port.in.usecase.GetFilesByCategoryUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,10 +40,10 @@ class GetFilesByCategoryControllerTest {
 
         @Test
         void returnsMatchingFileList() throws Exception {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("photo.png"), new FilePath("/1"),
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "photo.png", "/1",
                     new FileOwnerId(UUID.fromString(USER_ID)), null, null, FileStatus.UPLOADED,
-                    new FileIsDirectory(false));
+                    false);
             given(getFilesByCategoryUseCase.getFilesByCategory(any(GetFilesByCategoryCommand.class)))
                     .willReturn(List.of(file));
 

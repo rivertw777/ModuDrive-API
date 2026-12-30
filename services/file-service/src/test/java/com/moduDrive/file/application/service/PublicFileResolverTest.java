@@ -8,6 +8,7 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
@@ -41,9 +42,9 @@ class PublicFileResolverTest {
     private final UUID namespaceId = UUID.randomUUID();
 
     private File file(String name, String path, boolean directory, FileStatus status) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
-                new FileName(name), new FilePath(path), new FileOwnerId(UUID.randomUUID()),
-                null, null, status, new FileIsDirectory(directory));
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceId),
+                name, path, new FileOwnerId(UUID.randomUUID()),
+                null, null, status, directory);
     }
 
     private void assertNotFound(Throwable thrown) {
@@ -65,7 +66,7 @@ class PublicFileResolverTest {
     }
 
     private FileShare guestShareOn(File f) {
-        return FileShare.createPending(new FileShareFileId(f.getId()), new FileShareOwnerId(f.getOwnerId()),
+        return FileShare.createPending(new FileId(f.getId()), new FileShareOwnerId(f.getOwnerId()),
                 new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER));
     }
 

@@ -35,7 +35,7 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         String subject = "[ModuDrive] \"%s\" 항목이 나와 공유되었습니다".formatted(headerSafe(command.getFileName()));
 
         boolean isGuestInvite = command.getInviteToken() != null;
-        String fileLink = "%s/files/%s".formatted(clientUrl, command.getFileId());
+        String fileLink = "%s/files/%s".formatted(clientUrl, command.getFileId().value());
         String link = isGuestInvite ? fileLink + "?key=" + command.getInviteToken() : fileLink;
 
         String messageBlock = command.getMessage() == null || command.getMessage().isBlank() ? "" : """
@@ -56,7 +56,8 @@ class SendShareInviteMailService implements SendShareInviteMailUseCase {
         Map<String, byte[]> inlineImages = isGuestInvite
                 ? Map.of("logo", MailTemplates.LOGO_PNG, "fileIcon", fileIcon, "warning", MailTemplates.WARNING_PNG)
                 : Map.of("logo", MailTemplates.LOGO_PNG, "fileIcon", fileIcon);
-        sendMailPort.sendHtml(command.getDeliveryId(), command.getEmail(), subject, html, fromDisplayName, inlineImages);
+        sendMailPort.sendHtml(command.getDeliveryId().value(), command.getEmail().value(), subject, html,
+                fromDisplayName, inlineImages);
     }
 
     /** 사용자가 정한 이름이 From 헤더에 들어가므로 사칭이나 헤더 주입에 쓰일 문자를 지운다 */

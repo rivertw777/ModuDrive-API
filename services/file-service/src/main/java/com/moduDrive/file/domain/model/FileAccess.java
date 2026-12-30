@@ -1,5 +1,6 @@
 package com.moduDrive.file.domain.model;
 
+import com.moduDrive.file.domain.model.File.FileId;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -15,10 +16,9 @@ public class FileAccess {
     private final UUID fileId;
     private final LocalDateTime accessedAt;
 
-    public static FileAccess of(FileAccessUserId userId, FileAccessFileId fileId, LocalDateTime accessedAt) {
+    public static FileAccess of(FileAccessUserId userId, FileId fileId, LocalDateTime accessedAt) {
         return new FileAccess(userId.value(), fileId.value(), accessedAt);
     }
 
     public record FileAccessUserId(UUID value) {}
-    public record FileAccessFileId(UUID value) {}
 }

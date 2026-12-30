@@ -2,7 +2,9 @@ package com.moduDrive.file.application.service;
 
 import com.moduDrive.file.application.port.in.command.RecordFileAccessCommand;
 import com.moduDrive.file.application.port.out.SaveFileAccessPort;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileAccess;
+import com.moduDrive.file.domain.vo.CallerId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -27,7 +29,8 @@ class RecordFileAccessServiceTest {
     @Mock private SaveFileAccessPort saveFileAccessPort;
     @InjectMocks private RecordFileAccessService recordFileAccessService;
 
-    private final RecordFileAccessCommand command = new RecordFileAccessCommand(UUID.randomUUID(), UUID.randomUUID());
+    private final RecordFileAccessCommand command = new RecordFileAccessCommand(
+            new CallerId(UUID.randomUUID()), new FileId(UUID.randomUUID()));
 
     @Nested
     @DisplayName("파일 접근을 기록할 때")

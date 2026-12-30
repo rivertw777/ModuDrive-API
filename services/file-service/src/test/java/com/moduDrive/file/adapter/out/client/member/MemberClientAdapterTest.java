@@ -4,7 +4,7 @@ import com.moduDrive.common.api.dto.member.MemberResponse;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.common.infrastructure.resilience4j.CircuitBreakerExceptionCase;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import feign.FeignException;
 import feign.Request;
 import feign.RequestTemplate;
@@ -115,7 +115,7 @@ class MemberClientAdapterTest {
 
             var result = memberClientAdapter.findMemberByIdOrUnknown(memberId);
 
-            assertThat(result).isEqualTo(FindMemberByIdPort.UNKNOWN_MEMBER);
+            assertThat(result).isEqualTo(MemberSummary.UNKNOWN);
         }
 
         @Test
@@ -126,7 +126,7 @@ class MemberClientAdapterTest {
 
             var result = memberClientAdapter.findMemberByIdOrUnknown(memberId);
 
-            assertThat(result).isEqualTo(FindMemberByIdPort.UNKNOWN_MEMBER);
+            assertThat(result).isEqualTo(MemberSummary.UNKNOWN);
         }
 
         @Test
@@ -136,7 +136,7 @@ class MemberClientAdapterTest {
 
             var result = memberClientAdapter.findMemberByIdOrUnknown(memberId);
 
-            assertThat(result).isEqualTo(FindMemberByIdPort.UNKNOWN_MEMBER);
+            assertThat(result).isEqualTo(MemberSummary.UNKNOWN);
         }
     }
 
@@ -156,8 +156,8 @@ class MemberClientAdapterTest {
             var result = memberClientAdapter.findMembersByIdsOrUnknown(Set.of(knownId, unknownId));
 
             assertThat(result).containsOnly(
-                    entry(knownId, new FindMemberByIdPort.MemberSummary("river", EMAIL)),
-                    entry(unknownId, FindMemberByIdPort.UNKNOWN_MEMBER));
+                    entry(knownId, new MemberSummary("river", EMAIL)),
+                    entry(unknownId, MemberSummary.UNKNOWN));
         }
 
         @Test
@@ -166,7 +166,7 @@ class MemberClientAdapterTest {
                     .given(memberClient).findMembersByIds(any());
 
             assertThat(memberClientAdapter.findMembersByIdsOrUnknown(Set.of(knownId)))
-                    .containsOnly(entry(knownId, FindMemberByIdPort.UNKNOWN_MEMBER));
+                    .containsOnly(entry(knownId, MemberSummary.UNKNOWN));
         }
 
         @Test
@@ -175,7 +175,7 @@ class MemberClientAdapterTest {
                     .given(memberClient).findMembersByIds(any());
 
             assertThat(memberClientAdapter.findMembersByIdsOrUnknown(Set.of(knownId)))
-                    .containsOnly(entry(knownId, FindMemberByIdPort.UNKNOWN_MEMBER));
+                    .containsOnly(entry(knownId, MemberSummary.UNKNOWN));
         }
 
         @Test

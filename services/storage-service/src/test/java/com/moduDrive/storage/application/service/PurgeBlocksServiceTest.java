@@ -4,6 +4,7 @@ import com.moduDrive.storage.application.port.in.command.PurgeBlocksCommand;
 import com.moduDrive.storage.application.port.out.DeleteBlocksPort;
 import com.moduDrive.storage.application.port.out.FindScheduledUploadsPort;
 import com.moduDrive.storage.domain.model.Blocks;
+import com.moduDrive.storage.domain.vo.BlockOwnerId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,7 +38,8 @@ class PurgeBlocksServiceTest {
     void deletesEachBlockOfTheOwner() {
         given(findScheduledUploadsPort.findScheduledSince(eq(ownerId), eq(List.of("h1", "h2")), any())).willReturn(Set.of());
 
-        service.purgeBlocks(new PurgeBlocksCommand(ownerId, List.of("h1", "h2"), decidedAt));
+        service.purgeBlocks(new PurgeBlocksCommand(
+                new BlockOwnerId(ownerId), List.of("h1", "h2"), decidedAt));
 
         then(deleteBlocksPort).should().deleteUnlessRewritten(Blocks.key(ownerId, "h1"), decidedAt);
         then(deleteBlocksPort).should().deleteUnlessRewritten(Blocks.key(ownerId, "h2"), decidedAt);
@@ -48,7 +50,8 @@ class PurgeBlocksServiceTest {
     void keepsABlockSignedWithinTheCommitWindow() {
         given(findScheduledUploadsPort.findScheduledSince(eq(ownerId), eq(List.of("h1", "h2")), any())).willReturn(Set.of("h1"));
 
-        service.purgeBlocks(new PurgeBlocksCommand(ownerId, List.of("h1", "h2"), decidedAt));
+        service.purgeBlocks(new PurgeBlocksCommand(
+                new BlockOwnerId(ownerId), List.of("h1", "h2"), decidedAt));
 
         then(deleteBlocksPort).should(never()).deleteUnlessRewritten(eq(Blocks.key(ownerId, "h1")), any());
         then(deleteBlocksPort).should().deleteUnlessRewritten(Blocks.key(ownerId, "h2"), decidedAt);

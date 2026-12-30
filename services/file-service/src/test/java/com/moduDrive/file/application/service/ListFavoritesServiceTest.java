@@ -11,9 +11,11 @@ import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
-import com.moduDrive.file.domain.model.Role;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.PageLimit;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -47,15 +49,16 @@ class ListFavoritesServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final ListFavoritesCommand command = new ListFavoritesCommand(userId, null, 100);
+    private final ListFavoritesCommand command = new ListFavoritesCommand(
+            new CallerId(userId), null, new PageLimit(100));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"),
-            new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1",
+            TEST_QUOTA_BYTES, 0L);
 
     private File file(UUID id, UUID ownerId, FileStatus status) {
-        return File.withId(new FileId(id), new FileNamespaceId(namespace.getId()),
-                new FileName("f.pdf"), new FilePath("/1/docs"),
-                new FileOwnerId(ownerId), null, null, status, new FileIsDirectory(false));
+        return File.withId(new FileId(id), new NamespaceId(namespace.getId()),
+                "f.pdf", "/1/docs",
+                new FileOwnerId(ownerId), null, null, status, false);
     }
 
     @Nested
@@ -76,7 +79,7 @@ class ListFavoritesServiceTest {
                             new FavoriteEntry(ownedId, ownedFavoritedAt)), null));
             given(findFilePort.findFilesByIds(List.of(new FileId(sharedId), new FileId(ownedId))))
                     .willReturn(List.of(file(sharedId, UUID.randomUUID(), FileStatus.UPLOADED), file(ownedId, userId, FileStatus.UPLOADED)));
-            given(fileAccessGuard.effectiveRoles(any(), eq(userId))).willReturn(Map.of(sharedId, Role.EDITOR));
+            given(fileAccessGuard.effectiveRoles(any(), eq(new CallerId(userId)))).willReturn(Map.of(sharedId, Role.EDITOR));
 
             List<FileView> result = listFavoritesService.listFavorites(command).content();
 
@@ -126,7 +129,7 @@ class ListFavoritesServiceTest {
                     .willReturn(new CursorPage<>(List.of(new FavoriteEntry(sharedId, LocalDateTime.now())), null));
             given(findFilePort.findFilesByIds(List.of(new FileId(sharedId))))
                     .willReturn(List.of(file(sharedId, UUID.randomUUID(), FileStatus.UPLOADED)));
-            given(fileAccessGuard.effectiveRoles(any(), eq(userId))).willReturn(Map.of());
+            given(fileAccessGuard.effectiveRoles(any(), eq(new CallerId(userId)))).willReturn(Map.of());
 
             assertThat(listFavoritesService.listFavorites(command).content()).isEmpty();
         }

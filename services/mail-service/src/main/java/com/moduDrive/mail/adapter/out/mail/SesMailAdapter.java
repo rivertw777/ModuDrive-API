@@ -1,15 +1,11 @@
 package com.moduDrive.mail.adapter.out.mail;
 
-import com.moduDrive.mail.application.port.out.MailOutcomeUnknownException;
-import com.moduDrive.mail.application.port.out.MailRejectedException;
 import com.moduDrive.mail.application.port.out.SendMailPort;
+import com.moduDrive.mail.exception.MailOutcomeUnknownException;
+import com.moduDrive.mail.exception.MailRejectedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.util.Map;
-import java.util.Properties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
@@ -17,6 +13,11 @@ import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.services.ses.SesClient;
 import software.amazon.awssdk.services.ses.model.MessageTag;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Map;
+import java.util.Properties;
 
 /** Spring Cloud AWS의 JavaMailSender는 메시지 태그를 넣지 못해 SendRawEmail을 직접 쓴다 */
 @Component

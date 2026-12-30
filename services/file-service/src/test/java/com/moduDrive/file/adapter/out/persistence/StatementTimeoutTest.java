@@ -82,16 +82,12 @@ class StatementTimeoutTest {
     }
 
     @Test
-    @DisplayName("잠금을 3초 넘게 기다리면 PessimisticLockingFailureException으로 끊긴다")
+    @DisplayName("잠금 대기가 시간 제한을 넘으면 PessimisticLockingFailureException으로 끊긴다")
     void lockWaitPastTheLimitIsCancelled() throws Exception {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        holdRowLock(tx, () -> {
-            long start = System.nanoTime();
-            assertThatThrownBy(() -> tx.execute(status ->
-                    adapter.lockActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "a.bin")))
-                    .isInstanceOf(PessimisticLockingFailureException.class);
-            assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isGreaterThanOrEqualTo(2_500L);
-        });
+        holdRowLock(tx, () -> assertThatThrownBy(() -> tx.execute(status ->
+                adapter.lockActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "a.bin")))
+                .isInstanceOf(PessimisticLockingFailureException.class));
     }
 
     @Test

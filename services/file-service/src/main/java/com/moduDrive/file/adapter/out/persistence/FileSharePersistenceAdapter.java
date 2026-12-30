@@ -31,7 +31,7 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
         if (fileShare.getId() == null) {
             FileShareJpaEntity entity = new FileShareJpaEntity(
                     fileShare.getFileId(), fileShare.getOwnerId(),
-                    fileShare.getSharedWithUserId(), fileShare.getRole(),
+                    fileShare.getGranteeId(), fileShare.getRole(),
                     fileShare.getToken(), fileShare.getGranteeEmail()
             );
             try {
@@ -46,8 +46,8 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_SHARE_NOT_FOUND));
         entity.applyGrantedRole(fileShare.getRole());
 
-        if (entity.getSharedWithUserId() == null && fileShare.getSharedWithUserId() != null) {
-            entity.applyClaim(fileShare.getSharedWithUserId());
+        if (entity.getGranteeId() == null && fileShare.getGranteeId() != null) {
+            entity.applyClaim(fileShare.getGranteeId());
         }
 
         return fileMapper.mapFileShareToDomain(fileShareRepository.save(entity));
@@ -61,17 +61,17 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
     }
 
     @Override
-    public boolean existsByFileIdAndSharedWithUserId(FileId fileId, UUID sharedWithUserId) {
-        return fileShareRepository.existsByFileIdAndSharedWithUserId(fileId.value(), sharedWithUserId);
+    public boolean existsByFileIdAndGranteeId(FileId fileId, UUID granteeId) {
+        return fileShareRepository.existsByFileIdAndGranteeId(fileId.value(), granteeId);
     }
 
     @Override
-    public List<FileShare> findBySharedWithUserIdAndFileIdIn(UUID sharedWithUserId, Collection<FileId> fileIds) {
+    public List<FileShare> findByGranteeIdAndFileIdIn(UUID granteeId, Collection<FileId> fileIds) {
         if (fileIds.isEmpty()) {
             return List.of();
         }
         return fileShareRepository
-                .findByFileIdsAndSharedWithUserId(toArray(fileIds), sharedWithUserId)
+                .findByFileIdsAndGranteeId(toArray(fileIds), granteeId)
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
                 .toList();
@@ -124,16 +124,16 @@ class FileSharePersistenceAdapter implements SaveFileSharePort, FindFileSharePor
     }
 
     @Override
-    public CursorPage<FileShare> findSharedWithUserPage(UUID sharedWithUserId, String cursor, int limit) {
+    public CursorPage<FileShare> findPageByGranteeId(UUID granteeId, String cursor, int limit) {
         RecencyCursor after = RecencyCursor.decode(cursor);
         return RecencyCursor.page(
-                fileShareRepository.findPageBySharedWithUserId(sharedWithUserId, after.createdAt(), after.id(), limit + 1),
+                fileShareRepository.findPageByGranteeId(granteeId, after.createdAt(), after.id(), limit + 1),
                 limit, share -> new RecencyCursor(share.getCreatedAt(), share.getId()), fileMapper::mapFileShareToDomain);
     }
 
     @Override
     public List<FileShare> findPendingByGranteeEmail(String granteeEmail) {
-        return fileShareRepository.findByGranteeEmailAndSharedWithUserIdIsNull(granteeEmail)
+        return fileShareRepository.findByGranteeEmailAndGranteeIdIsNull(granteeEmail)
                 .stream()
                 .map(fileMapper::mapFileShareToDomain)
                 .toList();

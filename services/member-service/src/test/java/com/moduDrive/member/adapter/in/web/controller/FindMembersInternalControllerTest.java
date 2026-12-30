@@ -44,9 +44,9 @@ class FindMembersInternalControllerTest {
                     .willReturn(List.of(MemberTestFixture.aMemberWithId(memberId)));
 
             mockMvc.perform(post("/internal/v1/member/by-ids").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ids\":[\"" + memberId.idValue() + "\"]}"))
+                            .content("{\"ids\":[\"" + memberId.value() + "\"]}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[0].id").value(memberId.idValue().toString()))
+                    .andExpect(jsonPath("$.data[0].id").value(memberId.value().toString()))
                     .andExpect(jsonPath("$.data[0].email").value("river@modudrive.com"))
                     .andExpect(jsonPath("$.data[0].password").doesNotExist());
         }

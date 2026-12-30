@@ -30,6 +30,6 @@ class GetFileRevisionsService implements GetFileRevisionsUseCase {
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         fileAccessGuard.requirePermission(file, command.getCallerId(), Permission.READ);
 
-        return findFileVersionsPort.findByFileIdOrderByCreatedAtDesc(command.getFileId(), command.getLimit());
+        return findFileVersionsPort.findByFileIdOrderByCreatedAtDesc(command.getFileId(), command.getLimit().value());
     }
 }

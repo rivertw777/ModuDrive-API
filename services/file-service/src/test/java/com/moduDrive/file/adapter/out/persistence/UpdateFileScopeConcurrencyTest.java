@@ -7,13 +7,12 @@ import com.moduDrive.file.application.port.in.usecase.RenameFileUseCase;
 import com.moduDrive.file.application.port.in.usecase.UpdateFileScopeUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
-import com.moduDrive.file.domain.model.File.FileIsDirectory;
 import com.moduDrive.file.domain.model.File.FileName;
-import com.moduDrive.file.domain.model.File.FileNamespaceId;
 import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.ShareScope;
+import com.moduDrive.file.domain.vo.CallerId;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +69,7 @@ class UpdateFileScopeConcurrencyTest {
         UUID folder = linked(saved("a", "/", true));
         UUID child = linked(saved("x.pdf", "/a", false));
         afterTheFirstRead(() -> renameFileUseCase.renameFile(
-                new RenameFileCommand(folder, ownerId, "b")));
+                new RenameFileCommand(new FileId(folder), new CallerId(ownerId), new FileName("b"))));
 
         restrict(folder);
 
@@ -133,7 +132,7 @@ class UpdateFileScopeConcurrencyTest {
         willAnswer(inv -> {
             Object locked = inv.callRealMethod();
             rename.set(CompletableFuture.runAsync(() -> renameFileUseCase.renameFile(
-                    new RenameFileCommand(middle, ownerId, "Y"))));
+                    new RenameFileCommand(new FileId(middle), new CallerId(ownerId), new FileName("Y")))));
             // 이름 변경이 잠글 수 있는 행까지 잠그고 기다리게 한다
             Thread.sleep(500);
             return locked;
@@ -160,15 +159,14 @@ class UpdateFileScopeConcurrencyTest {
 
     private void restrict(UUID id) {
         updateFileScopeUseCase.updateFileScope(
-                new UpdateFileScopeCommand(id, ownerId, ShareScope.RESTRICTED, null));
+                new UpdateFileScopeCommand(new FileId(id), new CallerId(ownerId), ShareScope.RESTRICTED, null));
     }
 
     private UUID saved(String name, String path, boolean directory) {
-        FileNamespaceId namespace = new FileNamespaceId(namespaceId.value());
         FileOwnerId owner = new FileOwnerId(ownerId);
         return tx().execute(status -> adapter.saveFile(directory
-                ? File.createDirectory(namespace, new FileName(name), new FilePath(path), owner)
-                : File.create(namespace, new FileName(name), new FilePath(path), owner, new FileIsDirectory(false)))).getId();
+                ? File.createDirectory(namespaceId, new FileName(name), new FilePath(path), owner)
+                : File.create(namespaceId, new FileName(name), new FilePath(path), owner, false))).getId();
     }
 
     private UUID linked(UUID id) {

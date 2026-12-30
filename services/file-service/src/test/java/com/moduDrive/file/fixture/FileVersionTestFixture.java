@@ -1,9 +1,7 @@
 package com.moduDrive.file.fixture;
 
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileVersion;
-import com.moduDrive.file.domain.model.FileVersion.FileVersionFileId;
-import com.moduDrive.file.domain.model.FileVersion.FileVersionFileSize;
-import com.moduDrive.file.domain.model.FileVersion.FileVersionHashes;
 import com.moduDrive.file.domain.model.FileVersion.FileVersionId;
 import com.moduDrive.file.domain.model.FileVersion.FileVersionOwnerId;
 import com.moduDrive.file.domain.model.FileVersion.FileVersionUploadId;
@@ -29,8 +27,8 @@ public final class FileVersionTestFixture {
     }
 
     public static FileVersion aVersion(UUID id, UUID fileId, long fileSize, List<String> hashes, UUID uploadId) {
-        return FileVersion.withId(new FileVersionId(id), new FileVersionFileId(fileId),
-                new FileVersionOwnerId(OWNER_ID), new FileVersionFileSize(fileSize),
-                new FileVersionUploadId(uploadId), new FileVersionHashes(hashes));
+        return FileVersion.withId(new FileVersionId(id), new FileId(fileId),
+                new FileVersionOwnerId(OWNER_ID), fileSize,
+                new FileVersionUploadId(uploadId), hashes);
     }
 }

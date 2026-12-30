@@ -6,6 +6,7 @@ import com.moduDrive.file.application.port.in.usecase.GetStorageUsageUseCase;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -32,10 +33,10 @@ class GetStorageUsageServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final GetStorageUsageCommand command = new GetStorageUsageCommand(userId);
+    private final GetStorageUsageCommand command = new GetStorageUsageCommand(new CallerId(userId));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"), new NamespaceQuotaBytes(TEST_QUOTA_BYTES),
-            new NamespaceUsedBytes(1024L));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1", TEST_QUOTA_BYTES,
+            1024L);
 
     @Nested
     @DisplayName("네임스페이스가 존재할 때")

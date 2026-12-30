@@ -6,6 +6,7 @@ import com.moduDrive.storage.adapter.in.web.dto.PresignBlockUploadsRequest;
 import com.moduDrive.storage.adapter.in.web.dto.PresignBlockUploadsResponse;
 import com.moduDrive.storage.application.port.in.command.PresignBlockUploadsCommand;
 import com.moduDrive.storage.application.port.in.usecase.PresignBlockUploadsUseCase;
+import com.moduDrive.storage.domain.vo.CallerId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,9 +25,11 @@ class PresignBlockUploadsController {
 
     @PostMapping("/api/v1/storage/blocks/upload-urls")
     public ApiResponse<PresignBlockUploadsResponse> presignBlockUploads(
-            @RequestHeader("X_USER_ID") UUID userId,
+            @RequestHeader("X_USER_ID") UUID callerId,
             @Valid @RequestBody PresignBlockUploadsRequest request) {
-        PresignBlockUploadsCommand command = new PresignBlockUploadsCommand(userId, request.blocks().stream()
+        PresignBlockUploadsCommand command = new PresignBlockUploadsCommand(
+                new CallerId(callerId),
+                request.blocks().stream()
                 .map(block -> new PresignBlockUploadsCommand.Block(block.hash(), block.size()))
                 .toList());
         return ApiResponse.success(new PresignBlockUploadsResponse(presignBlockUploadsUseCase.presignBlockUploads(command)));

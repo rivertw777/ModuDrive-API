@@ -4,6 +4,7 @@ import com.moduDrive.common.core.annotation.UseCase;
 import com.moduDrive.file.application.port.in.command.RecordFileAccessCommand;
 import com.moduDrive.file.application.port.in.usecase.RecordFileAccessUseCase;
 import com.moduDrive.file.application.port.out.SaveFileAccessPort;
+import com.moduDrive.file.domain.model.FileAccess.FileAccessUserId;
 import com.moduDrive.file.domain.model.FileAccess;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,10 +23,10 @@ class RecordFileAccessService implements RecordFileAccessUseCase {
     public void recordAccess(RecordFileAccessCommand command) {
         try {
             saveFileAccessPort.recordAccess(
-                    FileAccess.of(command.getUserId(), command.getFileId(), LocalDateTime.now()));
+                    FileAccess.of(new FileAccessUserId(command.getCallerId().value()), command.getFileId(), LocalDateTime.now()));
         } catch (RuntimeException e) {
             log.warn("Failed to record file access for user={} file={}",
-                    command.getUserId().value(), command.getFileId().value(), e);
+                    command.getCallerId().value(), command.getFileId().value(), e);
         }
     }
 }

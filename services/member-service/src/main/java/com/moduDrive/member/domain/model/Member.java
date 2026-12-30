@@ -1,5 +1,6 @@
 package com.moduDrive.member.domain.model;
 
+import com.moduDrive.common.core.exception.InvalidValueException;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -21,50 +22,73 @@ public class Member {
     public static Member create(MemberName memberName,
                                 MemberEmail memberEmail,
                                 MemberPassword memberPassword,
-                                MemberRoles memberRoles,
-                                MemberIsValid memberIsValid) {
+                                List<Role> memberRoles,
+                                boolean isValid) {
         return new Member(
                 null,
-                memberName.nameValue,
-                memberEmail.emailValue,
-                memberPassword.passwordValue,
-                memberRoles.roleValues,
-                memberIsValid.isValidValue
+                memberName.value,
+                memberEmail.value,
+                memberPassword.value,
+                memberRoles,
+                isValid
         );
     }
 
     public static Member withId(MemberId memberId,
-                                MemberName memberName,
-                                MemberEmail memberEmail,
-                                MemberPassword memberPassword,
-                                MemberRoles memberRoles,
-                                MemberIsValid memberIsValid) {
+                                String name,
+                                String email,
+                                String password,
+                                List<Role> roles,
+                                boolean isValid) {
         return new Member(
-                memberId.idValue,
-                memberName.nameValue,
-                memberEmail.emailValue,
-                memberPassword.passwordValue,
-                memberRoles.roleValues,
-                memberIsValid.isValidValue
+                memberId.value,
+                name,
+                email,
+                password,
+                roles,
+                isValid
         );
     }
 
-    public record MemberId(UUID idValue) {
+    public record MemberId(UUID value) {
+
+        public MemberId {
+            if (value == null) {
+                throw new InvalidValueException("회원 id는 필수입니다");
+            }
+        }
     }
 
-    public record MemberName(String nameValue) {
+    public record MemberName(String value) {
+
+        public MemberName {
+            if (value == null || value.isBlank()) {
+                throw new InvalidValueException("이름은 필수입니다");
+            }
+        }
     }
 
-    public record MemberEmail(String emailValue) {
+    public record MemberEmail(String value) {
+
+        public MemberEmail {
+            if (value == null || value.isBlank()) {
+                throw new InvalidValueException("이메일은 필수입니다");
+            }
+        }
     }
 
-    public record MemberPassword(String passwordValue) {
-    }
+    public record MemberPassword(String value) {
 
-    public record MemberRoles(List<Role> roleValues) {
-    }
+        public MemberPassword {
+            if (value == null || value.isBlank()) {
+                throw new InvalidValueException("비밀번호는 필수입니다");
+            }
+        }
 
-    public record MemberIsValid(boolean isValidValue) {
+        @Override
+        public String toString() {
+            return "MemberPassword[***]";
+        }
     }
 
 }

@@ -11,6 +11,8 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.PageLimit;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,9 +47,11 @@ class ListDirectoryServiceTest {
 
     private final UUID userId = UUID.randomUUID();
     private final ListDirectoryCommand command =
-            new ListDirectoryCommand(userId, "/1/docs", DirectorySort.NAME_ASC, "cursor-abc", 50);
+            new ListDirectoryCommand(
+                    new CallerId(userId), new FilePath("/1/docs"), DirectorySort.NAME_ASC,
+                    "cursor-abc", new PageLimit(50));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"), new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1", TEST_QUOTA_BYTES, 0L);
 
     @Nested
     @DisplayName("네임스페이스가 존재할 때")
@@ -55,9 +59,9 @@ class ListDirectoryServiceTest {
 
         @Test
         void returnsThePageAndForwardsCursorSortAndLimitToThePort() {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("report.pdf"), new FilePath("/1/docs"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "report.pdf", "/1/docs",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, false);
             DirectoryPage page = new DirectoryPage(List.of(file), "next-cursor", true);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
