@@ -5,6 +5,7 @@ name: demo-pr
 on:
   pull_request:
     branches: [demo]
+    types: [opened, synchronize, reopened, edited] # base를 demo로 바꾸면 edited만 발생한다
 
 permissions: {}
 

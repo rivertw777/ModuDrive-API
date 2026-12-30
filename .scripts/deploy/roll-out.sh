@@ -6,8 +6,9 @@ set -euo pipefail
 names=()
 for target in "$@"; do
   svc=${target%%=*}
-  aws ecs update-service --cluster "$PROJECT" --service "$svc-service" --task-definition "${target#*=}" >/dev/null
-  echo "$svc-service → ${target#*=}"
+  aws ecs update-service --cluster "$PROJECT" --service "$svc-service" --task-definition "${target#*=}" >/dev/null \
+    && echo "$svc-service → ${target#*=}" \
+    || echo "::error::could not update $svc-service" # 멈추지 않아야 되돌릴 때 나머지 서비스도 되돌아가며, 실패는 아래 비교에서 잡힌다
   names+=("$svc-service")
 done
 
@@ -24,7 +25,7 @@ for target in "$@"; do
   running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
     --query 'services[0].taskDefinition' --output text)
   if [ "$running" != "${target#*=}" ]; then
-    echo "::error::$svc-service rolled back to $running"
+    echo "::error::$svc-service is running $running, not ${target#*=}"
     failed=1
   fi
 done

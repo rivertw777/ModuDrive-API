@@ -316,3 +316,21 @@ jobs:
         run: |
           read -ra targets <<< "$PREVIOUS"
           .scripts/deploy/roll-out.sh "${targets[@]}"
+
+      # rollback.yml이 읽으며, 앞 단계가 모두 성공한 배포만 남겨야 되돌렸던 리비전으로 롤백하지 않는다
+      - name: Record the live revisions
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          for svc in $SERVICES; do
+            running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
+              --query 'services[0].taskDefinition' --output text)
+            echo "$svc=$running"
+          done | tee revisions.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          name: revisions
+          path: revisions.txt
+          retention-days: 90
+          overwrite: true # 같은 실행을 다시 돌리면 이름이 겹친다

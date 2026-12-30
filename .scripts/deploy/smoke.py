@@ -3,9 +3,13 @@
 
 사용법: API_URL=... CLIENT_URL=... SMOKE_EMAIL=... SMOKE_PASSWORD=... SMOKE_DEVICE=... smoke.py
 SMOKE_DEVICE는 메일 인증을 마친 __Host-device 쿠키 값이며, 없으면 로그인이 메일 인증에서 멈춘다."""
-import hashlib, http.cookies, json, os, sys, time, urllib.error, urllib.request
+import hashlib, http.client, http.cookies, json, os, sys, time, urllib.error, urllib.request
 
 ATTEMPTS = 3  # 로그인은 15분에 5번까지라 더 늘리면 429가 난다
+
+
+class RateLimited(RuntimeError):
+    pass
 
 
 def call(method, path, cookies, body=None):
@@ -21,16 +25,21 @@ def call(method, path, cookies, body=None):
             print(f"ok   {method} {path}")
             return json.load(response)
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"{method} {path}: {e.code} (trace {e.headers.get('X-Trace-Id')})") from e
-    except (OSError, ValueError) as e:
+        error = RateLimited if e.code == 429 else RuntimeError
+        raise error(f"{method} {path}: {e.code} (trace {e.headers.get('X-Trace-Id')})") from e
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise RuntimeError(f"{method} {path}: {e}") from e
 
 
 def smoke():
     cookies = {"__Host-device": os.environ["SMOKE_DEVICE"]}
-    login = call("POST", "/api/v1/auth/login", cookies,
-                 {"email": os.environ["SMOKE_EMAIL"], "password": os.environ["SMOKE_PASSWORD"]})
-    # 기기 쿠키 만료는 배포 문제가 아니므로 실패로 끝내 배포를 되돌리지 않는다
+    # 로그인 횟수 제한과 기기 쿠키 만료는 배포 문제가 아니므로 실패로 끝내 배포를 되돌리지 않는다
+    try:
+        login = call("POST", "/api/v1/auth/login", cookies,
+                     {"email": os.environ["SMOKE_EMAIL"], "password": os.environ["SMOKE_PASSWORD"]})
+    except RateLimited:
+        print("::warning::The smoke account is rate limited — file, storage and notification were not checked")
+        return
     if login["data"]["verificationRequired"]:
         print("::warning::SMOKE_DEVICE is no longer verified — file, storage and notification were not checked")
         return
