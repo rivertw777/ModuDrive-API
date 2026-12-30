@@ -21,6 +21,8 @@ RUN printf -- "-XX:+UseCompactObjectHeaders\n-Duser.timezone=Asia/Seoul\n" > jvm
     && echo "-XX:AOTCache=app.aot" >> jvm.args; }
 
 FROM eclipse-temurin:25-jre-alpine
+# 베이스 이미지는 가끔만 다시 만들어져 그 뒤에 나온 Alpine 보안 패치가 빠져 있다
+RUN apk upgrade --no-cache
 # root로 실행하지 않아야 침해된 프로세스가 이미지의 파일을 바꾸지 못한다
 RUN addgroup -S app && adduser -S -G app app
 # 볼륨으로 선언하지 않으면 Fargate가 /tmp를 root 소유 0755로 마운트해 app 사용자가 쓰지 못한다
