@@ -1,12 +1,16 @@
 ---
 name: land
-description: Review finished work on its branch, then take it through PR → CI → merge into dev. Only when the user types /land.
+description: Take finished work through issue → branch → commit → review → PR → CI → merge into dev. Only when the user types /land.
 disable-model-invocation: true
 ---
 
 # Land (ModuDrive)
 
-Run on a work branch (`feature|fix|refactor|docs/<n>-<slug>` or `chore/<slug>`, `<n>` = issue). On `dev` or `demo` → stop and tell the user. No `<n>` in the branch name → take the issue from the commits or the conversation; still unknown → ask.
+Work branches are `feature|fix|refactor|docs/<n>-<slug>` or `chore/<slug>` (`<n>` = issue). Start by where you are:
+
+- **On `dev` with uncommitted work**: `git fetch`, then create the issue from its `.github/ISSUE_TEMPLATE` (in Korean, reuse an open one that covers this work) and `git switch -c <branch> origin/dev`, which carries the changes over. If git refuses because of a conflict → stop and ask. Work that serves more than one purpose → ask whether to split it before creating anything.
+- **On `dev` with unpushed commits, or nothing to land, or on `demo`** → stop and tell the user.
+- **On a work branch**: go on. No `<n>` in the branch name → take the issue from the commits or the conversation; still unknown → ask.
 
 1. **Commit** this work's files by path (never `git add -A`), in the CONTRIBUTING.md format. Leave unrelated changes alone and name them to the user. Don't push yet.
 2. **Review**: run `/code-review high` and `/security-review` on the diff against `origin/dev`. Skip this if only docs, `CLAUDE.md` or `.claude/` changed. Findings → report them and let the user decide for each: fix (commit the fix) or keep. Don't go on until they have answered.
