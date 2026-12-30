@@ -17,6 +17,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -317,6 +319,27 @@ class UpdateFileScopeServiceTest {
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
                     .isEqualTo(FileExceptionCase.FILE_ACCESS_DENIED);
+            then(saveFilePort).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
+    @DisplayName("휴지통에 있거나 영구 삭제된 항목일 때")
+    class WhenFileIsRemoved {
+
+        @ParameterizedTest
+        @EnumSource(value = FileStatus.class, names = {"TRASHED", "DELETED"})
+        @DisplayName("휴지통의 링크 폴더를 끄지 못하므로 범위 변경을 거절한다")
+        void rejectsTheChange(FileStatus status) {
+            givenFile(File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1", new FileOwnerId(ownerId), null, null, status, false));
+
+            Throwable thrown = catchThrowable(
+                    () -> updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED)));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.FILE_ALREADY_DELETED);
             then(saveFilePort).shouldHaveNoInteractions();
         }
     }

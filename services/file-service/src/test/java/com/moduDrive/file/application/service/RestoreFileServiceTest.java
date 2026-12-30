@@ -19,6 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.BDDMockito.then;
 
 
@@ -77,6 +79,55 @@ class RestoreFileServiceTest {
             assertThat(result.getTrashedAt()).isNull();
             then(saveFilePort).should().saveFile(any(File.class));
             then(directoryCascader).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
+    @DisplayName("상위 폴더가 활성 상태가 아닐 때")
+    class WhenTheParentFolderIsNotActive {
+
+        private final File file = makeFile(FileStatus.TRASHED);
+
+        private File parent(FileStatus status) {
+            return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(file.getNamespaceId()),
+                    "docs", "/1", new FileOwnerId(callerId), null, null, status, true);
+        }
+
+        @BeforeEach
+        void lockTheFile() {
+            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(file));
+            lenient().when(saveFilePort.saveFile(any())).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        @DisplayName("폴더가 휴지통에 있으면 하위 항목만 복원하지 못한다")
+        void rejectsWhileTheParentIsInTheTrash() {
+            given(findFilePort.findTrashedNotPurged(new NamespaceId(file.getNamespaceId())))
+                    .willReturn(List.of(file, parent(FileStatus.TRASHED)));
+
+            Throwable thrown = catchThrowable(() -> restoreFileService.restoreFile(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.PARENT_IN_TRASH);
+            then(saveFilePort).shouldHaveNoInteractions();
+        }
+
+        @Test
+        @DisplayName("같은 자리에 활성 폴더가 있으면 휴지통을 보지 않고 복원한다")
+        void restoresIntoAnActiveFolderAtTheSamePath() {
+            given(fileAccessGuard.ancestorDirectories(file)).willReturn(List.of(parent(FileStatus.UPLOADED)));
+
+            assertThat(restoreFileService.restoreFile(command).getStatus()).isEqualTo(FileStatus.UPLOADED);
+            then(findFilePort).should(never()).findTrashedNotPurged(any());
+        }
+
+        @Test
+        @DisplayName("폴더가 어디에도 없으면 되살릴 수 있도록 복원한다")
+        void restoresWhenTheParentNoLongerExists() {
+            given(findFilePort.findTrashedNotPurged(new NamespaceId(file.getNamespaceId()))).willReturn(List.of(file));
+
+            assertThat(restoreFileService.restoreFile(command).getStatus()).isEqualTo(FileStatus.UPLOADED);
         }
     }
 

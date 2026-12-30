@@ -37,6 +37,9 @@ class RestoreFileService implements RestoreFileUseCase {
         if (file.getStatus() != FileStatus.TRASHED) {
             throw new BusinessException(FileExceptionCase.FILE_NOT_DELETED);
         }
+        if (isParentInTrash(file)) {
+            throw new BusinessException(FileExceptionCase.PARENT_IN_TRASH);
+        }
 
         file.restore();
         File saved = saveFilePort.saveFile(file);
@@ -46,5 +49,16 @@ class RestoreFileService implements RestoreFileUseCase {
         }
 
         return favoriteEnricher.withFavorite(command.getCallerId(), saved);
+    }
+
+    /** 상위 폴더가 어디에도 없으면 false이며, 막으면 그 항목을 영영 되살릴 수 없다 */
+    private boolean isParentInTrash(File file) {
+        String parentPath = file.getPath();
+        if ("/".equals(parentPath) || fileAccessGuard.ancestorDirectories(file).stream()
+                .anyMatch(ancestor -> ancestor.fullPath().equals(parentPath))) {
+            return false;
+        }
+        return findFilePort.findTrashedNotPurged(new NamespaceId(file.getNamespaceId())).stream()
+                .anyMatch(trashed -> trashed.isDirectory() && trashed.fullPath().equals(parentPath));
     }
 }

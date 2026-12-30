@@ -14,6 +14,7 @@ public enum FileExceptionCase implements ExceptionCase {
     FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "파일을 찾을 수 없습니다."),
     FILE_ALREADY_DELETED(HttpStatus.BAD_REQUEST, "이미 휴지통에 있는 항목입니다."),
     FILE_NOT_DELETED(HttpStatus.BAD_REQUEST, "휴지통에 있는 항목이 아닙니다."),
+    PARENT_IN_TRASH(HttpStatus.BAD_REQUEST, "상위 폴더가 휴지통에 있습니다. 폴더를 먼저 복원해 주세요."),
     FILE_ALREADY_EXISTS(HttpStatus.BAD_REQUEST, "같은 위치에 같은 이름의 항목이 이미 존재합니다."),
     DIRECTORY_NOT_FOUND(HttpStatus.NOT_FOUND, "디렉토리를 찾을 수 없습니다."),
     FILE_SHARE_ALREADY_EXISTS(HttpStatus.BAD_REQUEST, "이미 공유된 파일입니다."),
