@@ -5,11 +5,11 @@ import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,7 +29,12 @@ class PurgeExpiredTrashServiceTest {
 
     @Mock private FindFilePort findFilePort;
     @Mock private FilePurger filePurger;
-    @InjectMocks private PurgeExpiredTrashService purgeExpiredTrashService;
+    private PurgeExpiredTrashService purgeExpiredTrashService;
+
+    @BeforeEach
+    void setUp() {
+        purgeExpiredTrashService = new PurgeExpiredTrashService(findFilePort, new TrashRoots(findFilePort), filePurger);
+    }
 
     @Nested
     @DisplayName("30일 넘게 휴지통에 있는 파일이 여러 네임스페이스에 걸쳐 있을 때")

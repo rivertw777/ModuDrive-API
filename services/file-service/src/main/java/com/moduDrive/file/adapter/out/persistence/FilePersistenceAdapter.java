@@ -399,6 +399,21 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
+    public List<File> findTrashedDirectoriesAt(NamespaceId namespaceId, String fullPath) {
+        List<Slot> slots = new Location(namespaceId.value(), fullPath).ancestorSlots();
+        if (slots.isEmpty()) {
+            return List.of();
+        }
+        Slot slot = slots.getLast();
+        return fileRepository
+                .findByNamespaceIdAndPathAndNameAndStatusAndDirectoryTrue(
+                        slot.namespaceId(), slot.path(), slot.name(), FileStatus.TRASHED)
+                .stream()
+                .map(fileMapper::mapFileToDomain)
+                .toList();
+    }
+
+    @Override
     public List<File> findByNamespaceIdAndNameContaining(NamespaceId namespaceId, String query) {
         return fileRepository
                 .findByNamespaceIdAndNameContainingIgnoreCaseAndStatusNotIn(namespaceId.value(), query, FileStatus.REMOVED)

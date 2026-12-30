@@ -11,11 +11,11 @@ import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
 import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -38,7 +38,12 @@ class EmptyTrashServiceTest {
     @Mock private FindNamespacePort findNamespacePort;
     @Mock private FindFilePort findFilePort;
     @Mock private FilePurger filePurger;
-    @InjectMocks private EmptyTrashService emptyTrashService;
+    private EmptyTrashService emptyTrashService;
+
+    @BeforeEach
+    void setUp() {
+        emptyTrashService = new EmptyTrashService(findNamespacePort, findFilePort, new TrashRoots(findFilePort), filePurger);
+    }
 
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 

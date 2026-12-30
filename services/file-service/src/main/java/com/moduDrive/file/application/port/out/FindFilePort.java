@@ -51,6 +51,9 @@ public interface FindFilePort {
 
     List<File> findTrashedNotPurged(NamespaceId namespaceId);
 
+    /** 같은 경로의 폴더를 여러 번 버렸으면 모두 반환한다 */
+    List<File> findTrashedDirectoriesAt(NamespaceId namespaceId, String fullPath);
+
     List<File> findByNamespaceIdAndNameContaining(NamespaceId namespaceId, String query);
 
     List<File> findByNamespaceId(NamespaceId namespaceId);

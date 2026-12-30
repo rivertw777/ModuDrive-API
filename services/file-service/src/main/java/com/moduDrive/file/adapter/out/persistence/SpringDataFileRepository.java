@@ -140,6 +140,9 @@ interface SpringDataFileRepository extends JpaRepository<FileJpaEntity, UUID>, J
 
     List<FileJpaEntity> findByNamespaceIdAndStatus(UUID namespaceId, FileStatus status);
 
+    List<FileJpaEntity> findByNamespaceIdAndPathAndNameAndStatusAndDirectoryTrue(
+            UUID namespaceId, String path, String name, FileStatus status);
+
     List<FileJpaEntity> findByStatusAndTrashedAtBefore(FileStatus status, LocalDateTime cutoff);
 
     @Query(value = "select id from file where id = any(:ids) and status = 'TRASHED' for update", nativeQuery = true)

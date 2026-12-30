@@ -16,7 +16,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,7 +35,12 @@ class ListTrashServiceTest {
     @Mock private FindNamespacePort findNamespacePort;
     @Mock private FindFilePort findFilePort;
     @Mock private FavoriteEnricher favoriteEnricher;
-    @InjectMocks private ListTrashService listTrashService;
+    private ListTrashService listTrashService;
+
+    @BeforeEach
+    void setUp() {
+        listTrashService = new ListTrashService(findNamespacePort, findFilePort, new TrashRoots(findFilePort), favoriteEnricher);
+    }
 
     @BeforeEach
     void passThroughFavoriteEnricher() {

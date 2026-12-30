@@ -986,6 +986,19 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
+        @DisplayName("휴지통에 있는 같은 경로의 폴더를 모두 찾고, 활성 폴더와 다른 자리의 폴더는 뺀다")
+        void findsEveryTrashedDirectoryAtThePath() {
+            UUID first = directory("/a", "b", FileStatus.TRASHED);
+            UUID second = directory("/a", "b", FileStatus.TRASHED);
+            directory("/a", "b", FileStatus.UPLOADED);
+            directory("/", "b", FileStatus.TRASHED);
+
+            assertThat(filePersistenceAdapter.findTrashedDirectoriesAt(namespaceId, "/a/b"))
+                    .extracting(File::getId).containsExactlyInAnyOrder(first, second);
+            assertThat(filePersistenceAdapter.findTrashedDirectoriesAt(namespaceId, "/")).isEmpty();
+        }
+
+        @Test
         @DisplayName("경로의 폴더를 루트부터 순서대로 한 번에 돌려주고, 휴지통 폴더와 이름만 같은 다른 자리의 폴더는 뺀다")
         void returnsExactSlotsRootMostFirst() {
             UUID a = directory("/", "a", FileStatus.UPLOADED);
