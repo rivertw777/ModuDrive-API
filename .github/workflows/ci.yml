@@ -1,4 +1,4 @@
-# demo로 가는 PR은 dev에 들어올 때 이미 통과한 코드라 검사하지 않는다
+# demo로 가는 PR은 dev에 들어올 때 이미 통과한 코드라 검사하지 않는다(demo-pr.yml이 dev에서 온 PR인지만 본다)
 name: ci
 
 on:

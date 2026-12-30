@@ -136,8 +136,9 @@ resource "aws_ecs_task_definition" "service" {
     }
 
     # 10초 간격이어야 배포가 새 태스크를 정상으로 보고 빨리 넘어간다
+    # /actuator/health는 DB와 Redis까지 보므로 그쪽 장애 때 멀쩡한 태스크가 계속 교체된다
     healthCheck = {
-      command  = ["CMD-SHELL", "wget -qO- http://localhost:9464/actuator/health || exit 1"]
+      command  = ["CMD-SHELL", "wget -qO- http://localhost:9464/actuator/health/liveness || exit 1"]
       interval = 10
       timeout  = 5
       retries  = 3

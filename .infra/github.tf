@@ -42,9 +42,9 @@ data "aws_iam_policy_document" "github_deploy" {
     ]
     resources = [for repo in aws_ecr_repository.service : repo.arn]
   }
-  # 이 두 작업은 리소스 단위 권한을 지원하지 않는다
+  # 이 작업들은 리소스 단위 권한을 지원하지 않는다
   statement {
-    actions   = ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"]
+    actions   = ["ecs:DescribeTaskDefinition", "ecs:ListTaskDefinitions", "ecs:RegisterTaskDefinition"]
     resources = ["*"]
   }
   statement {
