@@ -61,6 +61,6 @@ Local Swagger UI for all services: http://localhost:10001/swagger-ui.html
 
 ## Workflow
 
-The user types `/land` for review → PR → CI → merge into `dev`. Issue, branch, commit and PR format:
+The user types `/land` for issue → branch → commit → review → PR → CI → merge into `dev`. Issue, branch, commit and PR format:
 
 @.github/CONTRIBUTING.md
