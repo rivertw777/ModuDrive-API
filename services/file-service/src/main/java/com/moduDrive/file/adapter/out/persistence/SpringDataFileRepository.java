@@ -107,11 +107,12 @@ interface SpringDataFileRepository extends JpaRepository<FileJpaEntity, UUID>, J
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update file set status = 'UPLOADED', trashed_at = null, active_slot_name = name, "
             + "updated_at = :now, updated_by = :by where namespace_id = :namespaceId "
-            + "and (path = :prefix or path like (:escapedPrefix || '/%') escape '\\') and status = 'TRASHED'",
+            + "and (path = :prefix or path like (:escapedPrefix || '/%') escape '\\') "
+            + "and status = 'TRASHED' and trashed_at = :trashedAt",
             nativeQuery = true)
     int restoreSubtree(@Param("namespaceId") UUID namespaceId, @Param("prefix") String prefix,
-                       @Param("escapedPrefix") String escapedPrefix, @Param("now") LocalDateTime now,
-                       @Param("by") UUID by);
+                       @Param("escapedPrefix") String escapedPrefix, @Param("trashedAt") LocalDateTime trashedAt,
+                       @Param("now") LocalDateTime now, @Param("by") UUID by);
 
     // 바꿀 행만 위에서 아래로 잠근다
     @Modifying(flushAutomatically = true, clearAutomatically = true)

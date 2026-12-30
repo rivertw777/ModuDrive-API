@@ -164,11 +164,11 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
-    public void restoreSubtree(NamespaceId namespaceId, String prefix) {
+    public void restoreSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt) {
         lockSubtree(namespaceId, prefix);
 
         translateSlotConflict(() -> fileRepository.restoreSubtree(namespaceId.value(), prefix,
-                escapeLikePattern(prefix), LocalDateTime.now(), currentAuditor()));
+                escapeLikePattern(prefix), trashedAt, LocalDateTime.now(), currentAuditor()));
     }
 
     @Override

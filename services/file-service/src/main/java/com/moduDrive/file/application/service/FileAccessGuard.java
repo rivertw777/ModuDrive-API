@@ -57,6 +57,18 @@ class FileAccessGuard {
         }
     }
 
+    /** 휴지통에 있는 항목은 복원과 영구 삭제만 할 수 있다 */
+    void requireActive(File file) {
+        if (file.isRemoved()) {
+            throw new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED);
+        }
+    }
+
+    void requireActiveOwner(File file, CallerId callerId) {
+        requireOwner(file, callerId);
+        requireActive(file);
+    }
+
     /** 확인하면서 찾은 권한을 돌려줘 호출자가 다시 조회하지 않게 한다 */
     Access requirePermission(File file, CallerId callerId, Permission required) {
         if (isOwner(file, callerId)) {

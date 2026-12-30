@@ -30,15 +30,16 @@ class DirectoryCascader {
         saveFilePort.moveSubtree(namespaceId, oldPrefix, newPrefix);
     }
 
-    /** 하위 항목은 폴더와 같은 {@code trashedAt}을 가져야 {@link #purge}가 찾는다 */
+    /** 하위 항목은 폴더와 같은 {@code trashedAt}을 가져야 {@link #restore}와 {@link #purge}가 찾는다 */
     void softDelete(NamespaceId namespaceId, String directoryFullPath, LocalDateTime trashedAt) {
         extendStatementTimeoutPort.extendStatementTimeout();
         saveFilePort.trashSubtree(namespaceId, directoryFullPath, trashedAt);
     }
 
-    void restore(NamespaceId namespaceId, String directoryFullPath) {
+    /** 폴더와 함께 버려진 항목만 되살린다 */
+    void restore(NamespaceId namespaceId, String directoryFullPath, LocalDateTime trashedAt) {
         extendStatementTimeoutPort.extendStatementTimeout();
-        saveFilePort.restoreSubtree(namespaceId, directoryFullPath);
+        saveFilePort.restoreSubtree(namespaceId, directoryFullPath, trashedAt);
     }
 
     /** {@code rootTrashedAt}으로 같은 경로에서 나중에 버려진 다른 폴더의 하위 항목과 구분한다 */

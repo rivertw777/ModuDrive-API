@@ -19,6 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -137,13 +138,15 @@ class RestoreFileServiceTest {
 
         @Test
         void cascadesRestoreToDescendants() {
-            given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.TRASHED, true)));
+            LocalDateTime trashedAt = LocalDateTime.of(2026, 10, 1, 9, 0);
+            File directory = makeFile(FileStatus.TRASHED, true);
+            directory.markTrashedAt(trashedAt);
+            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(directory));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             restoreFileService.restoreFile(command);
 
-            then(directoryCascader).should().restore(any(), eq("/1/docs/report.pdf"));
+            then(directoryCascader).should().restore(any(), eq("/1/docs/report.pdf"), eq(trashedAt));
         }
     }
 

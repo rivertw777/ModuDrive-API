@@ -17,8 +17,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -324,15 +322,14 @@ class UpdateFileScopeServiceTest {
     }
 
     @Nested
-    @DisplayName("휴지통에 있거나 영구 삭제된 항목일 때")
+    @DisplayName("휴지통에 있는 항목일 때")
     class WhenFileIsRemoved {
 
-        @ParameterizedTest
-        @EnumSource(value = FileStatus.class, names = {"TRASHED", "DELETED"})
-        @DisplayName("휴지통의 링크 폴더를 끄지 못하므로 범위 변경을 거절한다")
-        void rejectsTheChange(FileStatus status) {
-            givenFile(File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
-                    "report.pdf", "/1", new FileOwnerId(ownerId), null, null, status, false));
+        @Test
+        void throwsFileAlreadyDeleted() {
+            givenFile(makeFile());
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActive(any(File.class));
 
             Throwable thrown = catchThrowable(
                     () -> updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED)));

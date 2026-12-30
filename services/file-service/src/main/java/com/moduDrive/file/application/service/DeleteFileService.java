@@ -29,11 +29,8 @@ class DeleteFileService implements DeleteFileUseCase {
         // 버전을 추가하는 커밋이 먼저 끝나도록 잠근다
         File file = findFilePort.lockById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
-        fileAccessGuard.requireOwner(file, command.getCallerId());
+        fileAccessGuard.requireActiveOwner(file, command.getCallerId());
 
-        if (file.isRemoved()) {
-            throw new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED);
-        }
         // 하위 항목까지 같은 시각이어야 영구 삭제 때 함께 찾는다
         LocalDateTime trashedAt = LocalDateTime.now();
         file.softDelete(trashedAt);

@@ -310,7 +310,7 @@ class RevokeFileShareServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(ownerId)));
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(ownerId)));
 
             Throwable thrown = catchThrowable(() -> revokeFileShareService.revokeFileShare(command));
 

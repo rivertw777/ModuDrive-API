@@ -13,6 +13,8 @@ import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 @UseCase
 @RequiredArgsConstructor
 class RestoreFileService implements RestoreFileUseCase {
@@ -41,11 +43,12 @@ class RestoreFileService implements RestoreFileUseCase {
             throw new BusinessException(FileExceptionCase.PARENT_IN_TRASH);
         }
 
+        LocalDateTime trashedAt = file.getTrashedAt();
         file.restore();
         File saved = saveFilePort.saveFile(file);
 
         if (saved.isDirectory()) {
-            directoryCascader.restore(new NamespaceId(saved.getNamespaceId()), saved.fullPath());
+            directoryCascader.restore(new NamespaceId(saved.getNamespaceId()), saved.fullPath(), trashedAt);
         }
 
         return favoriteEnricher.withFavorite(command.getCallerId(), saved);

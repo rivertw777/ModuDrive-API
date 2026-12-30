@@ -940,7 +940,7 @@ class FilePersistenceAdapterTest {
             UUID trashed = row("/A", "b.txt", FileStatus.TRASHED);
             UUID tombstone = row("/A", "c.txt", FileStatus.DELETED);
 
-            filePersistenceAdapter.restoreSubtree(namespaceId, "/A");
+            filePersistenceAdapter.restoreSubtree(namespaceId, "/A", trashedAt.minusDays(1));
 
             assertThat(reload(trashed)).satisfies(f -> {
                 assertThat(f.getStatus()).isEqualTo(FileStatus.UPLOADED);
@@ -951,12 +951,25 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
+        @DisplayName("폴더보다 먼저 따로 버린 같은 이름의 파일은 휴지통에 남긴다")
+        void restoreLeavesRowsTrashedAtAnotherTime() {
+            UUID trashedEarlier = row("/A", "b.txt", FileStatus.TRASHED);
+            UUID trashedWithTheFolder = row("/A", "b.txt", FileStatus.UPLOADED);
+            filePersistenceAdapter.trashSubtree(namespaceId, "/A", trashedAt);
+
+            filePersistenceAdapter.restoreSubtree(namespaceId, "/A", trashedAt);
+
+            assertThat(reload(trashedWithTheFolder).getStatus()).isEqualTo(FileStatus.UPLOADED);
+            assertThat(reload(trashedEarlier).getStatus()).isEqualTo(FileStatus.TRASHED);
+        }
+
+        @Test
         @DisplayName("복원할 자리를 다른 활성 파일이 차지했으면 비즈니스 예외로 변환된다")
         void restoreOntoATakenSlotIsABusinessError() {
             row("/A", "b.txt", FileStatus.TRASHED);
             row("/A", "b.txt", FileStatus.UPLOADED);
 
-            Throwable thrown = catchThrowable(() -> filePersistenceAdapter.restoreSubtree(namespaceId, "/A"));
+            Throwable thrown = catchThrowable(() -> filePersistenceAdapter.restoreSubtree(namespaceId, "/A", trashedAt.minusDays(1)));
 
             assertThat(thrown).isInstanceOf(BusinessException.class);
             assertThat(((BusinessException) thrown).getExceptionCase()).isEqualTo(FileExceptionCase.FILE_ALREADY_EXISTS);

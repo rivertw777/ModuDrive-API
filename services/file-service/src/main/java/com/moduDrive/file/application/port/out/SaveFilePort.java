@@ -29,7 +29,7 @@ public interface SaveFilePort {
 
     void trashSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt);
 
-    void restoreSubtree(NamespaceId namespaceId, String prefix);
+    void restoreSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt);
 
     void restrictLinkedSubtree(NamespaceId namespaceId, String prefix);
 }

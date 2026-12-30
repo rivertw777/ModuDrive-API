@@ -65,7 +65,7 @@ class DirectoryCascaderTest {
     void extendsTheStatementTimeoutBeforeTheSubtreeStatement() {
         directoryCascader.movePath(namespaceId, "/A", "/C/A");
         directoryCascader.softDelete(namespaceId, "/A", trashedAt);
-        directoryCascader.restore(namespaceId, "/A");
+        directoryCascader.restore(namespaceId, "/A", trashedAt);
 
         InOrder order = inOrder(extendStatementTimeoutPort, saveFilePort);
         order.verify(extendStatementTimeoutPort).extendStatementTimeout();
@@ -73,7 +73,7 @@ class DirectoryCascaderTest {
         order.verify(extendStatementTimeoutPort).extendStatementTimeout();
         order.verify(saveFilePort).trashSubtree(namespaceId, "/A", trashedAt);
         order.verify(extendStatementTimeoutPort).extendStatementTimeout();
-        order.verify(saveFilePort).restoreSubtree(namespaceId, "/A");
+        order.verify(saveFilePort).restoreSubtree(namespaceId, "/A", trashedAt);
     }
 
     @Test
@@ -107,9 +107,9 @@ class DirectoryCascaderTest {
     @Test
     @DisplayName("복원할 때 하위 전체를 한 번에 복원한다")
     void restoresTheSubtreeInOneCall() {
-        directoryCascader.restore(namespaceId, "/A");
+        directoryCascader.restore(namespaceId, "/A", trashedAt);
 
-        then(saveFilePort).should().restoreSubtree(namespaceId, "/A");
+        then(saveFilePort).should().restoreSubtree(namespaceId, "/A", trashedAt);
     }
 
     @Test

@@ -45,10 +45,7 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
     }
 
     private File updateLocked(File file, UpdateFileScopeCommand command) {
-        // 링크가 켜진 조상도 휴지통에 있으면 끄지 못해, 복원할 때 다시 공개된다
-        if (file.isRemoved()) {
-            throw new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED);
-        }
+        fileAccessGuard.requireActive(file);
 
         if (command.getScope() == ShareScope.LINK) {
             // 편집 링크 요청은 조용히 낮추지 않고 거절한다

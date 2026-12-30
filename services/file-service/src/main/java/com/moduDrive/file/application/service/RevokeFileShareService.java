@@ -39,7 +39,7 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
     public void revokeFileShare(RevokeFileShareCommand command) {
         File file = findFilePort.findById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
-        fileAccessGuard.requireOwner(file, command.getCallerId());
+        fileAccessGuard.requireActiveOwner(file, command.getCallerId());
 
         Optional<FileShare> maybeShare = findFileSharePort.findByShareId(command.getShareId());
         if (maybeShare.isEmpty()) {
