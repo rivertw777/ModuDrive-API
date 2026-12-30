@@ -61,11 +61,12 @@
 
 ### 1-2. 컴퓨팅
 
-서비스 하나가 ECS 서비스 하나다. 이미지는 로컬과 같은 `.docker/Dockerfile`로 만들어 ECR에 올린다. 저장소는 서비스마다 따로 있고, 태그 덮어쓰기는 막혀 있으며, 최근 30개만 남긴다.
+서비스 하나가 ECS 서비스 하나다. 이미지는 로컬과 같은 `.docker/Dockerfile`로 만들어 ECR에 올린다. 저장소는 서비스마다 따로 있고, 태그 덮어쓰기는 막혀 있으며, 최근 10개만 남긴다.
 
 EKS 대신 ECS를 고른 건 운영 부담 때문이다. 컨트롤 플레인 비용도 업그레이드도 없고, 서비스 7개 규모에는 이걸로 충분하다.
 
 - 배포가 실패하면 ECS 배포 서킷 브레이커가 이전 태스크 정의로 되돌린다.
+- 컨테이너 헬스 체크는 `/actuator/health/liveness`를 부른다. `/actuator/health`는 DB와 Redis까지 봐서, 그쪽 장애 때 멀쩡한 태스크를 ECS가 계속 교체한다.
 - 오토스케일은 CPU 60% 목표 추적이다. 최소·최대 개수는 tfvars의 `services`가 정한다.
 - 프로필은 `SPRING_PROFILES_ACTIVE=demo`다. `dev`는 테스트 계정 시드(`db/seed`)와 Swagger를 켜기 때문에 AWS에서는 쓰지 않는다.
 
@@ -94,7 +95,7 @@ Service Connect에 이름을 등록하는 건 다른 서비스가 부르는 memb
 - 도메인이 있으면 443(TLS 1.2 이상, ACM 인증서)으로 받고 80은 443으로 돌린다.
 - 도메인이 없으면(1-11) 80에서 평문으로 바로 넘긴다. 스택이 응답하는지는 볼 수 있지만 `__Host-` 세션 쿠키가 HTTPS 전용이라 로그인은 안 된다.
 - ALB는 `drop_invalid_header_fields`로 이름이 `[A-Za-z0-9-]`가 아닌 헤더를 버린다. 요청 밀반입을 막고, 클라이언트가 직접 넣은 `X_USER_ID`가 gateway까지 오지 못하게 한다.
-- 헬스 체크는 gateway 관리 포트(9464)로 한다.
+- 헬스 체크는 gateway 관리 포트(9464)의 `/actuator/health/readiness`로 한다.
 - ALB에서 gateway까지는 VPC 안의 평문 HTTP다.
 
 AWS API Gateway로 바꾸지는 않는다. 세션 인증 필터, CSRF 가드, 라우팅을 전부 옮겨야 하는데 그만큼 얻는 게 없다.
@@ -401,6 +402,7 @@ terraform plan -var-file=envs/demo.tfvars -var image_tag=<지금 배포된 커�
 4. `terraform apply -var image_tag=<태그>`로 나머지를 전부 만든다.
 5. GitHub 저장소 Settings에 배포가 쓸 값을 넣는다.
    - Environments → `demo`: 변수 `AWS_DEPLOY_ROLE_ARN`(출력 `github_deploy_role_arn`).
+   - Environments → `demo`: 스모크 테스트(2-3) 계정의 secret `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `SMOKE_DEVICE`. WEB에서 전용 계정으로 가입하고 로그인해 메일 인증까지 마친 뒤, 브라우저 개발자 도구에서 API 도메인의 `__Host-device` 쿠키 값을 `SMOKE_DEVICE`에 넣는다. 로그인할 때마다 90일이 연장된다.
    - Environments → `demo-terraform`: 변수 `AWS_TERRAFORM_ROLE_ARN`(출력 `github_terraform_role_arn`)과 `TF_STATE_BUCKET`(상태 버킷 이름). 배포 브랜치를 `demo`로 제한한다.
    - Secrets and variables → Actions → Repository secrets: `LOCALSTACK_AUTH_TOKEN`. PR마다 도는 CI(`ci.yml`)의 SQS 큐 설정 테스트가 LocalStack을 띄울 때 쓴다. 환경과 상관없는 값이라 저장소에 한 번만 넣는다.
 
@@ -413,7 +415,7 @@ terraform plan -var-file=envs/demo.tfvars -var image_tag=<지금 배포된 커�
 1. terraform job: demo에 plan → apply
 2. deploy job: demo에 앱 배포
 
-`dev`를 `demo` 브랜치로 병합(PR)하면 인프라와 코드가 같이 나간다. 수동으로 실행해도 같다. apply가 먼저 돌기 때문에 새 환경 변수가 필요한 코드도 순서가 맞는다.
+`dev`를 `demo` 브랜치로 병합(PR)하면 인프라와 코드가 같이 나간다. `demo`는 `dev`에서 온 PR만 받는다(`demo-pr.yml`). 수동으로 실행해도 같다. apply가 먼저 돌기 때문에 새 환경 변수가 필요한 코드도 순서가 맞는다.
 
 환경에 역할 ARN이 아직 없으면(스택을 안 띄웠으면) 두 job 모두 아무것도 하지 않고 끝난다. 배포는 한 번에 하나만 돈다. 두 번째 배포는 앞의 것을 취소하지 않고 기다린다.
 
@@ -432,6 +434,8 @@ terraform plan -var-file=envs/demo.tfvars -var image_tag=<지금 배포된 커�
 3. 서비스마다 태스크 정의의 최신 리비전을 가져와 이미지만 바꾼 새 리비전을 등록하고, 서비스를 그 리비전으로 바꾼다. 고르지 않은 서비스는 최신 리비전이 실행 중인 것과 이미지 말고도 다를 때(Terraform이 바꾼 환경 변수, 크기)만 실행 중인 이미지로 바꾼다.
 4. 바꾼 서비스가 안정될 때까지 기다린다. 배포 서킷 브레이커가 롤백했으면 실패로 끝난다.
 5. 바깥에서 `https://api.modudrive.help/readyz`를 불러 응답을 확인한다. 1분쯤 재시도해도 안 되면 실패로 끝난다.
+6. 스모크 테스트(`.scripts/deploy/smoke.py`)가 전용 계정으로 로그인해 member, auth, file, notification, storage를 한 번씩 부른다. 계정이 없거나, 기기 인증이 만료됐거나, 로그인 횟수 제한에 걸리면 경고만 남긴다.
+7. 4~6번이 실패하면 이번에 바꾼 서비스를 모두 이전 리비전으로 되돌리고 실패로 끝난다. 성공하면 실행 중인 리비전 7개를 그 실행의 `revisions` 파일로 90일 동안 남긴다.
 
 `.infra`나 문서만 바뀐 배포는 Terraform만 돌고 1분 남짓에 끝난다.
 
@@ -446,22 +450,14 @@ terraform plan -var-file=envs/demo.tfvars -var image_tag=<지금 배포된 커�
 
 서비스를 이전 태스크 정의 리비전으로 되돌린다. 이미지를 새로 빌드하지 않는다. ECR에는 서비스마다 최근 이미지 10개가 남아 있다.
 
-1. 되돌릴 리비전을 고른다. 이미지 태그가 `template`인 리비전은 Terraform이 등록한 틀이라 실행할 수 없으니, 태그가 커밋 SHA인 것 중에서 고른다.
+1. Actions의 `deploy` 실행 목록에서 경고 없이 성공한 배포를 골라 ID(주소의 `runs/` 뒤 숫자)를 확인한다.
+2. `rollback` 워크플로를 `demo` 브랜치에서 실행한다. 서비스 하나만 되돌리려면 `service`를 고른다. 그 배포가 남긴 `revisions`의 리비전으로 바꾸고 스모크 테스트를 돌린다.
 
    ```bash
-   svc=file
-   aws ecs describe-services --cluster modudrive --services $svc-service --query 'services[0].taskDefinition' --output text  # 지금 리비전
-   for arn in $(aws ecs list-task-definitions --family-prefix modudrive-$svc --sort DESC --no-paginate --query 'taskDefinitionArns[:10]' --output text); do
-     aws ecs describe-task-definition --task-definition "$arn" --query 'taskDefinition.[revision, containerDefinitions[0].image]' --output text
-   done
+   gh workflow run rollback.yml --ref demo -f run_id=<ID> -f service=all
    ```
 
-2. 그 리비전으로 바꾸고 안정될 때까지 기다린다.
-
-   ```bash
-   aws ecs update-service --cluster modudrive --service $svc-service --task-definition modudrive-$svc:<리비전> --query 'service.taskDefinition'
-   aws ecs wait services-stable --cluster modudrive --services $svc-service
-   ```
+   배포가 돌고 있으면 끝날 때까지 기다리므로, 급하면 그 배포를 먼저 취소한다.
 
 3. 문제가 된 커밋을 git에서도 revert해 `dev` → `demo`로 병합한다. 그러지 않으면 다음 배포 때 문제가 된 코드가 다시 나간다.
 

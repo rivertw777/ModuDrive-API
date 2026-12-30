@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** One item the caller can't download fails the whole zip instead of leaving a silent hole. */
+/** 받을 수 없는 항목이 조용히 빠지지 않도록 하나라도 권한이 없으면 전체를 거절한다 */
 @UseCase
 @RequiredArgsConstructor
 class ResolveArchiveEntriesService implements ResolveArchiveEntriesUseCase {

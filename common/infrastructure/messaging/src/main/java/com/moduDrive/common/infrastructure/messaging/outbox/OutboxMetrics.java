@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Per-queue outbox lag (oldest PENDING row) and FAILED row count, refreshed by the relay on each tick. */
 class OutboxMetrics {
 
     static final String LAG_METER_NAME = "modudrive.outbox.lag";
@@ -36,7 +35,7 @@ class OutboxMetrics {
         failedByQueue = MultiGauge.builder(FAILED_METER_NAME)
                 .description("Outbox rows parked for a human to deal with")
                 .register(registry);
-        // No query here because the AOT training run has no database.
+        // AOT 학습 실행에는 DB가 없어 여기서 조회하지 않는다
     }
 
     void refresh() {
@@ -44,10 +43,10 @@ class OutboxMetrics {
         refreshFailed();
     }
 
-    /** One series per queue with rows waiting; a drained queue's series is removed, resolving the alert. */
+    /** 비워진 큐의 시계열을 제거해야 알림이 해소된다 */
     void refreshLag() {
         if (lagByQueue == null) {
-            return; // no MeterRegistry
+            return;
         }
         lagByQueue.register(pendingLag().stream()
                 .map(group -> MultiGauge.Row.of(Tags.of("queue", group.queue()), group.ageSeconds()))
@@ -66,17 +65,17 @@ class OutboxMetrics {
                 .toList();
     }
 
-    /** One series per queue and failure; a fixed group's series is removed, resolving the alert. */
+    /** 처리된 실패의 시계열을 제거해야 알림이 해소된다 */
     void refreshFailed() {
         if (failedByQueue == null) {
-            return; // no MeterRegistry
+            return;
         }
         failedByQueue.register(failedGroups().stream()
                 .map(group -> MultiGauge.Row.of(group.tags(), group.count()))
                 .toList(), true);
     }
 
-    /** Grouped in Java because the reason is cut to the exception class first. */
+    /** 사유를 예외 클래스까지 자른 뒤 묶어야 해서 SQL이 아닌 Java에서 묶는다 */
     List<FailedGroup> failedGroups() {
         List<Object[]> rows = entityManager
                 .createQuery("select e.queue, e.failureReason from OutboxEventJpaEntity e "
@@ -97,7 +96,6 @@ class OutboxMetrics {
                 .toList();
     }
 
-    /** {@code java.lang.IllegalStateException: too large} → {@code IllegalStateException}. */
     private static String exceptionClass(String failureReason) {
         if (failureReason == null || failureReason.isBlank()) {
             return "unknown";
@@ -106,8 +104,7 @@ class OutboxMetrics {
         return type.substring(type.lastIndexOf('.') + 1);
     }
 
-    /** The exception message, cut short because it becomes a label value. The AWS SDK's
-     * {@code (Service: Sqs, ... Request ID: …)} tail is dropped since the request id differs per row. */
+    /** AWS SDK 메시지 끝의 요청 id는 행마다 달라 라벨에 넣지 않는다 */
     private static String detail(String failureReason) {
         if (failureReason == null || !failureReason.contains(":")) {
             return "";

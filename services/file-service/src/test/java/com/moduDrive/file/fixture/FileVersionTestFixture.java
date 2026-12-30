@@ -20,7 +20,6 @@ public final class FileVersionTestFixture {
     private FileVersionTestFixture() {
     }
 
-    /** A one-block version of {@code fileId}, owned by {@link #OWNER_ID}. */
     public static FileVersion aVersion(UUID id, UUID fileId, long fileSize) {
         return aVersion(id, fileId, fileSize, List.of(HASH_A));
     }

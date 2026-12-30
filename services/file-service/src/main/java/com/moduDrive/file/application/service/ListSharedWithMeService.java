@@ -30,7 +30,7 @@ class ListSharedWithMeService implements ListSharedWithMeUseCase {
     private final FindMemberByIdPort findMemberByIdPort;
     private final FileFavoritePort fileFavoritePort;
 
-    // Not @Transactional, so no DB connection is held across member-service calls.
+    // member-service를 호출하는 동안 DB 커넥션을 잡지 않도록 @Transactional을 붙이지 않는다
     @Override
     public CursorPage<FileView> listSharedWithMe(ListSharedWithMeCommand command) {
         CursorPage<FileShare> page = findFileSharePort.findSharedWithUserPage(
@@ -46,7 +46,7 @@ class ListSharedWithMeService implements ListSharedWithMeUseCase {
         Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIdsAmong(
                 command.getSharedWithUserId(), files.keySet());
 
-        // Flat. Every item with a direct share is listed, even inside another shared folder.
+        // 다른 공유 폴더 안에 있어도 직접 공유된 항목은 모두 보여 준다
         List<FileView> views = shares.stream()
                 .filter(share -> files.containsKey(share.getFileId()))
                 .map(share -> {

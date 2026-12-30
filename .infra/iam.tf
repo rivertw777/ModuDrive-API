@@ -1,5 +1,4 @@
-# Two roles per task, as ECS splits them: the execution role is ECS itself pulling the image, writing
-# logs and reading secrets before the app starts; the task role is what the app's AWS SDK calls run as.
+# 실행 역할은 앱이 뜨기 전에 ECS가 쓰고, 태스크 역할은 앱의 AWS SDK 호출에 쓰인다
 data "aws_iam_policy_document" "ecs_tasks_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -25,7 +24,7 @@ data "aws_iam_policy_document" "execution_secrets" {
     actions   = ["ssm:GetParameters"]
     resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project}/*"]
   }
-  # db-init reads the RDS admin passwords RDS keeps in Secrets Manager.
+  # db-init이 Secrets Manager에 있는 RDS 관리자 비밀번호를 읽는다
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
     resources = values(local.db_master_secret_arn)
@@ -37,9 +36,8 @@ resource "aws_iam_role_policy" "execution_secrets" {
   policy = data.aws_iam_policy_document.execution_secrets.json
 }
 
-# What each service's code touches, with least privilege so a compromised service can't reach another's
-# queues. LocalStack checks none of this, so a missing permission shows up only
-# on AWS, as AccessDenied. Keep in step with the *Queues constants and @SqsListener.
+# LocalStack은 권한을 검사하지 않아 빠진 권한은 AWS에서만 AccessDenied로 드러난다
+# *Queues 상수나 @SqsListener를 바꾸면 함께 고친다
 locals {
   queue_producers = {
     member = ["member-signed-up", "mail-verification-requested"]
@@ -61,11 +59,10 @@ resource "aws_iam_role" "task" {
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
 }
 
-# gateway calls no AWS API, so its role has no policy.
+# gateway는 AWS API를 부르지 않아 정책이 없다
 data "aws_iam_policy_document" "task" {
   for_each = { for name, port in local.service_ports : name => port if name != "gateway" }
 
-  # Outbox relay → queue.
   dynamic "statement" {
     for_each = contains(keys(local.queue_producers), each.key) ? [1] : []
     content {
@@ -74,7 +71,7 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # @SqsListener needs to receive, delete on success, back off by changing visibility, read the redrive policy.
+  # 실패하면 visibility를 바꿔 백오프하고 redrive 정책도 읽는다
   dynamic "statement" {
     for_each = contains(keys(local.queue_consumers), each.key) ? [1] : []
     content {
@@ -86,7 +83,7 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # The error handler moves a permanent failure to the DLQ itself; QueueDepthMetrics counts it.
+  # 오류 핸들러가 영구 실패를 DLQ로 직접 보내고 QueueDepthMetrics가 개수를 센다
   dynamic "statement" {
     for_each = contains(keys(local.queue_consumers), each.key) ? [1] : []
     content {
@@ -95,8 +92,6 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # Blocks are put through the presigned URLs it signs, read on download and lookup, deleted on purge.
-  # No CreateBucket.
   dynamic "statement" {
     for_each = each.key == "storage" ? [1] : []
     content {
@@ -105,9 +100,8 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # Without ListBucket S3 answers a HEAD on a missing key with 403, not 404, and a missing block is
-  # the usual answer, because the commit's lookup and the sweep both HEAD blocks that were never PUT. No
-  # s3:prefix condition, because a HEAD carries no prefix, so the condition would never match it.
+  # ListBucket이 없으면 S3가 없는 키의 HEAD에 404가 아닌 403으로 답한다
+  # HEAD에는 prefix가 없어 s3:prefix 조건을 걸면 맞지 않는다
   dynamic "statement" {
     for_each = each.key == "storage" ? [1] : []
     content {
@@ -116,7 +110,7 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
-  # SendRawEmail checks both the sending identity and the configuration set the mail names.
+  # SendRawEmail은 발신 identity와 configuration set의 권한을 모두 확인한다
   dynamic "statement" {
     for_each = each.key == "mail" ? [1] : []
     content {

@@ -11,7 +11,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetrySdkAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 
-/** Bridges Logback to Boot's OTLP log exporter, so logs go to the collector as well as stdout. */
 @AutoConfiguration(after = OpenTelemetrySdkAutoConfiguration.class)
 @ConditionalOnBean(OpenTelemetry.class)
 public class LogExportAutoConfiguration {

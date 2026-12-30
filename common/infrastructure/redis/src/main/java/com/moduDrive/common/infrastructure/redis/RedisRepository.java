@@ -32,13 +32,13 @@ public class RedisRepository {
         return redisTemplate.<String, String>opsForHash().get(key, field);
     }
 
-    /** One round trip for many keys; a missing key comes back as null at its position. */
+    /** 없는 키는 그 자리에 null이 온다 */
     public List<String> multiGet(List<String> keys) {
         List<String> values = redisTemplate.opsForValue().multiGet(keys);
         return values == null ? Collections.nCopies(keys.size(), null) : values;
     }
 
-    /** Reads and removes atomically, so two concurrent redeems of a single-use token can't both win. */
+    /** 읽기와 삭제를 한 번에 해 일회용 토큰이 동시에 두 번 쓰이지 않는다 */
     public String getAndDelete(String key) {
         return redisTemplate.opsForValue().getAndDelete(key);
     }
@@ -47,14 +47,14 @@ public class RedisRepository {
         redisTemplate.delete(key);
     }
 
-    /** Adds the members, or moves those already there to {@code score}: one ZADD. */
+    /** 이미 있는 멤버는 score만 바뀐다 */
     public void addToSortedSet(String key, Collection<String> members, double score) {
         redisTemplate.opsForZSet().add(key, members.stream()
                 .map(member -> ZSetOperations.TypedTuple.of(member, score))
                 .collect(Collectors.toSet()));
     }
 
-    /** Each member's score, in order: null where it isn't in the set (ZMSCORE). */
+    /** 집합에 없는 멤버는 그 자리에 null이 온다 */
     public List<Double> scoresInSortedSet(String key, List<String> members) {
         return redisTemplate.opsForZSet().score(key, members.toArray());
     }
@@ -63,7 +63,6 @@ public class RedisRepository {
         return redisTemplate.execute(script, keys, args);
     }
 
-    /** Loads a Lua script from the calling service's classpath (e.g. "scripts/my-script.lua"). */
     public static <T> RedisScript<T> loadScript(String classpathLocation, Class<T> resultType) {
         DefaultRedisScript<T> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource(classpathLocation));

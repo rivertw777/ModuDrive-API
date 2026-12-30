@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the Lua scripts against a real Redis: the expiry rules live there, not in Java. */
+/** 만료 규칙이 Lua 스크립트에 있어 실제 Redis로 검증한다 */
 class RedisSessionStoreTest {
 
     private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(30);
@@ -142,7 +142,6 @@ class RedisSessionStoreTest {
         void touchNeverExtendsPastAbsoluteDeadline() {
             SessionId sessionId = store.createSession(member);
             String key = onlySessionKey();
-            // One minute left before the absolute timeout.
             ageSessionBy(key, ABSOLUTE_TIMEOUT.toMillis() - 60_000);
 
             store.findSession(sessionId, true);

@@ -89,7 +89,6 @@ class MoveFileServiceTest {
 
             File result = moveFileService.moveFile(command);
 
-            // old full path "/1/docs/report.pdf" -> new full path "/1/archive/report.pdf"
             then(directoryCascader).should()
                     .movePath(any(), eq("/1/docs/report.pdf"), eq("/1/archive/report.pdf"));
         }

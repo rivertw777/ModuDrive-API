@@ -53,10 +53,10 @@ class SendShareInviteMailServiceTest {
                     eq("[ModuDrive] \"report.pdf\" 항목이 나와 공유되었습니다"),
                     argThat(html -> html.contains("report.pdf") && html.contains("홍길동")
                             && html.contains("owner@modudrive.com")
-                            && html.contains("cid:logo") // logo attached inline, referenced by cid
+                            && html.contains("cid:logo")
                             && html.contains("cid:fileIcon")
-                            && !html.contains("로그인하지 않아도") // member invite: no guest warning
-                            && !html.contains("{{")), // no leftover placeholder tokens
+                            && !html.contains("로그인하지 않아도")
+                            && !html.contains("{{")),
                     eq("홍길동 (ModuDrive에서 공유)"),
                     argThat(images -> images.containsKey("logo") && images.containsKey("fileIcon")));
         }
@@ -131,7 +131,7 @@ class SendShareInviteMailServiceTest {
 
         @Test
         void stillSendsWhenGranterNameAndEmailAreNull() {
-            // file-service sends (null, null) when it can't resolve the granter.
+            // file-service가 공유한 사람을 찾지 못하면 이름과 이메일을 null로 보낸다
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
                     "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", UUID.randomUUID(),
                     null, null, null, null, "d1");

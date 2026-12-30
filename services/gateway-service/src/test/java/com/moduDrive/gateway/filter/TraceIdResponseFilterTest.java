@@ -48,7 +48,6 @@ class TraceIdResponseFilterTest {
         exchange.getAttributes().put(ServerRequestObservationContext.CURRENT_OBSERVATION_CONTEXT_ATTRIBUTE, observation);
     }
 
-    // The response is committed by whoever writes it (a route, the entry point, a filter refusing it).
     private void runAndCommit(MockServerWebExchange exchange) {
         given(chain.filter(exchange)).willReturn(Mono.defer(() -> exchange.getResponse().setComplete()));
 

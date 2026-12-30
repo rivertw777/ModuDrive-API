@@ -28,8 +28,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The commit's row lock against a concurrent trash, on real Postgres with real transactions: the
- * slice's per-test rollback transaction is off, so each step commits and the rows are cleaned up. */
+/** 단계마다 실제로 커밋되도록 테스트별 롤백 트랜잭션을 끄고 행을 직접 지운다 */
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({FilePersistenceAdapter.class, FileMapper.class, AuditingConfig.class})
@@ -116,7 +115,7 @@ class FileRowLockTest {
 
         tx.executeWithoutResult(status -> {
             File read = adapter.findById(new FileId(id)).orElseThrow();
-            // A commit lands between this read and the save below.
+            // 이 조회와 아래 저장 사이에 커밋이 끼어든다
             TransactionTemplate commit = new TransactionTemplate(transactionManager);
             commit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             commit.executeWithoutResult(inner ->

@@ -18,7 +18,7 @@ class HexagonalArchitectureTest {
 
     @Test
     void domainDoesNotDependOnApplicationOrAdapter() {
-        // mail-service has no domain package; allowEmptyShould keeps the rule from failing on zero classes.
+        // mail-service에는 domain 패키지가 없어 대상이 없어도 통과시킨다
         ArchRule rule = noClasses().that().resideInAPackage("..domain..")
                 .should().dependOnClassesThat().resideInAnyPackage("..application..", "..adapter..")
                 .allowEmptyShould(true);
@@ -50,8 +50,7 @@ class HexagonalArchitectureTest {
 
     @Test
     void loggersComeFromSlf4jAnnotation() {
-        // Lombok's field is "log" on a class. Catches a hand-written "logger"/"LOG" and a logger in an
-        // interface (a port); a hand-written field that happens to be named "log" still passes.
+        // Lombok은 클래스에 log 필드를 만들므로 직접 선언한 logger와 인터페이스의 logger를 잡는다
         ArchRule rule = fields().that().haveRawType(Logger.class)
                 .should().haveName("log")
                 .andShould().beDeclaredInClassesThat(not(INTERFACES))

@@ -14,7 +14,7 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/** Strips the auth cookies from requests not bound for auth-service. */
+/** 인증 쿠키가 auth-service 밖으로 나가지 않게 한다 */
 @Component
 class SessionCookieStripFilter implements GlobalFilter, Ordered {
 

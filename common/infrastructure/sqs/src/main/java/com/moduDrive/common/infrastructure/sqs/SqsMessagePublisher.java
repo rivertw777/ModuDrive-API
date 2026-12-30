@@ -12,8 +12,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Maps the broker-agnostic publish onto an SQS standard queue: the logical name is the queue name,
- * and the deduplication id travels as a message attribute ({@link SqsAttributes#DEDUPLICATION_ID}). */
 class SqsMessagePublisher implements MessagePublisher {
 
     private final SqsOperations sqsOperations;
@@ -37,8 +35,7 @@ class SqsMessagePublisher implements MessagePublisher {
         }
     }
 
-    /** {@code sendMany} isn't observed by Spring Cloud AWS, so the trace headers are set by hand. A failure of
-     * the whole call (queue missing, batch over 1 MiB, outage) propagates as is. */
+    /** Spring Cloud AWS가 {@code sendMany}를 관측하지 않아 trace 헤더를 직접 넣는다 */
     @Override
     public Map<String, RuntimeException> publishBatch(String queue, List<Outgoing> messages) {
         List<Message<Object>> batch = messages.stream()
@@ -49,17 +46,17 @@ class SqsMessagePublisher implements MessagePublisher {
                 .toList();
         SendResult.Batch<Object> result;
         try {
-            // Read the result too, since with SendBatchFailureHandlingStrategy.DO_NOT_THROW failures come back here.
+            // DO_NOT_THROW 설정에서는 실패가 예외가 아닌 결과로 돌아온다
             result = sqsOperations.sendMany(queue, batch);
         } catch (SendBatchOperationFailedException e) {
-            // A partial failure; the whole-call one is its parent type and propagates.
+            // 일부 실패만 잡으며, 호출 전체의 실패는 상위 타입이라 그대로 전파된다
             result = e.getSendBatchResult(Object.class);
         }
         Map<String, RuntimeException> failures = new HashMap<>();
         for (SendResult.Failed<Object> failed : result.failed()) {
             String deduplicationId = failed.message().getHeaders().get(SqsAttributes.DEDUPLICATION_ID, String.class);
             if (deduplicationId == null) {
-                // Can't tell which row failed; the relay would mark it sent. Failing the call resends one by one.
+                // 어느 행이 실패했는지 몰라 전체를 실패로 돌려 하나씩 다시 보내게 한다
                 throw new IllegalStateException("Batch failure without a deduplication id: " + failed.errorMessage());
             }
             Object code = failed.additionalInformation().get("code");

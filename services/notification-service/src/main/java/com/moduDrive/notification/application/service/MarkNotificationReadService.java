@@ -20,7 +20,7 @@ class MarkNotificationReadService implements MarkNotificationReadUseCase {
     private final FindNotificationPort findNotificationPort;
     private final SaveNotificationPort saveNotificationPort;
 
-    /** 404, not 403, so ids can't be probed. */
+    /** id의 존재 여부를 알 수 없도록 403이 아닌 404로 답한다 */
     @Transactional
     @Override
     public Notification markNotificationRead(MarkNotificationReadCommand command) {

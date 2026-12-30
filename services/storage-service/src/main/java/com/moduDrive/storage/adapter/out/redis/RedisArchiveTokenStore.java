@@ -25,7 +25,7 @@ class RedisArchiveTokenStore implements ArchiveTokenPort {
     @Override
     public String issue(ArchiveRequest request) {
         String token = UUID.randomUUID().toString();
-        // key last and split with a limit: it's anonymous input.
+        // key는 익명 입력이라 구분자가 섞여도 되도록 마지막에 둔다
         String value = (request.isPublic() ? NO_USER : request.userId().toString()) + "\n"
                 + String.join(",", request.fileIds().stream().map(UUID::toString).toList()) + "\n"
                 + (request.key() == null ? "" : request.key());

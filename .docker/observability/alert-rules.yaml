@@ -1,10 +1,9 @@
-# Same rules as .infra/monitoring/alert-rules.yaml, so change both together.
-# Alert names stay ASCII (they become the SNS subject); title is what the message shows.
-# Thresholds sit inside the parentheses: `A and B > x` would compare B, not the ratio.
+# .infra/monitoring/alert-rules.yaml과 같은 규칙이므로 함께 바꾼다. 알림 이름은 SNS 제목이 되므로 ASCII로 쓴다.
+# `A and B > x`는 B만 비교하므로 임계값을 괄호 안에 둔다.
 groups:
   - name: outbox
     rules:
-      # Normally about 1s. A short burst drains within tens of seconds.
+      # 짧은 폭주는 수십 초 안에 비워지므로 바로 알리지 않는다
       - alert: OutboxLag
         expr: max by (service, queue) (modudrive_outbox_lag_seconds) > 120
         for: 5m
@@ -14,10 +13,10 @@ groups:
           title: 이벤트 전송 적체
           summary: '대기 중인 이벤트가 **{{ printf "%.0f" $value }}초**째 적체 중'
           action: 로그로 원인 확인 후 SQS 복구
-          # The cause is only in OutboxRelay's retry log.
+          # 원인은 OutboxRelay의 재시도 로그에만 있다
           logs: '{service_name="{{ $labels.service }}"} |= "Outbox send failed"'
 
-      # A FAILED row stays until someone handles it, so alert at once.
+      # FAILED 행은 사람이 처리할 때까지 남으므로 바로 알린다
       - alert: OutboxFailed
         expr: max by (service, queue, reason, detail) (modudrive_outbox_failed) > 0
         labels:
@@ -31,7 +30,7 @@ groups:
 
   - name: consumer
     rules:
-      # A DLQ message stays until redriven and expires after the retention period, so alert at once.
+      # DLQ 메시지는 보관 기간이 지나면 사라지므로 바로 알린다
       - alert: DlqMessages
         expr: max by (service, queue) (modudrive_dlq_messages) > 0
         labels:
@@ -40,11 +39,11 @@ groups:
           title: 이벤트 처리 실패
           summary: '`{{ $labels.queue }}`의 DLQ에 **{{ printf "%.0f" $value }}건** 쌓여 있음 (재시도 소진 · 재처리 불가)'
           action: 메시지의 DeadLetterReason으로 원인 확인 후 수정 → 원래 큐로 리드라이브
-          # Attributes aren't returned by default: All shows DeadLetterReason.
+          # 속성은 기본으로 반환되지 않아 All로 요청해야 DeadLetterReason이 보인다
           inspect: 'awslocal sqs receive-message --queue-url $(awslocal sqs get-queue-url --queue-name {{ $labels.queue }}-dlq --query QueueUrl --output text) --message-attribute-names All'
           redrive: 'awslocal sqs start-message-move-task --source-arn <{{ $labels.queue }}-dlq의 ARN>'
 
-  # Always firing. If the alert path itself stops, the external heartbeat service alerts on the missing pings.
+  # 항상 울리는 알림이며, 알림 경로가 멈추면 외부 heartbeat 서비스가 끊긴 ping을 알린다
   - name: watchdog
     rules:
       - alert: Watchdog
@@ -56,13 +55,13 @@ groups:
 
   - name: services
     rules:
-      # 2m: a redeploy's brief downtime doesn't alert.
+      # 재배포의 짧은 중단에는 울리지 않도록 2분을 기다린다
       - alert: ServiceDown
         expr: min by (service, instance) (up{job="services"}) < 1
         for: 2m
         labels:
           channel: service
-          # inhibit_rules use it to mute the alerts this service causes.
+          # inhibit_rules가 이 값으로 이 서비스 때문에 난 다른 알림을 막는다
           target: '{{ $labels.service }}'
         annotations:
           title: 서비스 응답 없음
@@ -70,7 +69,7 @@ groups:
           action: 컨테이너 상태와 앱 로그 확인
           inspect: 'docker ps -a --filter name={{ $labels.service }} / docker logs --tail 100 modudrive-service-{{ $labels.service }}-1'
 
-      # A dead collector takes every up series with it, silencing every other rule.
+      # collector가 죽으면 up 시계열이 모두 사라져 다른 규칙이 울리지 않는다
       - alert: CollectorDown
         expr: absent(up{job="services"})
         for: 2m
@@ -82,14 +81,13 @@ groups:
           action: collector 상태와 로그 확인
           inspect: 'docker ps -a --filter name=otel-collector / docker logs --tail 100 modudrive-observability-otel-collector-1'
 
-      # Refused calls, not circuit state: without traffic a recovered circuit stays open.
-      # S3 circuits are covered by S3Failing below.
+      # 트래픽이 없으면 복구된 서킷도 열린 상태로 남아, 상태가 아닌 거절된 호출로 판단한다
       - alert: CircuitOpen
         expr: sum by (service, name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{name!~"s3.+"}[2m])) > 0
         for: 2m
         labels:
           channel: service
-          # memberServiceCircuitBreaker → member-service
+          # memberServiceCircuitBreaker를 member-service로 바꾼다
           target: '{{ reReplaceAll "Service.*CircuitBreaker$" "-service" $labels.name }}'
         annotations:
           title: 서킷 열림
@@ -97,8 +95,8 @@ groups:
           action: 서킷이 부르는 서비스의 상태와 로그로 실패 원인 확인
           inspect: '{service_name="{{ $labels.service }}"} |= "{{ $labels.name }}"'
 
-      # The other alerts name storage-service, so this one names S3 as the cause.
-      # With little traffic the circuit rarely opens, so failed and refused calls are added.
+      # 다른 알림은 storage-service만 가리키므로 원인이 S3임을 따로 알린다
+      # 트래픽이 적으면 서킷이 잘 열리지 않아 실패와 거절을 더해 센다
       - alert: S3Failing
         expr: >-
           sum by (service, name) (increase(resilience4j_circuitbreaker_calls_seconds_count{name=~"s3.+", kind="failed"}[2m]))
@@ -113,7 +111,7 @@ groups:
           action: AWS Health Dashboard에서 S3 장애를 확인하고, storage-service 로그의 S3 오류(상태 코드·예외)로 원인 확인
           inspect: '{service_name="storage-service"} |= "S3"'
 
-      # Catches 500s (bugs) the circuits don't count. The count (10) guards low traffic.
+      # 서킷이 세지 않는 500을 잡으며, 최소 건수(10)는 트래픽이 적을 때의 오탐을 막는다
       - alert: RouteErrorRate
         expr: >-
           (sum by (upstream) (label_replace(rate(spring_cloud_gateway_requests_seconds_count{outcome="SERVER_ERROR"}[5m]), "upstream", "$1", "routeId", "(.+-service).*"))
@@ -130,8 +128,8 @@ groups:
           action: 그 서비스의 에러 로그로 원인 확인
           inspect: '{service_name="{{ $labels.upstream }}"} | detected_level = "error"'
 
-      # le="1" is the slo bucket in application-observability.yml. The collector's remote write sends "1", not "1.0".
-      # Downloads and zips take as long as the file is big, so storage-service routes are left out.
+      # le="1"은 application-observability.yml의 slo 버킷이며, collector의 remote write는 "1.0"이 아닌 "1"로 보낸다
+      # 다운로드와 zip은 파일 크기만큼 걸리므로 storage-service 라우트는 뺀다
       - alert: RouteSlowRate
         expr: >-
           (1 - sum by (upstream) (label_replace(rate(spring_cloud_gateway_requests_seconds_bucket{le="1", routeId!="storage-service"}[5m]), "upstream", "$1", "routeId", "(.+-service).*"))
@@ -149,7 +147,7 @@ groups:
           action: Grafana → Explore → Tempo에 아래 쿼리로 느린 trace를 열어 가장 긴 span(DB 쿼리·하위 호출)을 확인
           inspect: '{ resource.service.name = "{{ $labels.upstream }}" && kind = server && duration > 1s }'
 
-      # Old-gen occupancy after GC, not heap usage: usage includes garbage not yet collected.
+      # 힙 사용량에는 아직 수거하지 않은 쓰레기가 들어 있어 GC 뒤의 old 영역으로 판단한다
       - alert: HeapHigh
         expr: >-
           max by (service, instance) (jvm_gc_live_data_size_bytes)
@@ -163,7 +161,7 @@ groups:
           action: 그 시각의 요청(zip·다운로드 등)과 GC 로그 확인, 계속되면 메모리 상향
           inspect: '{service_name="{{ $labels.service }}"} |= "OutOfMemoryError"'
 
-      # Pending is a point-in-time value that misses short exhaustion. A timeout already returned 503, so no for.
+      # pending은 순간 값이라 짧은 고갈을 놓치므로 시간 초과를 세며, 이미 503이 나갔으므로 바로 알린다
       - alert: DbPoolExhausted
         expr: max by (service) (increase(hikaricp_connections_timeout_total[5m])) > 0
         labels:
@@ -174,7 +172,7 @@ groups:
           action: Grafana → Explore → Tempo에 아래 쿼리로 느린 trace를 열어 DB 구간(커넥션 대기·쿼리) 확인, 계속되면 풀 크기 상향
           inspect: '{ resource.service.name = "{{ $labels.service }}" && kind = server && duration > 1s }'
 
-      # Queries cut by statement_timeout (5s) or lock_timeout (3s). Already a 503, so no for.
+      # 이미 503이 나갔으므로 바로 알린다
       - alert: DbQueryCancelled
         expr: sum by (service, reason) (increase(modudrive_db_query_cancelled_total[5m])) > 0
         labels:

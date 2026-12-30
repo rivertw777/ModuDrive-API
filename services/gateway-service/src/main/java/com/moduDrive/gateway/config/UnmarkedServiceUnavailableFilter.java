@@ -8,7 +8,7 @@ import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-/** Fails the call on a 503 so the route circuit counts it, unless marked {@code X-Dependency-Unavailable}. */
+/** {@code X-Dependency-Unavailable}이 없는 503만 라우트 서킷이 실패로 세게 한다 */
 class UnmarkedServiceUnavailableFilter implements GatewayFilter {
 
     @Override

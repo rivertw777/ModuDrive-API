@@ -10,6 +10,6 @@ public interface FindMemberPort {
 
     Member findMemberById(MemberId memberId);
 
-    /** Unknown ids are left out of the result. */
+    /** 없는 id는 결과에서 빠진다 */
     List<Member> findMembersByIds(List<MemberId> memberIds);
 }

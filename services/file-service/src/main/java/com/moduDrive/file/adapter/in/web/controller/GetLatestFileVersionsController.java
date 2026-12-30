@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** Internal. {@code userId} is the original caller, so the DOWNLOAD check still runs. */
+/** {@code userId}는 원래 호출자이므로 다운로드 권한을 그대로 검사한다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor

@@ -6,20 +6,12 @@ import java.util.Map;
 public interface MessagePublisher {
 
     /**
-     * @param queue           queue name as {@code common:event} declares it
-     * @param deduplicationId same value for every resend of one event, so the consumer can tell a
-     *                        resend from a new event
-     * @throws PermanentPublishException when the broker rejects this message itself, so resending can
-     *                                   never work. Anything else counts as transient
+     * {@code deduplicationId}는 같은 이벤트를 다시 보낼 때도 같아야 한다.
+     * {@link PermanentPublishException}은 다시 보내도 실패한다는 뜻이다.
      */
     void publish(String queue, String deduplicationId, Object payload);
 
-    /**
-     * Sends up to 10 messages to one queue in one call.
-     *
-     * @return failures keyed by deduplication id; every message not in it was sent
-     * @throws RuntimeException when the whole call failed
-     */
+    /** deduplicationId별 실패를 반환하며 거기 없는 메시지는 전송된 것이다. 호출 전체가 실패하면 예외를 던진다. */
     Map<String, RuntimeException> publishBatch(String queue, List<Outgoing> messages);
 
     record Outgoing(String deduplicationId, Object payload, Map<String, String> traceHeaders) {

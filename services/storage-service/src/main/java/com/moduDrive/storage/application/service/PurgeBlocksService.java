@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import java.util.Set;
 
-/** Skips blocks whose upload URL was signed within {@link Blocks#UPLOAD_TTL}: a commit may still take them. */
+/** 서명한 지 {@link Blocks#UPLOAD_TTL}이 지나지 않은 블록은 곧 커밋될 수 있어 남긴다 */
 @UseCase
 @RequiredArgsConstructor
 class PurgeBlocksService implements PurgeBlocksUseCase {

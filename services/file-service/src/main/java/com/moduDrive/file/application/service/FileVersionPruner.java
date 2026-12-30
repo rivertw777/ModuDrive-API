@@ -20,7 +20,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** A separate bean so each file's prune goes through the transactional proxy. */
+/** 파일마다 트랜잭션 프록시를 거치도록 별도 빈으로 둔다 */
 @Component
 @RequiredArgsConstructor
 class FileVersionPruner {
@@ -37,13 +37,13 @@ class FileVersionPruner {
         if (candidates.isEmpty()) {
             return 0;
         }
-        // Blocks first, then the file row: a commit's order, so the two can't deadlock.
+        // 교착을 피하려고 커밋처럼 블록, 파일 행 순서로 잠근다
         candidates.stream()
                 .collect(Collectors.groupingBy(FileVersion::getOwnerId, TreeMap::new,
                         Collectors.flatMapping(version -> version.getHashes().stream(),
                                 Collectors.toCollection(TreeSet::new))))
                 .forEach(lockCommittedBlocksPort::lockCommittedBlocks);
-        // Drop only versions both reads picked: a version picked only now has unlocked blocks.
+        // 다시 조회했을 때 처음 나온 버전은 블록이 잠겨 있지 않아 제외한다
         if (findFilePort.lockById(fileId).isEmpty()) {
             return 0;
         }

@@ -30,7 +30,7 @@ class RedisDownloadQuotaStore implements DownloadQuotaPort {
     public void checkWithinQuota(String scope, String fileKey) {
         long limit = storageProperties.getDownloadQuotaPerFileBytes();
         if (limit <= 0) {
-            return; // quota disabled
+            return;
         }
 
         String spent;
@@ -41,7 +41,7 @@ class RedisDownloadQuotaStore implements DownloadQuotaPort {
             return;
         }
         if (spent == null) {
-            return; // window not open yet: the first request always goes through
+            return; // 구간의 첫 요청은 항상 통과한다
         }
         long spentBytes;
         try {
@@ -62,10 +62,10 @@ class RedisDownloadQuotaStore implements DownloadQuotaPort {
         }
         long limit = storageProperties.getDownloadQuotaPerFileBytes();
         if (limit <= 0) {
-            return; // quota disabled
+            return;
         }
         long windowSeconds = Math.max(1, storageProperties.getDownloadQuotaWindow().toSeconds());
-        // Runs on its own thread because the streaming thread may be interrupted when the client hangs up.
+        // 클라이언트가 끊으면 스트리밍 스레드가 인터럽트될 수 있어 별도 스레드에서 기록한다
         Thread.startVirtualThread(Context.current().wrap(() -> {
             try {
                 redisRepository.executeScript(

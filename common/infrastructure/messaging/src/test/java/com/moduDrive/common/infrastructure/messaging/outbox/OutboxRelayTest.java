@@ -64,8 +64,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 
-/** Runs against real Postgres because {@code FOR UPDATE SKIP LOCKED} is the part that keeps two relay
- * instances from sending the same row, and H2 can't prove that. */
+/** {@code FOR UPDATE SKIP LOCKED}는 H2로 검증할 수 없어 실제 Postgres를 쓴다 */
 class OutboxRelayTest {
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
@@ -293,7 +292,7 @@ class OutboxRelayTest {
         void sendsEachBatchedMessageUnderItsOwnSendSpan() {
             ObservationRegistry registry = ObservationRegistry.create();
             registry.observationConfig().observationHandler(context -> true);
-            // Stands in for the tracing handler: injects a context derived from the parent the send span got.
+            // tracing 핸들러를 대신해 부모에서 파생한 컨텍스트를 넣는다
             registry.observationConfig().observationHandler(new ObservationHandler<SenderContext<Map<String, String>>>() {
                 @Override
                 public boolean supportsContext(Observation.Context context) {
@@ -335,7 +334,7 @@ class OutboxRelayTest {
             new OutboxRelay(entityManager, transactionTemplate, messagePublisher, jsonMapper, registry,
                     new OutboxMetrics(entityManager)).relay();
 
-            // The publisher parents its send span on exactly this, wherever the client finishes the send.
+            // publisher가 이 Observation을 전송 span의 부모로 삼는다
             assertThat(currentDuringSend.get()).isNotNull();
             @SuppressWarnings("unchecked")
             ReceiverContext<Map<String, String>> context =
@@ -405,7 +404,6 @@ class OutboxRelayTest {
         }
     }
 
-    /** Records one event under a request whose trace context is {@code 00-trace-span-01}. */
     private void recordTraced() {
         Tracer tracer = mock(Tracer.class);
         Propagator propagator = mock(Propagator.class);
@@ -422,7 +420,6 @@ class OutboxRelayTest {
                 .record("queue", new OutboxTestEvent(UUID.randomUUID(), "traced"));
     }
 
-    /** Each batch call fails the messages {@code failure} returns an exception for; the rest are sent. */
     private void givenBatchFailures(Function<MessagePublisher.Outgoing, RuntimeException> failure) {
         willAnswer(invocation -> {
             Map<String, RuntimeException> failures = new HashMap<>();
@@ -542,7 +539,7 @@ class OutboxRelayTest {
                     "queue-a", "IllegalStateException", "The specified queue does not exist.", 2));
         }
 
-        /** The relay writes {@code created_at} itself, so waiting is simulated by moving it back. */
+        /** relay가 {@code created_at}을 직접 넣으므로 값을 과거로 옮겨 대기를 흉내 낸다 */
         private void backdateOldestPendingBy(Duration age) {
             transactionTemplate.executeWithoutResult(tx -> entityManager
                     .createQuery("update OutboxEventJpaEntity e set e.createdAt = :backdated "

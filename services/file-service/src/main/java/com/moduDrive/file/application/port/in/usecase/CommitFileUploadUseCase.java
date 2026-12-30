@@ -10,11 +10,10 @@ import java.util.UUID;
 
 public interface CommitFileUploadUseCase {
 
-    /** Commits each file whose blocks are all stored; otherwise answers which blocks to upload.
-     * Files succeed or fail on their own. */
+    /** 파일마다 따로 성공하거나 실패하며, 빠진 블록이 있으면 그 목록을 답한다 */
     List<CommitResult> commit(List<CommitFileUploadCommand> commands);
 
-    /** For folders no file commit creates (empty ones, or ones whose files all failed). */
+    /** 빈 폴더처럼 파일 커밋으로 생기지 않는 폴더에 쓴다 */
     List<DirectoryResult> commitDirectories(List<CommitDirectoryCommand> commands);
 
     record DirectoryResult(UUID fileId, ExceptionCase error) {

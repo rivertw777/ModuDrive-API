@@ -1,4 +1,4 @@
-# SES fault proxy between mail-service (:8080) and localstack:4566, with the failure mode switched on :8081 (/?m=<mode>&s=<sec>)
+# mail-service는 :8080으로 접속하고, 장애 모드는 :8081(/?m=<mode>&s=<sec>)에서 바꾼다
 import http.server, socketserver, threading, time, urllib.request, urllib.error
 
 UPSTREAM = "http://localstack:4566"

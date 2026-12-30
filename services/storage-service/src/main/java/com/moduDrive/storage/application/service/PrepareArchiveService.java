@@ -26,7 +26,7 @@ class PrepareArchiveService implements PrepareArchiveUseCase {
         List<ArchiveEntry> files = getArchiveEntriesPort.getArchiveEntries(request).stream()
                 .filter(entry -> !entry.isDirectory())
                 .toList();
-        // Same counters as single downloads, so a zip can't bypass them.
+        // zip으로 한도를 우회하지 못하도록 단일 다운로드와 같은 카운터를 쓴다
         files.forEach(file -> downloadQuotaPort.checkWithinQuota(request.quotaScope(file.fileId()), file.versionKey()));
         return archiveTokenPort.issue(request);
     }

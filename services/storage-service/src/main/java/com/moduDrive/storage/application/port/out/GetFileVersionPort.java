@@ -5,11 +5,11 @@ import java.util.UUID;
 
 public interface GetFileVersionPort {
 
-    /** Also records the access in "recent": every caller is an inline preview. */
+    /** 최근 문서함에도 기록하므로 미리보기에만 쓴다 */
     VersionLocation getLatestVersion(UUID fileId, UUID userId);
 
     VersionLocation getPublicVersion(String fileId, String key);
 
-    /** {@code fileSize} is 0 when file-service didn't say. */
+    /** file-service가 크기를 주지 않으면 {@code fileSize}가 0이다 */
     record VersionLocation(String versionKey, List<String> blockKeys, long fileSize) {}
 }

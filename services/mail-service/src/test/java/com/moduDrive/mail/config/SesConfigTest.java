@@ -16,7 +16,8 @@ class SesConfigTest {
 
     @Test
     void keepsAnInterceptorAddedBeforeIt() {
-        // given: Spring Cloud AWS applies the shared tracing customizer before this one
+        // given
+        // Spring Cloud AWS가 공용 tracing customizer를 먼저 적용한다
         ExecutionInterceptor tracing = new ExecutionInterceptor() {
         };
         SesClientBuilder builder = SesClient.builder().region(Region.AP_NORTHEAST_2)

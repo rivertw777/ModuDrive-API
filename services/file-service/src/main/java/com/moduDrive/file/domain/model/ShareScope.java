@@ -4,6 +4,6 @@ public enum ShareScope {
 
     RESTRICTED,
 
-    /** Anyone with the {@code fileId}, always as VIEWER. */
+    /** {@code fileId}를 아는 누구나 VIEWER로 접근한다 */
     LINK
 }

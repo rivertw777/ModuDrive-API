@@ -10,15 +10,14 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.9"
     }
-    # Zips the Discord forwarder Lambda (monitoring.tf).
     archive = {
       source  = "hashicorp/archive"
       version = "~> 2.7"
     }
   }
 
-  # State lives in an S3 bucket made once by hand with use_lockfile locking in S3 itself:
-  #   terraform init -reconfigure -backend-config=envs/demo.backend.hcl
+  # 버킷은 먼저 직접 만들어야 하며, 잠금은 S3 자체의 use_lockfile을 쓴다
+  # terraform init -reconfigure -backend-config=envs/demo.backend.hcl
   backend "s3" {
     key          = "modudrive/terraform.tfstate"
     use_lockfile = true

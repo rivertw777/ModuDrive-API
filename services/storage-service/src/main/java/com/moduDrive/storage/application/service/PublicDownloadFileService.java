@@ -52,7 +52,7 @@ class PublicDownloadFileService implements PublicDownloadFileUseCase {
         return getFileVersionPort.getPublicVersion(command.getFileId(), command.getKey());
     }
 
-    /** By file, not {@code key}: a random {@code ?key=} would otherwise get a fresh bucket each time. */
+    /** {@code key}로 세면 임의의 key마다 새 한도가 생기므로 파일로 센다 */
     private static String quotaScope(PublicDownloadFileCommand command) {
         return "public:" + UUID.fromString(command.getFileId());
     }

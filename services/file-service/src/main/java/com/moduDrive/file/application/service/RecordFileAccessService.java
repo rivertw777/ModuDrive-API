@@ -17,8 +17,7 @@ class RecordFileAccessService implements RecordFileAccessUseCase {
 
     private final SaveFileAccessPort saveFileAccessPort;
 
-    // Never fails the caller. Not @Transactional: a constraint violation would mark the
-    // transaction rollback-only and throw outside this catch.
+    // @Transactional을 붙이면 제약 위반이 이 catch 밖에서 예외로 터져 호출자까지 실패한다
     @Override
     public void recordAccess(RecordFileAccessCommand command) {
         try {

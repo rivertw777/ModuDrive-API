@@ -19,7 +19,7 @@ public class SendShareInviteMailCommand {
     private final String granterEmail;
 
     private final String message;
-    /** Set only for guest invites. It opens the file without logging in. */
+    /** 비회원 초대에만 있으며 로그인 없이 파일을 연다 */
     private final UUID inviteToken;
 
     private final String deliveryId;

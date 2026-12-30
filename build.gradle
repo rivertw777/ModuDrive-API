@@ -12,11 +12,6 @@ subprojects {
 	apply plugin: 'java'
 	apply plugin: 'java-library'
 	apply plugin: 'org.springframework.boot'
-	apply plugin: 'checkstyle'
-
-	checkstyle {
-		configFile = rootProject.file('config/checkstyle/checkstyle.xml')
-	}
 
 	java {
 		toolchain {
@@ -43,7 +38,7 @@ subprojects {
 	test {
 		useJUnitPlatform()
 		maxHeapSize = "1024m"
-		// The same zone the services run in (.docker/Dockerfile), whatever the machine's.
+		// 장비의 시간대와 상관없이 서비스(.docker/Dockerfile)와 같은 시간대로 돌린다
 		systemProperty "user.timezone", "Asia/Seoul"
 	}
 

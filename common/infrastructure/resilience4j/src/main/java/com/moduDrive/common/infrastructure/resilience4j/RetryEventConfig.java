@@ -10,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Configuration;
 
-/** Each retry is DEBUG; giving up after the last attempt is WARN. */
 @Slf4j
 @Configuration
 @RequiredArgsConstructor

@@ -6,7 +6,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.util.function.Predicate;
 
-/** Counts against the S3 circuits: no answer, timeout or 5xx. Not a 404 or a call we aborted ourselves. */
+/** 404와 스스로 중단한 호출은 S3 장애로 세지 않는다 */
 public class S3Unavailable implements Predicate<Throwable> {
 
     @Override

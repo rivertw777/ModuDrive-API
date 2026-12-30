@@ -46,7 +46,7 @@ class SignUpMemberService implements SignUpMemberUseCase {
                 new MemberIsValid(true)
         );
         Member savedMember = signUpMemberPort.createMember(member);
-        // The outbox row commits or rolls back with the member row.
+        // 아웃박스 행이 회원 행과 함께 커밋되거나 롤백된다
         publishMemberEventPort.publishSignedUp(savedMember.getId(), savedMember.getEmail());
     }
 

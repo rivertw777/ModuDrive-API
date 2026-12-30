@@ -9,8 +9,8 @@ import java.net.UnknownHostException;
 import java.util.function.Predicate;
 
 /**
- * Retries only connect failures, where the request was never sent. Not 503s (Service Connect already
- * retried them) and not read timeouts (the service is busy, not unreachable).
+ * 요청이 나가지 않은 연결 실패만 재시도한다. 503은 Service Connect가
+ * 이미 재시도했고 읽기 시간 초과는 서비스가 바쁜 상태다.
  */
 public class RetryOnConnectFailure implements Predicate<Throwable> {
 

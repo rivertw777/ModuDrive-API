@@ -4,8 +4,8 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
       password: ${REDIS_PASSWORD}
-      # Every call here is a short key or script; Lettuce's 60s default would hold a request thread that long.
+      # Lettuce의 기본값(60초)이면 요청 스레드가 그만큼 묶인다
       timeout: 2s
-      # ElastiCache in-transit encryption; local Redis has no TLS.
+      # ElastiCache는 TLS를 쓰고 로컬 Redis는 쓰지 않는다
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}

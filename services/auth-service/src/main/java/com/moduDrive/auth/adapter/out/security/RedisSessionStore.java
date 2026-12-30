@@ -17,7 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-/** Stored under the id's SHA-256, so a leaked dump can't be turned into a working cookie. */
+/** 덤프가 유출돼도 쿠키로 쓸 수 없도록 세션 id의 SHA-256만 저장한다 */
 @Component
 class RedisSessionStore implements CreateSessionPort, FindSessionPort, DeleteSessionPort {
 

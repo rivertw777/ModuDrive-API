@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-/** Keeps the current version plus those under 30 days old among the newest 5. */
+/** 현재 버전은 항상 남기고, 나머지는 최신 5개 안에 들면서 30일이 지나지 않은 것만 남긴다 */
 @Slf4j
 @UseCase
 @RequiredArgsConstructor
@@ -26,7 +26,7 @@ class PruneFileVersionsService implements PruneFileVersionsUseCase {
     private final FindFileVersionsPort findFileVersionsPort;
     private final FileVersionPruner fileVersionPruner;
 
-    // Not @Transactional, so each file gets its own transaction.
+    // 파일마다 따로 커밋하도록 @Transactional을 붙이지 않는다
     @Override
     public void pruneFileVersions() {
         LocalDateTime cutoff = LocalDateTime.now().minus(RETENTION);
@@ -51,7 +51,7 @@ class PruneFileVersionsService implements PruneFileVersionsUseCase {
         try {
             return fileVersionPruner.prune(fileId, cutoff, KEEP);
         } catch (PessimisticLockingFailureException e) {
-            // A broken deadlock; the next run retries.
+            // 교착으로 실패한 파일은 다음 실행에서 다시 처리한다
             log.warn("Pruning versions of fileId={} lost a lock race; retried next run", fileId.value());
             return 0;
         } catch (RuntimeException e) {

@@ -123,7 +123,7 @@ class ShareFileServiceTest {
             Optional<FileShare> result = shareFileService.shareFile(command);
 
             assertThat(result).isEmpty();
-            // A guest invite must never flip the file itself to LINK.
+            // 비회원 초대가 파일을 링크 공개로 바꾸면 안 된다
             assertThat(file.getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
 
             ArgumentCaptor<FileShare> captor = ArgumentCaptor.forClass(FileShare.class);
@@ -132,7 +132,7 @@ class ShareFileServiceTest {
             assertThat(pending.getSharedWithUserId()).isNull();
             assertThat(pending.getGranteeEmail()).isEqualTo(EMAIL);
             assertThat(pending.getToken()).isNotNull();
-            // A guest has no account to notify in-app: only the mail, carrying its no-login token.
+            // 비회원은 앱 알림을 받을 계정이 없다
             then(publishMailEventPort).should().publishShareInviteRequested(
                     fileId, EMAIL, "report.pdf", false, "DOCUMENT", OWNER_NAME, OWNER_EMAIL, MESSAGE, pending.getToken());
             then(publishNotificationEventPort).shouldHaveNoInteractions();

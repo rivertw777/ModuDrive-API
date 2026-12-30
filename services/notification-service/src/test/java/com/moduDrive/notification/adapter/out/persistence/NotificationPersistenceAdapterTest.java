@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 
 @DataJpaTest
-// The @DataJpaTest slice skips AuditingConfig; without it createdAt stays null.
+// @DataJpaTest는 AuditingConfig를 불러오지 않아 직접 넣어야 createdAt이 채워진다
 @Import({NotificationPersistenceAdapter.class, NotificationMapper.class, AuditingConfig.class})
 class NotificationPersistenceAdapterTest {
 
@@ -155,8 +155,7 @@ class NotificationPersistenceAdapterTest {
 
             assertThat(updated.getId()).isEqualTo(saved.getId());
             assertThat(updated.getEventId()).isEqualTo(saved.getEventId());
-            // saved holds the in-memory nanosecond value; updated was read back at the column's
-            // microsecond precision, which may round up, so compare with a tolerance.
+            // 저장 전 값은 나노초, 읽은 값은 마이크로초 정밀도라 오차를 허용한다
             assertThat(updated.getCreatedAt()).isCloseTo(saved.getCreatedAt(), within(1, ChronoUnit.MILLIS));
             assertThat(updated.isRead()).isTrue();
 

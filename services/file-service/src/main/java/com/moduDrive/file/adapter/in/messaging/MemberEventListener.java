@@ -23,7 +23,7 @@ class MemberEventListener {
     private final ClaimPendingFileSharesUseCase claimPendingFileSharesUseCase;
     private final ProcessedEvents processedEvents;
 
-    /** The namespace commits in its own transaction, so a failed claim never leaves the member without a drive. */
+    /** 초대 연결이 실패해도 회원의 드라이브는 남도록 namespace는 별도 트랜잭션으로 커밋한다 */
     @Transactional
     @SqsListener(MemberQueues.SIGNED_UP)
     void onMemberSignedUp(MemberSignedUp event,

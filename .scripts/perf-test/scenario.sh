@@ -1,21 +1,21 @@
 #!/bin/bash
-# Query/latency benchmarks for .docs/perf-test/002 (scripts in 002-*/, helpers in bench.py). Run from
-# the repo root, with infra + services up.
-#   scenario.sh up                : pg_stat_statements on (restarts postgres) + bench container on modudrive_network
-#   scenario.sh down              : bench container off, pg_stat_statements off (restarts postgres)
-#   scenario.sh deploy <label>    : build file-service from the working tree, tag it <label>, (re)start it
-#   scenario.sh cascade <label> [sizes...]  : 001: move/trash/restore/purge (env ROUNDS, SKIP_WAIT)
-#   scenario.sh contend <label> [sizes...]  : 001: slowest same-drive commit while a cascade runs (env ROUNDS)
-#   scenario.sh index <label> [sizes...]    : 001: folder purge in a drive with BACKGROUND other files (env ROUNDS, BACKGROUND)
-#   scenario.sh wait              : block until no file-service transaction is still running server-side
-#   scenario.sh cleanup           : delete the benchmark's drives and everything under them
+# .docs/perf-test/002의 쿼리와 지연 시간 측정이며(스크립트는 002-*/, 공용 코드는 bench.py)
+# 인프라와 서비스를 띄운 뒤 저장소 루트에서 실행한다.
+#   scenario.sh up                : pg_stat_statements를 켜고(postgres 재시작) modudrive_network에 벤치 컨테이너를 띄운다
+#   scenario.sh down              : 벤치 컨테이너를 지우고 pg_stat_statements를 끈다(postgres 재시작)
+#   scenario.sh deploy <label>    : 작업 트리로 file-service를 빌드해 <label> 태그를 붙이고 (재)시작한다
+#   scenario.sh cascade <label> [sizes...]  : 001: 이동/휴지통/복원/영구 삭제 (env ROUNDS, SKIP_WAIT)
+#   scenario.sh contend <label> [sizes...]  : 001: 연쇄 작업 중 같은 드라이브의 가장 느린 커밋 (env ROUNDS)
+#   scenario.sh index <label> [sizes...]    : 001: 다른 파일이 BACKGROUND개 있는 드라이브의 폴더 영구 삭제 (env ROUNDS, BACKGROUND)
+#   scenario.sh wait              : file-service 트랜잭션이 서버에서 모두 끝날 때까지 기다린다
+#   scenario.sh cleanup           : 벤치 드라이브와 그 아래를 모두 지운다
 set -u
 DIR=$(cd "$(dirname "$0")" && pwd)
 SERVICE_COMPOSE=.docker/docker-compose.service.yml
 PG=modudrive-infra-postgres-1
 psql_su() { docker exec -i $PG psql -U modudrive -v ON_ERROR_STOP=1 "$@"; }
 pg_restart() { docker restart $PG >/dev/null; until docker exec $PG pg_isready -q -U modudrive -d postgres; do sleep 1; done; }
-# bench <dir> <script> [args...]: runs in /w/<dir>, so results/ lands next to the script.
+# 스크립트 옆에 results/가 생기도록 /w/<dir>에서 실행한다
 bench() { d=$1; shift; docker exec -e ROUNDS="${ROUNDS:-3}" -e SKIP_WAIT="${SKIP_WAIT:-}" -e OPS="${OPS:-trash,purge}" -e BACKGROUND="${BACKGROUND:-1000000}" -e PYTHONPATH=/w bench sh -c "cd /w/$d && python $*"; }
 case ${1:-} in
   up)

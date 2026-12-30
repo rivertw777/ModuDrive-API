@@ -15,13 +15,13 @@ public class FeignFallbackUtils {
     }
 
     public static <T> T handleFallback(Throwable cause) {
-        // DEBUG because an open circuit sends every call here, and the circuit and retry WARNs already say so.
+        // 서킷이 열리면 모든 호출이 여기로 오고 서킷과 재시도가 이미 WARN을 남긴다
         log.debug("Fallback triggered for {}", cause.getClass().getSimpleName());
 
         if (cause instanceof CallNotPermittedException) {
             throw new BusinessException(CircuitBreakerExceptionCase.SERVICE_IS_OPEN);
         }
-        // Connect/read timeout or a 504: same answer the gateway gives for a timeout.
+        // gateway가 시간 초과에 주는 응답과 맞춘다
         else if (cause instanceof RetryableException && cause.getCause() instanceof SocketTimeoutException
                 || cause instanceof FeignException.GatewayTimeout) {
             throw new BusinessException(CircuitBreakerExceptionCase.CONNECTION_TIMEOUT);

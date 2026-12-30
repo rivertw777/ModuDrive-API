@@ -14,10 +14,10 @@ public class FileShare {
     private final UUID id;
     private final UUID fileId;
     private final UUID ownerId;
-    /** Null for a pending guest share until {@link #claim}. */
+    /** 회원이 초대를 받을 때까지 null이다 */
     private UUID sharedWithUserId;
     private Role role;
-    /** A guest share's capability token, kept after {@link #claim} so the emailed link still works. */
+    /** 메일로 보낸 링크가 계속 열리도록 {@link #claim} 뒤에도 남긴다 */
     private UUID token;
 
     private String granteeEmail;

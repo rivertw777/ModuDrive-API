@@ -53,16 +53,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * The client sends blocklists, gets back the blocks the server lacks, uploads them and commits again.
- * A {@code needBlocks} answer changes nothing, so re-asking is also how an interrupted upload resumes.
- * The group commits in one transaction, falling back to one per file if anything goes off the plain path.
- */
+/** {@code needBlocks} 응답은 아무것도 바꾸지 않으므로 같은 요청을 다시 보내 끊긴 업로드를 이어 갈 수 있다 */
 @UseCase
 @RequiredArgsConstructor
 class CommitFileUploadService implements CommitFileUploadUseCase {
 
-    /** 5GB / 4MB, per file and per group. */
+    /** 5GB를 4MB 블록으로 나눈 개수이며 파일과 묶음에 모두 적용한다 */
     static final int MAX_HASHES_PER_COMMIT = 1280;
 
     private final FindNamespacePort findNamespacePort;
@@ -83,7 +79,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         if (commands.isEmpty()) {
             return List.of();
         }
-        // Only into the caller's own drive.
+        // 자기 드라이브에만 올릴 수 있다
         UUID ownerId = commands.getFirst().getCallerId();
         Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(ownerId))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
@@ -93,7 +89,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
 
         CommitResult[] results = new CommitResult[commands.size()];
         Set<String> asked = new LinkedHashSet<>();
-        // Early quota check before any bytes are sent; commitLocked re-checks atomically.
+        // 업로드 전에 미리 거르는 확인이며 최종 확인은 commitLocked가 한다
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         long used = namespace.getUsedBytes();
 
@@ -111,7 +107,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             if (results[i] == null) {
                 long growth = command.getFileSize().value()
                         - sizeOf(activeBySpot.get(FilePath.child(command.getPath(), command.getName())));
-                // The group's growing files must fit together; a shrinking one frees nothing.
+                // 줄어드는 파일은 같은 묶음의 늘어나는 파일에 여유를 주지 않는다
                 if (growth > 0 && used + growth > namespace.getQuotaBytes()) {
                     results[i] = CommitResult.failed(FileExceptionCase.QUOTA_EXCEEDED);
                 } else {
@@ -124,7 +120,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         Set<String> committed = asked.isEmpty() ? Set.of() : findCommittedBlocksPort.findCommittedHashes(ownerId, asked);
         List<String> notCommitted = asked.stream().filter(h -> !committed.contains(h)).toList();
         Map<String, Integer> found = Map.of();
-        // If storage-service is down, only the files that need its answer fail.
+        // storage-service가 멈춰도 그 응답이 필요한 파일만 실패한다
         ExceptionCase storageDown = null;
         if (!notCommitted.isEmpty()) {
             try {
@@ -191,7 +187,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         try {
             return transactionTemplate.execute(status -> commitLocked(command, namespace, distinct, uploaded));
         } catch (BusinessException | DataIntegrityViolationException e) {
-            // A retry racing the original: answer with the winner's version.
+            // 원래 요청과 재시도가 겹치면 먼저 끝난 쪽의 버전을 답한다
             try {
                 CommitResult done = alreadyDone(command, ownerId,
                         findFileVersionsPort.findByUploadId(command.getUploadId().value()).orElse(null));
@@ -206,12 +202,12 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 return CommitResult.failed(mismatch.getExceptionCase());
             }
         } catch (PessimisticLockingFailureException e) {
-            // Postgres broke a deadlock. Only this file fails, and it can be resent.
+            // Postgres가 교착을 푼 경우이며 이 파일만 다시 보내면 된다
             return CommitResult.failed(CircuitBreakerExceptionCase.SERVICE_UNAVAILABLE);
         }
     }
 
-    /** Null when anything goes off the plain path; the caller then commits file by file. */
+    /** null이면 호출자가 파일별로 커밋한다 */
     private List<CommitResult> commitTogether(List<CommitFileUploadCommand> group, Namespace namespace,
                                               Map<String, Integer> uploaded) {
         if (group.stream().map(c -> FilePath.child(c.getPath(), c.getName())).distinct().count() < group.size()
@@ -231,7 +227,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         }
     }
 
-    /** Locks blocks, then folders top-down, then file slots, then the drive's usage. */
+    /** 교착을 피하려고 블록, 폴더(위에서 아래로), 파일 슬롯, 사용량 순서로 잠근다 */
     private List<CommitResult> commitTogetherLocked(List<CommitFileUploadCommand> group, Namespace namespace,
                                                     Map<String, Integer> uploaded) {
         UUID ownerId = group.getFirst().getCallerId();
@@ -245,7 +241,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         uploaded.forEach(sizeByHash::putIfAbsent);
         group.forEach(c -> requireShape(c.getBlocklist().value(), sizeByHash, c.getFileSize().value()));
 
-        // Segment by segment ("/a/b" before "/a-b").
+        // 경로 조각 단위로 비교해야 /a/b가 /a-b보다 앞선다
         Map<String, Set<String>> namesByPath = new TreeMap<>(Comparator.comparing((String path) -> path.replace('/', '\0')));
         group.forEach(c -> namesByPath.computeIfAbsent(c.getPath(), path -> new LinkedHashSet<>()).add(c.getName()));
         Map<String, File> bySpot = new HashMap<>();
@@ -303,7 +299,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             }
         }
         saveFilePort.markUploaded(uploadedFiles);
-        // An upload counts as opening the file for "recent".
+        // 업로드도 최근 문서함에는 파일을 연 것으로 남긴다
         saveFileAccessPort.recordAccesses(ownerId, files.stream().map(File::getId).toList(), LocalDateTime.now());
         if (growth != 0 && !updateNamespaceUsagePort.addUsedBytes(namespaceId, growth)) {
             throw new NotTogether();
@@ -311,7 +307,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         return List.of(results);
     }
 
-    /** Answers a resend of a commit that already went through, given its version or null. Null means: look at the blocks. */
+    /** null이면 아직 커밋되지 않은 요청이므로 블록을 확인해야 한다 */
     private CommitResult alreadyDone(CommitFileUploadCommand command, UUID ownerId, FileVersion done) {
         requireSpot(command.getPath(), command.getName());
 
@@ -334,7 +330,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         return null;
     }
 
-    /** Block rows are locked first, so the sweep can't delete one this commit is about to reference. */
+    /** 정리 작업이 곧 참조할 블록을 지우지 못하도록 블록 행부터 잠근다 */
     private CommitResult commitLocked(CommitFileUploadCommand command, Namespace namespace,
                                       Set<String> distinct, Map<String, Integer> uploaded) {
         UUID ownerId = command.getCallerId();
@@ -356,7 +352,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         File file = fileAt(namespaceId, path, name, ownerId);
 
         long replaced = sizeOf(file);
-        // Unchanged content makes no new version.
+        // 내용이 같으면 새 버전을 만들지 않는다
         FileVersion current = file.getCurrentVersionId() == null ? null
                 : findFileVersionsPort.findAllByIds(List.of(file.getCurrentVersionId())).stream().findFirst().orElse(null);
         if (sameContent(current, command)) {
@@ -376,9 +372,9 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 command.getBlocklist()));
         file.markUploaded(version.getId(), version.getFileSize());
         saveFilePort.saveFile(file);
-        // An upload counts as opening the file for "recent".
+        // 업로드도 최근 문서함에는 파일을 연 것으로 남긴다
         saveFileAccessPort.recordAccesses(ownerId, List.of(file.getId()), LocalDateTime.now());
-        // The authoritative quota check, last.
+        // 앞의 용량 확인은 원자적이지 않아 여기서 최종으로 막는다
         if (!updateNamespaceUsagePort.addUsedBytes(namespaceId, fileSize - replaced)) {
             throw new BusinessException(FileExceptionCase.QUOTA_EXCEEDED);
         }
@@ -399,7 +395,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 new FilePath(path), new FileOwnerId(ownerId), new FileIsDirectory(false)));
     }
 
-    /** Creates missing folders top-down; null for the root. {@code known} caches folders already locked. */
+    /** 루트면 null을 반환하며 {@code known}에는 이미 잠근 폴더를 담는다 */
     private File folderAt(NamespaceId namespaceId, String path, UUID ownerId, Map<String, File> known) {
         FileNamespaceId fileNamespaceId = new FileNamespaceId(namespaceId.value());
         FileOwnerId fileOwnerId = new FileOwnerId(ownerId);
@@ -407,7 +403,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         File folder = null;
 
         for (String segment : "/".equals(path) ? new String[0] : path.substring(1).split("/")) {
-            // Locked top-down, like a trash, so the folder can't be trashed meanwhile.
+            // 그사이 휴지통으로 가지 않도록 위에서 아래로 잠근다
             String at = parent;
             parent = FilePath.child(parent, segment);
             folder = known.get(parent);
@@ -416,7 +412,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             }
             Optional<File> found = findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, at, segment);
             if (found.isEmpty()) {
-                // Another commit made it meanwhile: lock that one.
+                // 다른 커밋이 먼저 만들었으면 그 폴더를 잠근다
                 found = saveFilePort.saveDirectoryIfAbsent(
                                 File.createDirectory(fileNamespaceId, new FileName(segment), new FilePath(at), fileOwnerId))
                         .or(() -> findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, at, segment));
@@ -439,7 +435,6 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         return bySpot;
     }
 
-    /** The bytes an upload to this spot replaces; a folder or an empty spot replaces nothing. */
     private static long sizeOf(File existing) {
         return existing == null || existing.isDirectory() || existing.getFileSize() == null
                 ? 0 : existing.getFileSize();
@@ -457,7 +452,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         }
     }
 
-    /** Sizes come from what storage-service received, not what the client claims. */
+    /** 크기는 클라이언트의 주장이 아니라 storage-service가 받은 값을 쓴다 */
     private static void requireShape(List<String> blocklist, Map<String, Integer> sizeByHash, long fileSize) {
         long total = 0;
         for (int i = 0; i < blocklist.size(); i++) {

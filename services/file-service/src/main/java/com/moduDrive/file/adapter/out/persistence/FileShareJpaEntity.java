@@ -14,7 +14,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-// The unique constraints stop concurrent duplicate invites; NULLs never collide, so each covers one kind.
+// 동시 중복 초대를 막으며, NULL은 충돌하지 않아 제약마다 한 종류의 공유만 막는다
 @Table(name = "file_share", uniqueConstraints = {
         @UniqueConstraint(name = "uk_file_share_file_user", columnNames = {"file_id", "shared_with_user_id"}),
         @UniqueConstraint(name = "uk_file_share_file_email", columnNames = {"file_id", "granteeEmail"}),

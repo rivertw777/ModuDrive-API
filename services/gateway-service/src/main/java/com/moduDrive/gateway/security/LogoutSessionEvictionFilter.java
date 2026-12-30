@@ -11,7 +11,7 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
-/** Evicts after auth-service answers, so a request racing the logout can't put it back. */
+/** 로그아웃과 겹친 요청이 캐시를 되살리지 못하도록 auth-service가 답한 뒤 지운다 */
 @Component
 @RequiredArgsConstructor
 class LogoutSessionEvictionFilter implements WebFilter {

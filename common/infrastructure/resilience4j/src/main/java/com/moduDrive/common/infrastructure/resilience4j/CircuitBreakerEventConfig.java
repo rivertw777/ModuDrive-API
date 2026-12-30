@@ -10,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Configuration;
 
-/** A circuit opening is WARN, everything else quieter. Failure counts are left to metrics. */
 @Slf4j
 @Configuration
 @RequiredArgsConstructor
@@ -22,7 +21,7 @@ public class CircuitBreakerEventConfig {
     @PostConstruct
     public void registerCircuitBreakerEventListeners() {
         circuitBreakerRegistry.getAllCircuitBreakers().forEach(this::listen);
-        // Instances created after startup (first use of a name not in the yml) get the same listeners.
+        // yml에 없는 이름은 처음 쓰일 때 인스턴스가 생기므로 그때도 리스너를 붙인다
         circuitBreakerRegistry.getEventPublisher().onEntryAdded(event -> listen(event.getAddedEntry()));
     }
 

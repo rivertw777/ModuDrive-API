@@ -1,9 +1,8 @@
 #!/bin/sh
-# One database + one login per service; each login can only connect to its own database.
-# Runs only on an empty postgres volume: `make reset` to apply it to an existing one.
+# 빈 볼륨에서만 실행되므로 고친 뒤에는 make reset이 필요하다
 set -eu
 
-create_db() { # <db> <role> <password>
+create_db() { # 인자는 <db> <role> <password>다
     psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres -v pw="$3" <<SQL
 CREATE ROLE $2 LOGIN PASSWORD :'pw';
 -- Owning a database needs SET ROLE on the owner. A superuser (local) has it already; RDS's admin is
@@ -21,7 +20,7 @@ CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 SQL
 }
 
-# DB_SERVICES picks a subset, since on AWS each RDS instance holds only some of them.
+# AWS에서는 RDS 인스턴스마다 일부 DB만 두므로 DB_SERVICES로 고른다
 for service in ${DB_SERVICES:-member file notification auth}; do
     password_var="$(echo "$service" | tr 'a-z' 'A-Z')_DB_PASSWORD"
     eval "password=\${$password_var}"

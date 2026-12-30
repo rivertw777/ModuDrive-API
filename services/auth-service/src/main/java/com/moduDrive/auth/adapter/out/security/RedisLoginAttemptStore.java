@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.List;
 
-/** Counted before the password check, so parallel guesses can't all pass. A known device gets its own count. */
+/** 병렬 추측이 모두 통과하지 못하도록 비밀번호 확인 전에 센다 */
 @Component
 @RequiredArgsConstructor
 class RedisLoginAttemptStore implements LoginAttemptPort {

@@ -2,6 +2,6 @@ package com.moduDrive.file.application.port.out;
 
 public interface ExtendStatementTimeoutPort {
 
-    /** Lifts the statement timeout for the current transaction, for folder cascades. */
+    /** 현재 트랜잭션에만 적용된다 */
     void extendStatementTimeout();
 }

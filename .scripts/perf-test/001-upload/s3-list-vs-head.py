@@ -55,7 +55,7 @@ def by_list(hashes):
             with lock:
                 budget[0] -= 1
                 if budget[0] < 0:
-                    return r  # unlisted: HEAD these
+                    return r  # 목록에 없는 해시는 HEAD로 확인한다
                 pages[0] += 1
             kw = {"Bucket": BUCKET, "Prefix": PREFIX + r[0][0]}
             kw.update({"ContinuationToken": token} if token else {"StartAfter": first[:-1]})
@@ -92,7 +92,6 @@ for others in (0, 2000, 20000):
                         "head": measure(by_head, hashes), "list": measure(by_list, hashes)})
         print("RESULT", json.dumps(results[-1]), flush=True)
 
-# clean up
 keys, token = [], None
 while True:
     page = s3.list_objects_v2(Bucket=BUCKET, Prefix=PREFIX, **({"ContinuationToken": token} if token else {}))

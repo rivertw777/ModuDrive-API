@@ -1,4 +1,4 @@
-# Copy to envs/demo.backend.hcl (git-ignored, since it names one account's bucket). Create the bucket once by hand, versioning on, then:
-#   terraform init -reconfigure -backend-config=envs/demo.backend.hcl
+# envs/demo.backend.hcl로 복사하며, 버킷은 버전 관리를 켜서 먼저 직접 만들어야 한다
+# terraform init -reconfigure -backend-config=envs/demo.backend.hcl
 bucket = "modudrive-terraform-state-<account-id>"
 region = "ap-northeast-2"

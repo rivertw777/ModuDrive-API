@@ -48,7 +48,7 @@ class ListRecentFilesService implements ListRecentFilesUseCase {
                 .filter(file -> !file.isRemoved() && !file.isDirectory())
                 .collect(Collectors.toMap(File::getId, file -> file));
         Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIdsAmong(userId, files.keySet());
-        // A share may have been revoked since.
+        // 열어 본 뒤에 공유가 해제됐을 수 있다
         Map<UUID, Role> roles = fileAccessGuard.effectiveRoles(
                 files.values().stream().filter(file -> !file.getNamespaceId().equals(ownNamespaceId)).toList(), userId);
 

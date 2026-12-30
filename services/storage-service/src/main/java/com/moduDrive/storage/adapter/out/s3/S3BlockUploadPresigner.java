@@ -7,7 +7,7 @@ import com.moduDrive.storage.domain.model.Blocks;
 import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/** Size, SHA-256 and If-None-Match are signed in, so S3 refuses other bytes and any replay. */
+/** 크기, SHA-256, If-None-Match까지 서명해 다른 내용이나 재전송을 S3가 거절하게 한다 */
 @PersistenceAdapter
 @RequiredArgsConstructor
 class S3BlockUploadPresigner implements PresignBlockUploadPort {

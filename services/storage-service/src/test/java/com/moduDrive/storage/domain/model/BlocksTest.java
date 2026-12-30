@@ -21,7 +21,7 @@ class BlocksTest {
 
     @Test
     void encodesTheHashTheWayS3ReportsIt() {
-        // echo -n abc | openssl dgst -sha256 -binary | base64
+        // echo -n abc | openssl dgst -sha256 -binary | base64로 만든 값이다
         assertThat(Blocks.sha256Base64(ABC_SHA256)).isEqualTo("ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=");
     }
 

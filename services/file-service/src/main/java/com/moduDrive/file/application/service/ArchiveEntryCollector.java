@@ -23,12 +23,11 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Lays out already-authorized roots as zip entries. The size caps live here so both steps enforce them. */
 @Component
 @RequiredArgsConstructor
 class ArchiveEntryCollector {
 
-    // Must match FileExceptionCase.ARCHIVE_TOO_LARGE's message.
+    // FileExceptionCase.ARCHIVE_TOO_LARGE의 문구와 같아야 한다
     static final int MAX_FILES = 10_000;
     static final long MAX_BYTES = 20L * 1024 * 1024 * 1024;
 
@@ -68,7 +67,7 @@ class ArchiveEntryCollector {
                 entries.add(new ArchiveEntry(path, null));
                 return;
             }
-            // Purged since it was listed.
+            // 목록을 조회한 뒤 영구 삭제된 파일이다
             FileVersion version = versions.get(file.getCurrentVersionId());
             if (version != null) {
                 entries.add(new ArchiveEntry(path, version));
@@ -77,7 +76,7 @@ class ArchiveEntryCollector {
         return entries;
     }
 
-    /** Drops a pick inside another picked folder, so it isn't zipped twice. */
+    /** 선택한 폴더 안의 파일을 따로 골라도 두 번 담지 않는다 */
     private static List<File> withoutNested(List<File> roots) {
         return roots.stream()
                 .filter(root -> roots.stream().noneMatch(other -> other.isDirectory()
@@ -94,7 +93,7 @@ class ArchiveEntryCollector {
         }
     }
 
-    /** Roots from different folders may share a name: number the later ones "(1)", "(2)". */
+    /** 폴더가 다르면 이름이 같을 수 있어 뒤의 것에 번호를 붙인다 */
     private static String uniqueName(File root, Set<String> taken) {
         String name = root.getName();
         int dot = root.isDirectory() ? -1 : name.lastIndexOf('.');

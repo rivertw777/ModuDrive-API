@@ -13,8 +13,7 @@ import org.testcontainers.containers.GenericContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs against real Redis because SETNX and the compare-and-delete script are the whole point, and neither
- * shows up against a mock. */
+/** SETNX와 비교 후 삭제 스크립트는 mock으로 검증할 수 없어 실제 Redis를 쓴다 */
 @DisplayName("DB 없는 소비자의 처리 기록은")
 class RedisProcessedEventsTest {
 

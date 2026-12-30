@@ -18,7 +18,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-// active_slot_name is NULL once trashed, so a trashed file doesn't block its old name.
+// 휴지통 파일이 이전 이름을 막지 않도록 active_slot_name은 휴지통에서 NULL이 된다
 @Table(name = "file", uniqueConstraints = {
         @UniqueConstraint(name = "uk_file_namespace_path_active_name", columnNames = {"namespace_id", "path", "active_slot_name"})
 }, indexes = {
@@ -26,7 +26,7 @@ import java.util.UUID;
         @Index(name = "ix_file_status_trashed_at", columnList = "status, trashed_at")
 })
 @Entity
-// So a rename/move can't write back a current version a concurrent commit changed.
+// 이름 변경이나 이동이 동시 커밋이 바꾼 현재 버전을 되돌려 쓰지 않게 한다
 @DynamicUpdate
 class FileJpaEntity extends BaseTimeEntity {
 

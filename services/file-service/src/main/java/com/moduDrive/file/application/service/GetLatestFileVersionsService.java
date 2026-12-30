@@ -28,7 +28,7 @@ class GetLatestFileVersionsService implements GetLatestFileVersionsUseCase {
     public List<FileVersion> getLatestFileVersions(GetLatestFileVersionsCommand command) {
         File file = findFilePort.findById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
-        // DOWNLOAD, not READ: storage-service calls this to stream the file.
+        // storage-service가 파일을 내려주려고 호출하므로 READ가 아닌 DOWNLOAD를 확인한다
         fileAccessGuard.requirePermission(file, command.getCallerId(), Permission.DOWNLOAD);
 
         return findFileVersionsPort.findByFileIdOrderByCreatedAtDesc(command.getFileId(), command.getLimit());

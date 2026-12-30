@@ -55,7 +55,6 @@ class GetFilesByCategoryControllerTest {
 
         @Test
         void invalidTypeIsRejected() throws Exception {
-            // An enum conversion failure is a 400.
             mockMvc.perform(get("/api/v1/files/category")
                             .header("X_USER_ID", USER_ID)
                             .param("type", "NOT_A_CATEGORY"))

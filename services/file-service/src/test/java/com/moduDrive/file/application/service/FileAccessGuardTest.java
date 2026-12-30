@@ -50,7 +50,7 @@ class FileAccessGuardTest {
     private final UUID callerId = UUID.randomUUID();
     private final UUID namespaceId = UUID.randomUUID();
 
-    /** Rebuilds the batch answers from per-file stubs; the batch queries are tested in FilePersistenceAdapterTest. */
+    /** 배치 쿼리 자체는 FilePersistenceAdapterTest가 검증하므로 파일별 stub으로 답을 만든다 */
     @BeforeEach
     void answerBatchLookupsFromPerItemStubs() {
         lenient().when(findFilePort.findActiveAncestorDirectories(any(), any())).thenAnswer(inv -> {
@@ -250,8 +250,7 @@ class FileAccessGuardTest {
         @Test
         @DisplayName("파일 자신에 직접 grant가 있으면, 조상이 더 관대해도 직접 grant가 이긴다")
         void aDirectGrantOverridesAMoreGenerousInheritedOne() {
-            // Lenient because the direct grant short-circuits before ancestorDirectories(). The more generous
-            // EDITOR ancestor would let RENAME through if it were.
+            // 직접 공유에서 끝나 조상을 조회하지 않으므로 lenient로 둔다
             lenient().when(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "shared"))
                     .thenReturn(Optional.of(directory(sharedDirId, "/", "shared")));
             lenient().when(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
@@ -271,11 +270,11 @@ class FileAccessGuardTest {
         @DisplayName("직접 grant가 없으면 가장 가까운 조상의 role이 적용된다 (더 관대해도 먼 조상은 지지 않는다)")
         void takesTheNearestAncestorsRoleEvenWhenAFartherOneIsMoreGenerous() {
             ancestorsExist();
-            // Never consulted, because the nearest hit (subDirId) wins before reaching this farther, more generous one.
+            // 더 가까운 조상에서 끝나므로 쓰이지 않아야 한다
             grants.add(grant(sharedDirId, callerId, Role.EDITOR));
             grants.add(grant(subDirId, callerId, Role.VIEWER));
 
-            // Pin the role at exactly VIEWER (the nearer ancestor's): READ must pass, or a null role would make the RENAME assertion pass vacuously.
+            // READ가 통과해야 role이 null이어서 RENAME이 막힌 경우와 구분된다
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
                     .doesNotThrowAnyException();
             Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME));
@@ -322,7 +321,7 @@ class FileAccessGuardTest {
                     .willReturn(Optional.of(linkDirectory(sharedDirId, "/", "shared")));
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
                     .willReturn(Optional.of(directory(subDirId, "/shared", "sub")));
-            // subDir's own named grant is nearer than the LINK-scoped grandparent, so sharedDir is never consulted and RENAME must pass.
+            // 가까운 폴더의 공유가 링크 공유인 상위 폴더보다 우선한다
             grants.add(grant(subDirId, callerId, Role.EDITOR));
 
             assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME))
@@ -332,7 +331,7 @@ class FileAccessGuardTest {
         @Test
         @DisplayName("휴지통에 들어간 하위 파일은 조상 grant가 있어도 접근 거부")
         void deniesATrashedDescendantEvenWithAnInheritedGrant() {
-            // isRemoved() is checked before any grant lookup, so a live ancestor share must not keep a soft-deleted descendant reachable.
+            // 조상의 공유가 살아 있어도 삭제된 파일에는 접근할 수 없어야 한다
             File trashed = File.withId(new FileId(fileId), new FileNamespaceId(namespaceId),
                     new FileName("report.pdf"), new FilePath("/shared/sub"), new FileOwnerId(ownerId),
                     null, null, FileStatus.TRASHED, new FileIsDirectory(false));
@@ -376,10 +375,10 @@ class FileAccessGuardTest {
 
         private final UUID grandparentId = UUID.randomUUID();
         private final UUID directoryId = UUID.randomUUID();
-        // /grandparent/directory: the directory's own grant always wins over the grandparent's.
+        // 폴더 자신의 공유가 상위 폴더의 공유보다 우선한다
         private final File directory = directory(directoryId, "/grandparent", "directory");
 
-        // Lenient because the directory's own grant short-circuits before ancestorDirectories().
+        // 폴더 자신의 공유에서 끝나 조상을 조회하지 않으므로 lenient로 둔다
         private void grandparentExists() {
             lenient().when(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "grandparent"))
                     .thenReturn(Optional.of(directory(grandparentId, "/", "grandparent")));
@@ -480,13 +479,12 @@ class FileAccessGuardTest {
             UUID nearFileId = UUID.randomUUID();
             UUID nearDirId = UUID.randomUUID();
             UUID farDirId = UUID.randomUUID();
-            // /far/near/report.pdf
             File nested = file(nearFileId, "/far/near");
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "far"))
                     .willReturn(Optional.of(directory(farDirId, "/", "far")));
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/far", "near"))
                     .willReturn(Optional.of(directory(nearDirId, "/far", "near")));
-            // near matches first, so far's grant is never queried: access() stops at the first hit walking child-to-root.
+            // 가까운 폴더에서 끝나므로 먼 폴더의 공유는 쓰이지 않는다
             FileShare nearGrant = grant(nearDirId, callerId, Role.VIEWER);
             grants.add(nearGrant);
 
@@ -510,7 +508,7 @@ class FileAccessGuardTest {
         @Test
         @DisplayName("포트가 아직 claim 안 된 pending 게스트 share를 돌려줘도 그대로 반환한다")
         void returnsAStillPendingGuestShareAsIs() {
-            // The real query filters by sharedWithUserId, so a pending row never matches.
+            // 실제 쿼리는 sharedWithUserId로 걸러 대기 중인 초대가 나오지 않는다
             FileShare pending = FileShare.createPending(new FileShareFileId(fileId),
                     new FileShareOwnerId(ownerId), new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER));
             grants.add(pending);

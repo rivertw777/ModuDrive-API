@@ -26,7 +26,8 @@ class S3ConfigTest {
             properties.getS3().setAccessKey("");
             properties.getS3().setRegion("ap-northeast-2");
 
-            // when: would throw if it tried headBucket/createBucket against a real endpoint
+            // when
+            // 실제 S3에 headBucket이나 createBucket을 시도하면 여기서 실패한다
             S3Client client = new S3Config().s3Client(properties, OpenTelemetry.noop(), BulkheadRegistry.ofDefaults());
 
             // then

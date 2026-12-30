@@ -1,5 +1,4 @@
-# The domain's hosted zone. After the first apply, point the registrar's name servers at
-# name_servers (outputs.tf). Until then nothing under the domain resolves and SES can't verify it.
+# 첫 apply 뒤 등록 기관의 네임서버를 name_servers 출력값으로 바꿔야 도메인과 SES 인증이 동작한다
 resource "aws_route53_zone" "main" {
   count = var.domain_name == null ? 0 : 1
 

@@ -1,12 +1,10 @@
-# The only public entry point, the ALB in front of the gateway. Everything behind it is in private subnets.
 resource "aws_lb" "main" {
   name               = var.project
   load_balancer_type = "application"
   subnets            = module.vpc.public_subnets
   security_groups    = [aws_security_group.alb.id]
 
-  # Drop header names that aren't plain [A-Za-z0-9-] (smuggling vectors, and a
-  # client-sent X_USER_ID never reaches the gateway). Desync mitigation stays at its "defensive" default.
+  # 이름이 이상한 헤더와 클라이언트가 보낸 X_USER_ID가 gateway에 닿지 않게 한다
   drop_invalid_header_fields = true
   enable_deletion_protection = var.deletion_protection
 }
@@ -18,22 +16,19 @@ resource "aws_lb_target_group" "gateway" {
   target_type = "ip"
   vpc_id      = module.vpc.vpc_id
 
-  # Actuator lives on the management port, not the app port (where /actuator/** is 404). Two passes
-  # 10s apart put a new task in service, since the default (5 × 30s) held every deploy for minutes.
+  # 기본값(30초 간격 5회)은 배포마다 몇 분을 붙잡아 10초 간격 2회로 줄인다
   health_check {
     port              = "9464"
-    path              = "/actuator/health"
+    path              = "/actuator/health/readiness"
     matcher           = "200"
     interval          = 10
     healthy_threshold = 2
   }
 
-  # Draining waits this long for in-flight requests on a stopping task (variables.tf).
   deregistration_delay = var.alb_deregistration_delay
 }
 
-# api.<domain> with a DNS-validated certificate. Without a domain there's only plain HTTP, enough to
-# see the stack answer, not to log in (the __Host- session cookie is HTTPS-only).
+# 도메인이 없으면 HTTP만 열려 로그인할 수 없다(__Host- 쿠키는 HTTPS에서만 동작한다)
 resource "aws_acm_certificate" "api" {
   count = local.domain_based ? 1 : 0
 
@@ -79,7 +74,6 @@ resource "aws_lb_listener" "https" {
   }
 }
 
-# With a domain, port 80 only redirects to HTTPS; without one it serves directly.
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.main.arn
   port              = 80

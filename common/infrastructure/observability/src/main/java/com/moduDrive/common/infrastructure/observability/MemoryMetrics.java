@@ -10,7 +10,7 @@ import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Process RSS against the container limit, since the JVM meters leave out off-heap memory. */
+/** JVM 지표에 힙 밖 메모리가 빠져 있어 프로세스 RSS를 잰다 */
 class MemoryMetrics implements MeterBinder {
 
     private static final Path STATUS = Path.of("/proc/self/status");
@@ -18,13 +18,13 @@ class MemoryMetrics implements MeterBinder {
     @Override
     public void bindTo(MeterRegistry registry) {
         if (!Files.isReadable(STATUS)) {
-            return; // not Linux: a service run from the IDE on a Mac
+            return; // Linux가 아니면 /proc이 없다
         }
         Gauge.builder("modudrive.memory.rss", () -> rss(read()))
                 .baseUnit("bytes")
                 .description("Resident memory of the process, off-heap included")
                 .register(registry);
-        // The container's limit (cgroup), or the machine's memory when there is none: on Fargate the task's.
+        // 컨테이너의 메모리 한도이며, 한도가 없으면 장비의 메모리다
         OperatingSystemMXBean os = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
         Gauge.builder("modudrive.memory.limit", os, OperatingSystemMXBean::getTotalMemorySize)
                 .baseUnit("bytes")
@@ -32,7 +32,6 @@ class MemoryMetrics implements MeterBinder {
                 .register(registry);
     }
 
-    /** {@code VmRSS:   123456 kB} from /proc/self/status, in bytes. */
     static double rss(String status) {
         return status.lines()
                 .filter(line -> line.startsWith("VmRSS:"))

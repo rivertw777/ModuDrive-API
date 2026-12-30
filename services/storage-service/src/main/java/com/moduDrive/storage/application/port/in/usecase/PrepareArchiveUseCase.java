@@ -4,6 +4,6 @@ import com.moduDrive.storage.application.port.in.command.PrepareArchiveCommand;
 
 public interface PrepareArchiveUseCase {
 
-    /** Errors surface here as JSON, not as a broken browser download. */
+    /** 다운로드가 깨지는 대신 JSON으로 답하도록 오류를 여기서 드러낸다 */
     String prepare(PrepareArchiveCommand command);
 }

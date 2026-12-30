@@ -31,7 +31,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
 
-/** The converter, manager and failure handler assembled the way SecurityConfig does it. */
 @ExtendWith(MockitoExtension.class)
 class SessionAuthenticationFilterTest {
 

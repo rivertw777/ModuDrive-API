@@ -6,7 +6,7 @@ import psycopg
 from cascade import DB, op
 
 BACKGROUND = int(os.environ.get("BACKGROUND", "1000000"))
-OPS = os.environ.get("OPS", "trash,purge").split(",")  # trash-only for the per-file code: its 10k purge runs ~8 min
+OPS = os.environ.get("OPS", "trash,purge").split(",")  # 파일별 코드는 1만 개 영구 삭제에 몇 분이 걸려 trash만 잴 때 바꾼다
 COLS = "id,namespace_id,owner_id,name,path,is_directory,file_size,current_version_id,status,active_slot_name,access_scope,created_at,updated_at,is_deleted"
 
 
@@ -54,7 +54,7 @@ def main():
             ns, owner = seed_drive(cur)
             warm = seed_folder(cur, ns, owner, 100, "warmup")
         cur.execute("vacuum analyze file")
-        for k in OPS:  # not recorded: a fresh deploy's first requests run cold
+        for k in OPS:  # 배포 직후의 첫 요청은 느리므로 기록하지 않는다
             op(cur, k, owner, warm)
         for n in sizes:
             res = {k: [] for k in OPS}

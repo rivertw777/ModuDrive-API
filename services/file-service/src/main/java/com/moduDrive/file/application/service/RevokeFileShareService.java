@@ -42,11 +42,11 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
 
         Optional<FileShare> maybeShare = findFileSharePort.findByShareId(command.getShareId());
         if (maybeShare.isEmpty()) {
-            // Already gone, which is the end state we want.
+            // 이미 해제된 공유는 원하는 상태이므로 성공으로 본다
             return;
         }
 
-        // A share id from another file must not be revocable by this file's owner.
+        // 다른 파일의 공유 id로 해제할 수 없게 한다
         FileShare fileShare = maybeShare
                 .filter(share -> share.getFileId().equals(command.getFileId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_SHARE_NOT_FOUND));
@@ -56,7 +56,7 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
         deleteFileSharePort.deleteFileShares(revoked.stream().map(share -> new FileShareId(share.getId())).toList());
     }
 
-    /** Deleting only the direct grant would uncover the ancestors' grants, so those go too. */
+    /** 직접 공유만 지우면 조상의 공유가 드러나므로 함께 지운다 */
     private List<FileShare> ancestorGrants(File file, FileShare revoked) {
         Map<UUID, List<FileShare>> sharesByAncestor = findFileSharePort
                 .findByFileIdIn(fileAccessGuard.ancestorDirectories(file).stream()
@@ -75,7 +75,7 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
                 shares.stream().filter(share -> share.getGranteeEmail() != null).forEach(unclaimed::add);
             }
         }
-        // An ancestor may still hold this member's unclaimed guest invite by email.
+        // 조상에는 아직 이메일로만 남은 초대가 있을 수 있다
         if (!unclaimed.isEmpty()) {
             resolveEmail(revoked.getSharedWithUserId()).ifPresent(email -> unclaimed.stream()
                     .filter(share -> email.equals(share.getGranteeEmail()))
@@ -91,7 +91,7 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
         return revoked.getGranteeEmail() != null && revoked.getGranteeEmail().equals(share.getGranteeEmail());
     }
 
-    /** A member-service failure only skips the email-based part of the sweep. */
+    /** member-service가 실패하면 이메일로 찾는 정리만 건너뛴다 */
     private Optional<String> resolveEmail(UUID memberId) {
         return Optional.ofNullable(findMemberByIdPort.findMemberByIdOrUnknown(memberId).email());
     }

@@ -14,17 +14,16 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/** One message, from recording to delivery ({@link OutboxEventStatus}). SENT rows are purged after
- * {@link OutboxRelay#SENT_RETENTION}; FAILED rows need a human. */
+/** SENT 행은 보관 기간이 지나면 지우고 FAILED 행은 사람이 처리할 때까지 남긴다 */
 @Getter
 @Entity
 @Table(name = "outbox_event")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class OutboxEventJpaEntity {
 
-    /** Must match the {@code failure_reason} column in each service's migration. */
+    /** 서비스별 마이그레이션의 {@code failure_reason} 컬럼 길이와 같아야 한다 */
     static final int FAILURE_REASON_COLUMN_LENGTH = 1000;
-    /** Enough for the simple class name and message the alert shows; the full error is in the logs. */
+    /** 알림에 보일 만큼만 남기며 전체 오류는 로그에 있다 */
     static final int FAILURE_REASON_LENGTH = 100;
 
     @Id
@@ -40,7 +39,7 @@ class OutboxEventJpaEntity {
     @Column(nullable = false, length = 65_535)
     private String payload;
 
-    /** W3C trace headers of the recording request, as JSON, so the consumer's spans join that trace. */
+    /** 기록한 요청의 W3C trace 헤더(JSON)이며 소비자의 span을 같은 trace로 잇는다 */
     @Column(length = 65_535)
     private String traceHeaders;
 

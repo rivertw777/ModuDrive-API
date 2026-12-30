@@ -30,7 +30,7 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
         fileAccessGuard.requireOwner(file, command.getCallerId());
 
         if (command.getScope() == ShareScope.LINK) {
-            // Reject rather than silently downgrade an editor link.
+            // 편집 링크 요청은 조용히 낮추지 않고 거절한다
             if (command.getRole() != Role.VIEWER) {
                 throw new BusinessException(FileExceptionCase.INVALID_LINK_ROLE);
             }
@@ -38,18 +38,18 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
         } else {
             boolean wasLinkShared = file.getAccessScope() == ShareScope.LINK;
             file.disableLinkSharing();
-            // Nothing under a restricted folder stays link-public. Email invites are left alone.
+            // 제한된 폴더 아래에 공개 링크가 남지 않게 하며 이메일 초대는 그대로 둔다
             if (file.isDirectory() && wasLinkShared) {
                 restrictLinkedDescendants(file);
             }
-            // Even when this file was already RESTRICTED: a LINK ancestor would keep it public.
+            // 이미 RESTRICTED여도 조상이 LINK면 계속 공개된다
             restrictLinkedAncestors(file);
         }
 
         return saveFilePort.saveFile(file);
     }
 
-    /** LINK ancestors are restricted too; only the root-most is swept, its subtree covers the rest. */
+    /** 가장 위의 LINK 조상만 하위까지 제한하면 나머지도 포함된다 */
     private void restrictLinkedAncestors(File file) {
         for (File ancestor : fileAccessGuard.ancestorDirectories(file)) {
             if (ancestor.getAccessScope() != ShareScope.LINK) {

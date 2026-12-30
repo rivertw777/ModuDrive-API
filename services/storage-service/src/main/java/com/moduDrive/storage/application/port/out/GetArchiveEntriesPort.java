@@ -7,7 +7,7 @@ public interface GetArchiveEntriesPort {
 
     List<ArchiveEntry> getArchiveEntries(ArchiveRequest request);
 
-    /** A directory's {@code path} ends in {@code /} and has no blocks. */
+    /** 폴더는 {@code path}가 {@code /}로 끝나고 블록이 없다 */
     record ArchiveEntry(String path, UUID fileId, String versionKey, List<String> blockKeys, long fileSize) {
 
         public boolean isDirectory() {

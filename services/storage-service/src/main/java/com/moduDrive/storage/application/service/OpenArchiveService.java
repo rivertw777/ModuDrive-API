@@ -21,7 +21,7 @@ import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/** Streams block by block. The layout is re-resolved here, so access revoked since prepare counts. */
+/** 준비한 뒤 해제된 권한이 반영되도록 항목을 다시 조회한다 */
 @UseCase
 @RequiredArgsConstructor
 class OpenArchiveService implements OpenArchiveUseCase {
@@ -38,7 +38,7 @@ class OpenArchiveService implements OpenArchiveUseCase {
         ArchiveRequest request = archiveTokenPort.redeem(token)
                 .orElseThrow(() -> new BusinessException(StorageExceptionCase.ARCHIVE_TOKEN_INVALID));
         List<ArchiveEntry> entries = getArchiveEntriesPort.getArchiveEntries(request);
-        // A picked folder always lays out its own entry, so one plain entry means one picked file.
+        // 폴더를 고르면 폴더 항목이 항상 있으므로, 항목이 파일 하나면 파일만 고른 것이다
         if (entries.size() == 1 && !entries.getFirst().isDirectory()) {
             ArchiveEntry file = entries.getFirst();
 
@@ -59,12 +59,12 @@ class OpenArchiveService implements OpenArchiveUseCase {
 
     private void write(ArchiveRequest request, List<ArchiveEntry> entries, OutputStream out) throws IOException {
         ZipOutputStream zip = new ZipOutputStream(out);
-        // Most stored files are already compressed.
+        // 저장된 파일은 대부분 이미 압축돼 있다
         zip.setLevel(Deflater.BEST_SPEED);
         for (ArchiveEntry entry : entries) {
             zip.putNextEntry(new ZipEntry(entry.path()));
             if (!entry.isDirectory()) {
-                // Left open because closing it would close the zip underneath.
+                // 닫으면 아래의 zip까지 닫히므로 열어 둔다
                 CountingOutputStream counting = new CountingOutputStream(zip);
                 try {
                     retrieveBlocksPort.streamBlocks(entry.blockKeys(), counting);
@@ -74,7 +74,7 @@ class OpenArchiveService implements OpenArchiveUseCase {
             }
             zip.closeEntry();
         }
-        // finish, not close: the response stream belongs to the container.
+        // 응답 스트림은 컨테이너가 닫으므로 finish만 한다
         zip.finish();
     }
 

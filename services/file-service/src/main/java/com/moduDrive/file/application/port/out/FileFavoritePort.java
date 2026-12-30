@@ -17,7 +17,7 @@ public interface FileFavoritePort {
 
     Set<UUID> favoriteFileIdsAmong(UUID userId, Collection<UUID> fileIds);
 
-    /** Most recently starred first, without files in the trash. */
+    /** 휴지통에 있는 파일은 빠진다 */
     CursorPage<FavoriteEntry> findFavoritesPage(UUID userId, String cursor, int limit);
 
     record FavoriteEntry(UUID fileId, LocalDateTime favoritedAt) {}
