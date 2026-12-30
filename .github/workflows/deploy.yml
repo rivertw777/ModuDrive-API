@@ -258,20 +258,20 @@ jobs:
       # 이전 태스크가 요청을 받는 동안 새 태스크가 Flyway를 돌리므로 스키마는 이전 코드와도 맞아야 한다
       # apply마다 리비전이 새로 등록되므로 ARN이 아닌 내용을 비교해 바뀐 서비스만 교체한다
       - name: Roll out
+        id: rollout
         if: steps.ready.outputs.ok == 'true'
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
           BUILD: ${{ steps.build.outputs.services }}
         run: |
-          declare -A revision
-          rolled=()
+          targets=() previous=()
           for svc in $SERVICES; do
             aws ecs describe-task-definition --task-definition "$PROJECT-$svc" --query taskDefinition > current.json
+            running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
+              --query 'services[0].taskDefinition' --output text)
             if [[ " $BUILD " == *" $svc "* ]]; then
               image="$REGISTRY/$PROJECT/$svc-service:$TAG"
             else
-              running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
-                --query 'services[0].taskDefinition' --output text)
               aws ecs describe-task-definition --task-definition "$running" --query taskDefinition > running.json
               strip='del(.containerDefinitions[0].image, .taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)'
               if [ "$(jq -S "$strip" current.json)" = "$(jq -S "$strip" running.json)" ]; then
@@ -283,35 +283,54 @@ jobs:
               .containerDefinitions[0].image = $image
               | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
             ' current.json > next.json
-            revision[$svc]=$(aws ecs register-task-definition --cli-input-json file://next.json \
+            revision=$(aws ecs register-task-definition --cli-input-json file://next.json \
               --query taskDefinition.taskDefinitionArn --output text)
-            aws ecs update-service --cluster "$PROJECT" --service "$svc-service" \
-              --task-definition "${revision[$svc]}" >/dev/null
-            echo "$svc-service → ${revision[$svc]}"
-            rolled+=("$svc")
+            targets+=("$svc=$revision")
+            previous+=("$svc=$running")
           done
-          [ ${#rolled[@]} -eq 0 ] && { echo "Nothing to roll out"; exit 0; }
+          [ ${#targets[@]} -eq 0 ] && { echo "Nothing to roll out"; exit 0; }
 
-          # services-stable은 10분 뒤 포기하는데 demo의 0.5 vCPU에서는 기동이 더 걸릴 수 있다
-          service_names=$(printf '%s-service ' "${rolled[@]}")
-          for attempt in 1 2 3; do
-            aws ecs wait services-stable --cluster "$PROJECT" --services $service_names && break  # 단어 단위로 나뉘도록 따옴표를 붙이지 않는다
-            [ "$attempt" = 3 ] && { echo "services did not settle"; exit 1; }
-          done
-
-          # 배포 서킷 브레이커가 이전 리비전으로 되돌려도 stable로 끝난다
-          failed=0
-          for svc in "${rolled[@]}"; do
-            running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
-              --query 'services[0].taskDefinition' --output text)
-            if [ "$running" != "${revision[$svc]}" ]; then
-              echo "::error::$svc-service rolled back to $running"
-              failed=1
-            fi
-          done
-          exit $failed
+          echo "previous=${previous[*]}" >> "$GITHUB_OUTPUT"
+          .scripts/deploy/roll-out.sh "${targets[@]}"
 
       # DNS, 인증서, ALB까지 확인하도록 외부에서 호출한다
       - name: Check the API from outside
         if: steps.ready.outputs.ok == 'true'
         run: curl -fsS --max-time 10 --retry 6 --retry-delay 10 --retry-all-errors https://api.modudrive.help/readyz
+
+      - name: Smoke test
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          API_URL: https://api.modudrive.help
+          CLIENT_URL: https://app.modudrive.help
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          SMOKE_DEVICE: ${{ secrets.SMOKE_DEVICE }}
+        run: python3 .scripts/deploy/smoke.py
+
+      # 서킷 브레이커는 실패한 서비스만 되돌리므로 함께 나간 서비스도 되돌려 버전이 섞이지 않게 한다
+      - name: Revert the rollout
+        if: failure() && steps.rollout.outputs.previous != ''
+        env:
+          PREVIOUS: ${{ steps.rollout.outputs.previous }}
+        run: |
+          read -ra targets <<< "$PREVIOUS"
+          .scripts/deploy/roll-out.sh "${targets[@]}"
+
+      # rollback.yml이 읽으며, 앞 단계가 모두 성공한 배포만 남겨야 되돌렸던 리비전으로 롤백하지 않는다
+      - name: Record the live revisions
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          for svc in $SERVICES; do
+            running=$(aws ecs describe-services --cluster "$PROJECT" --services "$svc-service" \
+              --query 'services[0].taskDefinition' --output text)
+            echo "$svc=$running"
+          done | tee revisions.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          name: revisions
+          path: revisions.txt
+          retention-days: 90
+          overwrite: true # 같은 실행을 다시 돌리면 이름이 겹친다

@@ -1,0 +1,23 @@
+# demo로 가는 PR은 CI를 다시 돌리지 않으므로 CI를 통과한 dev에서만 받는다
+# ci.yml에 넣으면 다른 PR에서 건너뛴 job이 통과로 남아, base를 demo로 바꿨을 때 막지 못한다
+name: demo-pr
+
+on:
+  pull_request:
+    branches: [demo]
+    types: [opened, synchronize, reopened, edited] # base를 demo로 바꾸면 edited만 발생한다
+
+permissions: {}
+
+jobs:
+  from-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          HEAD: ${{ github.event.pull_request.head.repo.full_name }}:${{ github.head_ref }}
+        run: |
+          if [ "$HEAD" != "$GITHUB_REPOSITORY:dev" ]; then
+            echo "::error::demo only takes PRs from dev, not $HEAD"
+            exit 1
+          fi

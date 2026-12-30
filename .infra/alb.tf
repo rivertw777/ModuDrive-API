@@ -19,7 +19,7 @@ resource "aws_lb_target_group" "gateway" {
   # 기본값(30초 간격 5회)은 배포마다 몇 분을 붙잡아 10초 간격 2회로 줄인다
   health_check {
     port              = "9464"
-    path              = "/actuator/health"
+    path              = "/actuator/health/readiness"
     matcher           = "200"
     interval          = 10
     healthy_threshold = 2
