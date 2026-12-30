@@ -47,8 +47,7 @@ class DirectoryCascader {
         extendStatementTimeoutPort.extendStatementTimeout();
 
         List<FileId> purged = findFilePort.lockTrashedByNamespaceIdAndPathStartingWith(namespaceId, directoryFullPath).stream()
-                .filter(descendant -> descendant.getTrashedAt() == null || rootTrashedAt == null
-                        || !descendant.getTrashedAt().isAfter(rootTrashedAt))
+                .filter(descendant -> descendant.belongsToDirectoryTrashedAt(rootTrashedAt))
                 .map(descendant -> new FileId(descendant.getId()))
                 .toList();
         // purgeFiles가 버전을 지우면 블록을 찾을 수 없다

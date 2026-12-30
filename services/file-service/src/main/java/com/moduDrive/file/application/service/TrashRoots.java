@@ -6,13 +6,9 @@ import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** 휴지통의 최상위 항목을 고른다. 나머지는 상위 폴더와 함께 복원되거나 지워진다 */
 @Component
@@ -33,20 +29,11 @@ class TrashRoots {
     }
 
     private List<File> rootsAmong(List<File> files, List<File> trashedDirectories) {
-        Map<String, Set<LocalDateTime>> trashedAtByPath = new HashMap<>();
-        trashedDirectories.forEach(directory -> trashedAtByPath
-                .computeIfAbsent(directory.fullPath(), path -> new HashSet<>()).add(directory.getTrashedAt()));
-
-        // 상위 폴더와 다른 때에 버린 항목은, 지금 그 자리에 있는 폴더에서 따로 버린 것일 수 있다
-        Map<UUID, List<File>> activeAncestors = findFilePort.findActiveAncestorDirectories(files.stream()
-                .filter(file -> trashedAtByPath.containsKey(file.getPath()))
-                .filter(file -> !trashedAtByPath.get(file.getPath()).contains(file.getTrashedAt()))
-                .toList());
-
+        Map<String, List<File>> directoriesByPath = trashedDirectories.stream()
+                .collect(Collectors.groupingBy(File::fullPath));
         return files.stream()
-                .filter(file -> !trashedAtByPath.containsKey(file.getPath())
-                        || activeAncestors.getOrDefault(file.getId(), List.of()).stream()
-                                .anyMatch(ancestor -> ancestor.fullPath().equals(file.getPath())))
+                .filter(file -> directoriesByPath.getOrDefault(file.getPath(), List.of()).stream()
+                        .noneMatch(directory -> file.belongsToDirectoryTrashedAt(directory.getTrashedAt())))
                 .toList();
     }
 }

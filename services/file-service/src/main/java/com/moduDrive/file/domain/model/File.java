@@ -126,6 +126,11 @@ public class File {
         this.trashedAt = null;
     }
 
+    /** 폴더보다 나중에 버린 항목은 같은 이름으로 다시 만든 폴더의 것이다 */
+    public boolean belongsToDirectoryTrashedAt(LocalDateTime directoryTrashedAt) {
+        return trashedAt == null || directoryTrashedAt == null || !trashedAt.isAfter(directoryTrashedAt);
+    }
+
     public boolean isRemoved() {
         return FileStatus.REMOVED.contains(status);
     }

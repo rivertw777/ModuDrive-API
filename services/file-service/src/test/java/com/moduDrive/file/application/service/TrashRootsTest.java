@@ -15,7 +15,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,7 +33,7 @@ class TrashRootsTest {
     private File item(String path, String name, boolean directory, LocalDateTime trashedAt) {
         File file = File.withId(new FileId(UUID.randomUUID()), namespaceId, name, path,
                 new FileOwnerId(UUID.randomUUID()), null, null,
-                trashedAt == null ? FileStatus.UPLOADED : FileStatus.TRASHED, directory);
+                FileStatus.TRASHED, directory);
         file.markTrashedAt(trashedAt);
         return file;
     }
@@ -49,7 +48,7 @@ class TrashRootsTest {
     }
 
     @Test
-    @DisplayName("폴더보다 먼저 버린 항목도 폴더가 휴지통에 있는 동안은 뺀다")
+    @DisplayName("폴더보다 먼저 버린 항목도 그 폴더의 것이므로 뺀다")
     void excludesItemsTrashedBeforeTheirFolder() {
         File child = item("/A", "b.txt", false, earlier);
         File folder = item("/", "A", true, later);
@@ -63,8 +62,6 @@ class TrashRootsTest {
         File oldFolder = item("/", "A", true, earlier);
         File oldChild = item("/A", "old.txt", false, earlier);
         File newChild = item("/A", "b.txt", false, later);
-        given(findFilePort.findActiveAncestorDirectories(List.of(newChild)))
-                .willReturn(Map.of(newChild.getId(), List.of(item("/", "A", true, null))));
 
         assertThat(trashRoots.rootsAmong(List.of(oldFolder, oldChild, newChild)))
                 .containsExactly(oldFolder, newChild);
