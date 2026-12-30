@@ -45,6 +45,8 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
     }
 
     private File updateLocked(File file, UpdateFileScopeCommand command) {
+        fileAccessGuard.requireActive(file);
+
         if (command.getScope() == ShareScope.LINK) {
             // 편집 링크 요청은 조용히 낮추지 않고 거절한다
             if (command.getRole() != Role.VIEWER) {

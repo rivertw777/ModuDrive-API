@@ -832,6 +832,7 @@ class FilePersistenceAdapterTest {
     class WhenRewritingASubtree {
 
         private final LocalDateTime trashedAt = LocalDateTime.of(2026, 10, 1, 9, 0);
+        private final FileId rootId = new FileId(UUID.randomUUID());
 
         private UUID row(String path, String name, FileStatus status) {
             UUID id = springDataFileRepository.save(new FileJpaEntity(
@@ -893,11 +894,12 @@ class FilePersistenceAdapterTest {
             UUID alreadyTrashed = row("/A", "c.txt", FileStatus.TRASHED);
             UUID purged = row("/A", "d.txt", FileStatus.DELETED);
 
-            filePersistenceAdapter.trashSubtree(namespaceId, "/A", trashedAt);
+            filePersistenceAdapter.trashSubtree(namespaceId, "/A", trashedAt, rootId);
 
             assertThat(reload(active)).satisfies(f -> {
                 assertThat(f.getStatus()).isEqualTo(FileStatus.TRASHED);
                 assertThat(f.getTrashedAt()).isEqualTo(trashedAt);
+                assertThat(f.getTrashRootId()).isEqualTo(rootId.value());
                 assertThat(f.getActiveSlotName()).isNull();
             });
             assertThat(reload(alreadyTrashed).getTrashedAt()).isEqualTo(trashedAt.minusDays(1));
@@ -935,31 +937,62 @@ class FilePersistenceAdapterTest {
         }
 
         @Test
-        @DisplayName("복원하면 휴지통 항목만 되살리고, 퍼지된 tombstone은 되살리지 않는다")
-        void restoreRevivesTrashedRowsOnly() {
-            UUID trashed = row("/A", "b.txt", FileStatus.TRASHED);
-            UUID tombstone = row("/A", "c.txt", FileStatus.DELETED);
+        @DisplayName("복원하면 그 폴더와 함께 버린 항목만 되살리고, 같은 자리에서 따로 버린 항목은 휴지통에 남긴다")
+        void restoreRevivesOnlyWhatWasTrashedWithTheFolder() {
+            UUID trashedOnItsOwn = row("/A", "b.txt", FileStatus.TRASHED);
+            UUID trashedWithTheFolder = row("/A", "b.txt", FileStatus.UPLOADED);
+            filePersistenceAdapter.trashSubtree(namespaceId, "/A", trashedAt, rootId);
 
-            filePersistenceAdapter.restoreSubtree(namespaceId, "/A");
+            filePersistenceAdapter.restoreTrashedWith(rootId);
 
-            assertThat(reload(trashed)).satisfies(f -> {
+            assertThat(reload(trashedWithTheFolder)).satisfies(f -> {
                 assertThat(f.getStatus()).isEqualTo(FileStatus.UPLOADED);
                 assertThat(f.getTrashedAt()).isNull();
+                assertThat(f.getTrashRootId()).isNull();
                 assertThat(f.getActiveSlotName()).isEqualTo("b.txt");
             });
-            assertThat(reload(tombstone).getStatus()).isEqualTo(FileStatus.DELETED);
+            assertThat(reload(trashedOnItsOwn).getStatus()).isEqualTo(FileStatus.TRASHED);
         }
 
         @Test
         @DisplayName("복원할 자리를 다른 활성 파일이 차지했으면 비즈니스 예외로 변환된다")
         void restoreOntoATakenSlotIsABusinessError() {
-            row("/A", "b.txt", FileStatus.TRASHED);
+            row("/A", "b.txt", FileStatus.UPLOADED);
+            filePersistenceAdapter.trashSubtree(namespaceId, "/A", trashedAt, rootId);
             row("/A", "b.txt", FileStatus.UPLOADED);
 
-            Throwable thrown = catchThrowable(() -> filePersistenceAdapter.restoreSubtree(namespaceId, "/A"));
+            Throwable thrown = catchThrowable(() -> filePersistenceAdapter.restoreTrashedWith(rootId));
 
             assertThat(thrown).isInstanceOf(BusinessException.class);
             assertThat(((BusinessException) thrown).getExceptionCase()).isEqualTo(FileExceptionCase.FILE_ALREADY_EXISTS);
+        }
+
+        @Test
+        @DisplayName("휴지통 목록에는 직접 버린 항목만 나온다")
+        void trashRootsLeaveOutWhatWasTrashedWithAFolder() {
+            UUID onItsOwn = row("/A", "a.txt", FileStatus.TRASHED);
+            row("/A", "b.txt", FileStatus.UPLOADED);
+            filePersistenceAdapter.trashSubtree(namespaceId, "/A", trashedAt, rootId);
+
+            assertThat(filePersistenceAdapter.findTrashRoots(namespaceId)).extracting(File::getId).containsExactly(onItsOwn);
+            assertThat(filePersistenceAdapter.findExpiredTrashRoots(trashedAt.plusDays(1)))
+                    .extracting(File::getId).containsExactly(onItsOwn);
+        }
+
+        @Test
+        @DisplayName("같은 이름으로 다시 만든 폴더를 옮겨도, 예전에 버린 폴더의 하위 항목은 따라가지 않는다")
+        void moveLeavesTheChildrenOfAnOldTrashedFolder() {
+            UUID oldFolder = row("/", "A", FileStatus.TRASHED);
+            UUID oldChild = row("/A", "old.txt", FileStatus.UPLOADED);
+            filePersistenceAdapter.trashSubtree(namespaceId, "/A", trashedAt, new FileId(oldFolder));
+            UUID newChild = row("/A", "new.txt", FileStatus.UPLOADED);
+            UUID trashedOnItsOwn = row("/A", "own.txt", FileStatus.TRASHED);
+
+            filePersistenceAdapter.moveSubtree(namespaceId, "/A", "/B");
+
+            assertThat(reload(oldChild).getPath()).isEqualTo("/A");
+            assertThat(reload(newChild).getPath()).isEqualTo("/B");
+            assertThat(reload(trashedOnItsOwn).getPath()).isEqualTo("/B");
         }
     }
 
@@ -1213,7 +1246,7 @@ class FilePersistenceAdapterTest {
                         .executeUpdate();
             }
             file.applyChanges(file.getName(), file.getPath(), current, 10L, FileStatus.UPLOADED,
-                    ShareScope.RESTRICTED, null, null);
+                    ShareScope.RESTRICTED, null, null, null);
             springDataFileRepository.saveAndFlush(file);
             entityManager.clear();
             return file.getId();

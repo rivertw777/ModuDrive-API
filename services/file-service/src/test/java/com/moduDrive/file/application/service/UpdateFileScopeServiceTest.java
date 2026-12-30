@@ -322,6 +322,26 @@ class UpdateFileScopeServiceTest {
     }
 
     @Nested
+    @DisplayName("휴지통에 있는 항목일 때")
+    class WhenFileIsRemoved {
+
+        @Test
+        void throwsFileAlreadyDeleted() {
+            givenFile(makeFile());
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActive(any(File.class));
+
+            Throwable thrown = catchThrowable(
+                    () -> updateFileScopeService.updateFileScope(command(ShareScope.RESTRICTED)));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.FILE_ALREADY_DELETED);
+            then(saveFilePort).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
     @DisplayName("파일이 없을 때")
     class WhenFileNotFound {
 

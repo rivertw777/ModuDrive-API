@@ -31,10 +31,7 @@ class RenameFileService implements RenameFileUseCase {
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
 
         fileAccessGuard.requirePermission(file, command.getCallerId(), Permission.RENAME);
-
-        if (file.isRemoved()) {
-            throw new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED);
-        }
+        fileAccessGuard.requireActive(file);
 
         String oldFullPath = file.fullPath();
         file.rename(command.getName());

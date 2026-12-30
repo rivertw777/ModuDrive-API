@@ -28,11 +28,7 @@ class MoveFileService implements MoveFileUseCase {
         // 동시에 휴지통으로 가지 않도록 잠근다
         File file = findFilePort.lockById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
-        fileAccessGuard.requireOwner(file, command.getCallerId());
-
-        if (file.isRemoved()) {
-            throw new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED);
-        }
+        fileAccessGuard.requireActiveOwner(file, command.getCallerId());
 
         String oldFullPath = file.fullPath();
         if (!file.canMoveTo(command.getPath())) {

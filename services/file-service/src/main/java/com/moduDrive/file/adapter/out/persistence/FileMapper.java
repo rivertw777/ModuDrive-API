@@ -41,6 +41,7 @@ class FileMapper {
         );
         file.markUpdatedAt(entity.getUpdatedAt());
         file.markTrashedAt(entity.getTrashedAt());
+        file.markTrashRootId(entity.getTrashRootId());
         file.markDeletedAt(entity.getDeletedAt());
         if (entity.getAccessScope() == ShareScope.LINK) {
             // 링크 권한은 항상 VIEWER다

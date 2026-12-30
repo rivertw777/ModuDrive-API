@@ -76,7 +76,7 @@ class FilePurgerTest {
 
             filePurger.purgeRoot(directory, callerId);
 
-            then(directoryCascader).should().purge(any(), eq(directory.fullPath()), any(), eq(callerId));
+            then(directoryCascader).should().purge(new FileId(directory.getId()), callerId);
             then(releaseBlocksPort).shouldHaveNoInteractions();
             then(saveFilePort).should().purgeFile(new FileId(directory.getId()), callerId);
         }

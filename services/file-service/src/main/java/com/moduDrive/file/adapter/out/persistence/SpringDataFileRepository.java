@@ -84,34 +84,42 @@ interface SpringDataFileRepository extends JpaRepository<FileJpaEntity, UUID>, J
                      @Param("sizes") Long[] sizes, @Param("now") LocalDateTime now, @Param("by") UUID by);
 
     // File의 move, softDelete, restore와 같은 변경을 하므로 함께 고쳐야 한다
+    // 예전에 같은 이름으로 버린 폴더의 하위 항목은 그 폴더와 떨어지지 않도록 옮기지 않는다
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update file set path = concat(:newPrefix, substr(path, char_length(:prefix) + 1)), "
             + "updated_at = :now, updated_by = :by where namespace_id = :namespaceId "
-            + "and (path = :prefix or path like (:escapedPrefix || '/%') escape '\\')",
+            + "and (path = :prefix or path like (:escapedPrefix || '/%') escape '\\') "
+            + "and (status <> 'TRASHED' or coalesce(trash_root_id, id) in (select root.id from file root "
+            + "where root.namespace_id = :namespaceId "
+            + "and (root.path = :prefix or root.path like (:escapedPrefix || '/%') escape '\\')))",
             nativeQuery = true)
     int moveSubtree(@Param("namespaceId") UUID namespaceId, @Param("prefix") String prefix,
                     @Param("escapedPrefix") String escapedPrefix, @Param("newPrefix") String newPrefix,
                     @Param("now") LocalDateTime now, @Param("by") UUID by);
 
-    // 이미 휴지통에 있거나 영구 삭제된 행은 trashed_at을 유지한다
+    // 이미 휴지통에 있거나 영구 삭제된 행은 trashed_at과 trash_root_id를 유지한다
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = "update file set status = 'TRASHED', trashed_at = :trashedAt, active_slot_name = null, "
+    @Query(value = "update file set status = 'TRASHED', trashed_at = :trashedAt, trash_root_id = :rootId, "
+            + "active_slot_name = null, "
             + "updated_at = :now, updated_by = :by where namespace_id = :namespaceId "
             + "and (path = :prefix or path like (:escapedPrefix || '/%') escape '\\') "
             + "and status not in ('TRASHED', 'DELETED')",
             nativeQuery = true)
     int trashSubtree(@Param("namespaceId") UUID namespaceId, @Param("prefix") String prefix,
                      @Param("escapedPrefix") String escapedPrefix, @Param("trashedAt") LocalDateTime trashedAt,
-                     @Param("now") LocalDateTime now, @Param("by") UUID by);
+                     @Param("rootId") UUID rootId, @Param("now") LocalDateTime now, @Param("by") UUID by);
 
+    @Query(value = "select id from file where trash_root_id = :rootId and id <> :rootId and status = 'TRASHED' "
+            + "order by path, name for update", nativeQuery = true)
+    List<UUID> lockTrashedIdsWith(@Param("rootId") UUID rootId);
+
+    // 루트 행은 File.restore로 따로 되살린다
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = "update file set status = 'UPLOADED', trashed_at = null, active_slot_name = name, "
-            + "updated_at = :now, updated_by = :by where namespace_id = :namespaceId "
-            + "and (path = :prefix or path like (:escapedPrefix || '/%') escape '\\') and status = 'TRASHED'",
+    @Query(value = "update file set status = 'UPLOADED', trashed_at = null, trash_root_id = null, active_slot_name = name, "
+            + "updated_at = :now, updated_by = :by "
+            + "where trash_root_id = :rootId and id <> :rootId and status = 'TRASHED'",
             nativeQuery = true)
-    int restoreSubtree(@Param("namespaceId") UUID namespaceId, @Param("prefix") String prefix,
-                       @Param("escapedPrefix") String escapedPrefix, @Param("now") LocalDateTime now,
-                       @Param("by") UUID by);
+    int restoreTrashedWith(@Param("rootId") UUID rootId, @Param("now") LocalDateTime now, @Param("by") UUID by);
 
     // 바꿀 행만 위에서 아래로 잠근다
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -126,20 +134,22 @@ interface SpringDataFileRepository extends JpaRepository<FileJpaEntity, UUID>, J
 
     // 활성 행까지 잠그면 커밋과 교착될 수 있어 TRASHED만 잠근다
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select f from FileJpaEntity f where f.namespaceId = :namespaceId and f.status = 'TRASHED' " +
-            "and (f.path = :prefix or f.path like (:escapedPrefix || '/%') escape '\\') order by f.path, f.name")
-    List<FileJpaEntity> lockTrashedSubtreeByNamespaceIdAndPathPrefix(
-            @Param("namespaceId") UUID namespaceId,
-            @Param("prefix") String prefix,
-            @Param("escapedPrefix") String escapedPrefix);
+    @Query("select f from FileJpaEntity f where f.trashRootId = :rootId and f.id <> :rootId and f.status = 'TRASHED' "
+            + "order by f.path, f.name")
+    List<FileJpaEntity> lockTrashedWith(@Param("rootId") UUID rootId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from FileJpaEntity f where f.id = :id")
     Optional<FileJpaEntity> lockById(@Param("id") UUID id);
 
-    List<FileJpaEntity> findByNamespaceIdAndStatus(UUID namespaceId, FileStatus status);
+    // 배포 중에 이전 버전이 버린 행은 trash_root_id가 없어 자기 자신을 루트로 본다
+    @Query("select f from FileJpaEntity f where f.namespaceId = :namespaceId and f.status = 'TRASHED' "
+            + "and (f.trashRootId is null or f.trashRootId = f.id)")
+    List<FileJpaEntity> findTrashRoots(@Param("namespaceId") UUID namespaceId);
 
-    List<FileJpaEntity> findByStatusAndTrashedAtBefore(FileStatus status, LocalDateTime cutoff);
+    @Query("select f from FileJpaEntity f where f.status = 'TRASHED' and f.trashedAt < :cutoff "
+            + "and (f.trashRootId is null or f.trashRootId = f.id)")
+    List<FileJpaEntity> findExpiredTrashRoots(@Param("cutoff") LocalDateTime cutoff);
 
     @Query(value = "select id from file where id = any(:ids) and status = 'TRASHED' for update", nativeQuery = true)
     List<UUID> lockTrashedIds(@Param("ids") UUID[] ids);

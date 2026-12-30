@@ -15,8 +15,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @UseCase
 @RequiredArgsConstructor
@@ -32,16 +30,7 @@ class ListTrashService implements ListTrashUseCase {
         Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
-        List<File> deleted = favoriteEnricher.withFavorites(command.getCallerId(),
-                findFilePort.findTrashedNotPurged(new NamespaceId(namespace.getId())));
-
-        Set<String> deletedDirectoryFullPaths = deleted.stream()
-                .filter(File::isDirectory)
-                .map(File::fullPath)
-                .collect(Collectors.toSet());
-
-        return deleted.stream()
-                .filter(file -> !deletedDirectoryFullPaths.contains(file.getPath()))
-                .toList();
+        return favoriteEnricher.withFavorites(command.getCallerId(),
+                findFilePort.findTrashRoots(new NamespaceId(namespace.getId())));
     }
 }

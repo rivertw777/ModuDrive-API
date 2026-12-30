@@ -27,9 +27,10 @@ public interface SaveFilePort {
 
     void moveSubtree(NamespaceId namespaceId, String prefix, String newPrefix);
 
-    void trashSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt);
+    void trashSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt, FileId rootId);
 
-    void restoreSubtree(NamespaceId namespaceId, String prefix);
+    /** 루트 자신은 되살리지 않는다 */
+    void restoreTrashedWith(FileId rootId);
 
     void restrictLinkedSubtree(NamespaceId namespaceId, String prefix);
 }

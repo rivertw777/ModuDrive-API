@@ -137,6 +137,8 @@ class MoveFileServiceTest {
         @Test
         void throwsFileAlreadyDeleted() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> moveFileService.moveFile(command));
 
@@ -155,7 +157,7 @@ class MoveFileServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.UPLOADED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(callerId)));
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> moveFileService.moveFile(command));
 

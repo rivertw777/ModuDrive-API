@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -27,7 +26,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -52,27 +50,21 @@ class EmptyTrashServiceTest {
     class WhenTrashHasFilesAndDirectories {
 
         @Test
-        void purgesOnlyTheRoots() {
+        void purgesEveryRoot() {
             File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
                     "report.pdf", "/1",
                     new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
             File directory = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
                     "폴더", "/1",
                     new FileOwnerId(userId), null, null, FileStatus.TRASHED, true);
-            File nestedFile = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
-                    "b.txt", "/1/폴더",
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
-
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any()))
-                    .willReturn(List.of(file, directory, nestedFile));
+            given(findFilePort.findTrashRoots(any()))
+                    .willReturn(List.of(file, directory));
 
             emptyTrashService.emptyTrash(command);
 
             then(filePurger).should().purgeRoot(file, userId);
             then(filePurger).should().purgeRoot(directory, userId);
-            // 하위 항목은 FilePurger 안에서 함께 지워진다
-            then(filePurger).should(Mockito.never()).purgeRoot(eq(nestedFile), any());
         }
     }
 
@@ -90,7 +82,7 @@ class EmptyTrashServiceTest {
                     new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any()))
+            given(findFilePort.findTrashRoots(any()))
                     .willReturn(List.of(failing, ok));
             willThrow(new RuntimeException("storage-service unreachable")).given(filePurger).purgeRoot(failing, userId);
 
@@ -107,7 +99,7 @@ class EmptyTrashServiceTest {
         @Test
         void doesNothing() {
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any())).willReturn(List.of());
+            given(findFilePort.findTrashRoots(any())).willReturn(List.of());
 
             emptyTrashService.emptyTrash(command);
 

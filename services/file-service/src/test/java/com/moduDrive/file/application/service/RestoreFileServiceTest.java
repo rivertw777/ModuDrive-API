@@ -19,6 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -44,8 +45,11 @@ class RestoreFileServiceTest {
     @InjectMocks private RestoreFileService restoreFileService;
 
     @BeforeEach
-    void passThroughFavoriteEnricher() {
+    void stubCollaborators() {
         lenient().when(favoriteEnricher.withFavorite(any(), any())).thenAnswer(inv -> inv.getArgument(1));
+        lenient().when(fileAccessGuard.ancestorDirectories(any())).thenReturn(List.of(File.withId(
+                new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()), "docs", "/1",
+                new FileOwnerId(callerId), null, null, FileStatus.UPLOADED, true)));
     }
 
     private final UUID fileId = UUID.randomUUID();
@@ -81,6 +85,43 @@ class RestoreFileServiceTest {
     }
 
     @Nested
+    @DisplayName("폴더에 딸려 버려진 항목일 때")
+    class WhenTheFileWasTrashedWithItsFolder {
+
+        @Test
+        void throwsTrashedWithParent() {
+            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.TRASHED_WITH_PARENT))
+                    .given(fileAccessGuard).requireTrashRoot(any(File.class));
+
+            Throwable thrown = catchThrowable(() -> restoreFileService.restoreFile(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.TRASHED_WITH_PARENT);
+            then(saveFilePort).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
+    @DisplayName("원래 경로에 활성 폴더가 없을 때")
+    class WhenTheParentFolderIsNotActive {
+
+        @Test
+        void throwsParentNotFound() {
+            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            given(fileAccessGuard.ancestorDirectories(any())).willReturn(List.of());
+
+            Throwable thrown = catchThrowable(() -> restoreFileService.restoreFile(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.PARENT_NOT_FOUND);
+            then(saveFilePort).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
     @DisplayName("복원 대상이 디렉토리일 때")
     class WhenFileIsDirectory {
 
@@ -92,7 +133,7 @@ class RestoreFileServiceTest {
 
             restoreFileService.restoreFile(command);
 
-            then(directoryCascader).should().restore(any(), eq("/1/docs/report.pdf"));
+            then(directoryCascader).should().restore(new FileId(fileId));
         }
     }
 

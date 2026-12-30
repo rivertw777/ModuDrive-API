@@ -153,6 +153,8 @@ class RenameFileServiceTest {
         @Test
         void throwsFileAlreadyDeleted() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActive(any(File.class));
 
             Throwable thrown = catchThrowable(() -> renameFileService.renameFile(command));
 

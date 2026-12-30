@@ -78,21 +78,16 @@ class DeleteFileServiceTest {
     class WhenFileIsDirectory {
 
         @Test
-        void cascadesSoftDeleteWithTheSameTrashedAtAsTheRoot() {
-            given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
+        void cascadesToTheSubtreeOfTheTrashedDirectory() {
+            File directory = makeFile(FileStatus.UPLOADED, true);
+            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(directory));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             deleteFileService.deleteFile(command);
 
-            org.mockito.ArgumentCaptor<File> rootSaved = org.mockito.ArgumentCaptor.forClass(File.class);
-            org.mockito.ArgumentCaptor<java.time.LocalDateTime> cascadeTrashedAt =
-                    org.mockito.ArgumentCaptor.forClass(java.time.LocalDateTime.class);
-            then(saveFilePort).should().saveFile(rootSaved.capture());
-            then(directoryCascader).should()
-                    .softDelete(any(), eq("/1/docs/report.pdf"), cascadeTrashedAt.capture());
-            // 하위까지 같은 시각이어야 DirectoryCascader.purge가 같은 경로의 나중 파일과 구분한다
-            assertThat(cascadeTrashedAt.getValue()).isEqualTo(rootSaved.getValue().getTrashedAt());
+            assertThat(directory.isTrashRoot()).isTrue();
+            assertThat(directory.getTrashRootId()).isEqualTo(fileId);
+            then(directoryCascader).should().softDelete(directory);
         }
     }
 
@@ -120,6 +115,8 @@ class DeleteFileServiceTest {
         @DisplayName("이미 휴지통에 있으면 (TRASHED) 다시 휴지통으로 보낼 수 없다")
         void throwsFileAlreadyDeletedWhenTrashed() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> deleteFileService.deleteFile(command));
 
@@ -133,6 +130,8 @@ class DeleteFileServiceTest {
         @DisplayName("이미 퍼지됐으면 (DELETED) 다시 휴지통으로 보낼 수 없다")
         void throwsFileAlreadyDeletedWhenPurged() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.DELETED)));
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> deleteFileService.deleteFile(command));
 
@@ -151,7 +150,7 @@ class DeleteFileServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.UPLOADED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(callerId)));
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> deleteFileService.deleteFile(command));
 

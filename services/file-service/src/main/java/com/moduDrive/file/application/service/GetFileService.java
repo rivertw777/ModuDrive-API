@@ -32,10 +32,7 @@ class GetFileService implements GetFileUseCase {
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         FileAccessGuard.Access access = fileAccessGuard.requirePermission(
                 file, command.getCallerId(), Permission.READ);
-
-        if (file.isRemoved()) {
-            throw new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED);
-        }
+        fileAccessGuard.requireActive(file);
 
         file.markFavorite(fileFavoritePort.isFavorite(
                 new MemberId(command.getCallerId().value()), command.getFileId()));

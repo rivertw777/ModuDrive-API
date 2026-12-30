@@ -18,10 +18,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -200,6 +203,72 @@ class FileAccessGuardTest {
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getData())
                     .isEqualTo(java.util.Map.of("isDirectory", true));
+        }
+    }
+
+    @Nested
+    @DisplayName("requireActiveOwner 는")
+    class RequireActiveOwner {
+
+        private File file(FileStatus status) {
+            return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceId),
+                    "report.pdf", "/", new FileOwnerId(ownerId), null, null, status, false);
+        }
+
+        @Test
+        void passesForTheOwnerOfAnActiveFile() {
+            assertThatCode(() -> fileAccessGuard.requireActiveOwner(file(FileStatus.UPLOADED), new CallerId(ownerId)))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = FileStatus.class, names = {"TRASHED", "DELETED"})
+        @DisplayName("휴지통에 있거나 영구 삭제된 항목은 소유자여도 거부한다")
+        void rejectsARemovedFile(FileStatus status) {
+            Throwable thrown = catchThrowable(
+                    () -> fileAccessGuard.requireActiveOwner(file(status), new CallerId(ownerId)));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.FILE_ALREADY_DELETED);
+        }
+
+        @Test
+        @DisplayName("소유자가 아니면 휴지통에 있다는 사실을 알리지 않는다")
+        void hidesTheTrashFromANonOwner() {
+            Throwable thrown = catchThrowable(
+                    () -> fileAccessGuard.requireActiveOwner(file(FileStatus.TRASHED), new CallerId(callerId)));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.FILE_ACCESS_DENIED);
+        }
+    }
+
+    @Nested
+    @DisplayName("requireTrashRoot 는")
+    class RequireTrashRoot {
+
+        private File trashedUnder(UUID rootId) {
+            File file = file(UUID.randomUUID(), "/a");
+            file.softDelete(LocalDateTime.now());
+            if (rootId != null) file.markTrashRootId(rootId);
+            return file;
+        }
+
+        @Test
+        void passesForAnItemTrashedOnItsOwn() {
+            assertThatCode(() -> fileAccessGuard.requireTrashRoot(trashedUnder(null))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("폴더에 딸려 버려진 항목은 거부한다")
+        void rejectsAnItemTrashedWithItsFolder() {
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requireTrashRoot(trashedUnder(UUID.randomUUID())));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.TRASHED_WITH_PARENT);
         }
     }
 

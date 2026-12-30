@@ -44,7 +44,7 @@ class ShareFileService implements ShareFileUseCase {
     public Optional<FileShare> shareFile(ShareFileCommand command) {
         File file = findFilePort.findById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
-        fileAccessGuard.requireOwner(file, command.getCallerId());
+        fileAccessGuard.requireActiveOwner(file, command.getCallerId());
 
         Optional<UUID> granteeId = findMemberByEmailPort.findMemberIdByEmail(command.getEmail().value());
         if (granteeId.isPresent() && granteeId.get().equals(command.getCallerId().value())) {

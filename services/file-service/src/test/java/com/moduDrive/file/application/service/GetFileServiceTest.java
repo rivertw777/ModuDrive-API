@@ -167,6 +167,8 @@ class GetFileServiceTest {
         void throwsFileAlreadyDeleted() {
             given(findFilePort.findById(command.getFileId()))
                     .willReturn(Optional.of(fileOwnedBy(callerId, FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActive(any(File.class));
 
             Throwable thrown = catchThrowable(() -> getFileService.getFile(command));
 
