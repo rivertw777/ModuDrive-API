@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.text.Normalizer;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,6 +82,23 @@ class FileTest {
         @Test
         void acceptsAnyTargetForAFile() {
             assertThat(at(false).canMoveTo(new FilePath("/docs/a"))).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("분해된(NFD) 한글 이름으로 저장된 폴더를 옮길 때")
+    class WhenMovingAFolderStoredDecomposed {
+
+        @Test
+        @DisplayName("조합형(NFC)으로 받은 자기 자신과 하위 경로를 막는다")
+        void refusesItselfAndItsDescendants() {
+            String stored = Normalizer.normalize("보고서", Normalizer.Form.NFD);
+            File folder = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()), stored, "/",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, true);
+
+            assertThat(folder.canMoveTo(new FilePath("/보고서"))).isFalse();
+            assertThat(folder.canMoveTo(new FilePath("/보고서/하위"))).isFalse();
+            assertThat(folder.canMoveTo(new FilePath("/다른 폴더"))).isTrue();
         }
     }
 

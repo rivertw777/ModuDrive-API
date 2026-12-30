@@ -140,7 +140,8 @@ public class File {
 
     /** 폴더는 자기 자신이나 자기 하위로 옮길 수 없다 */
     public boolean canMoveTo(FilePath target) {
-        return !directory || !(target.value() + "/").startsWith(fullPath() + "/");
+        // 예전에 저장된 이름은 NFD로 남아 있어 NFC인 target과 맞춘다
+        return !directory || !(target.value() + "/").startsWith(nfc(fullPath()) + "/");
     }
 
     public String fullPath() {
