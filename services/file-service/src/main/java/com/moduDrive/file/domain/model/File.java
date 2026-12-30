@@ -1,5 +1,7 @@
 package com.moduDrive.file.domain.model;
 
+import com.moduDrive.common.core.exception.InvalidValueException;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -32,11 +34,11 @@ public class File {
 
     private LocalDateTime deletedAt;
 
-    public static File create(FileNamespaceId namespaceId,
+    public static File create(NamespaceId namespaceId,
                               FileName name,
                               FilePath path,
                               FileOwnerId ownerId,
-                              FileIsDirectory isDirectory) {
+                              boolean isDirectory) {
         return new File(
                 null,
                 namespaceId.value(),
@@ -46,7 +48,7 @@ public class File {
                 null,
                 null,
                 FileStatus.UPLOADED,
-                isDirectory.value(),
+                isDirectory,
                 false,
                 null,
                 ShareScope.RESTRICTED,
@@ -56,7 +58,7 @@ public class File {
         );
     }
 
-    public static File createDirectory(FileNamespaceId namespaceId,
+    public static File createDirectory(NamespaceId namespaceId,
                                        FileName name,
                                        FilePath path,
                                        FileOwnerId ownerId) {
@@ -80,24 +82,24 @@ public class File {
     }
 
     public static File withId(FileId id,
-                              FileNamespaceId namespaceId,
-                              FileName name,
-                              FilePath path,
+                              NamespaceId namespaceId,
+                              String name,
+                              String path,
                               FileOwnerId ownerId,
                               FileCurrentVersionId currentVersionId,
-                              FileSize fileSize,
+                              Long fileSize,
                               FileStatus status,
-                              FileIsDirectory isDirectory) {
+                              boolean isDirectory) {
         return new File(
                 id.value(),
                 namespaceId.value(),
-                name.value(),
-                path.value(),
+                name,
+                path,
                 ownerId.value(),
                 currentVersionId != null ? currentVersionId.value() : null,
-                fileSize != null ? fileSize.value() : null,
+                fileSize,
                 status,
-                isDirectory.value(),
+                isDirectory,
                 false,
                 null,
                 ShareScope.RESTRICTED,
@@ -136,6 +138,11 @@ public class File {
         this.path = path.value();
     }
 
+    /** 폴더는 자기 자신이나 자기 하위로 옮길 수 없다 */
+    public boolean canMoveTo(FilePath target) {
+        return !directory || !(target.value() + "/").startsWith(fullPath() + "/");
+    }
+
     public String fullPath() {
         return FilePath.child(path, name);
     }
@@ -172,8 +179,14 @@ public class File {
         return value == null ? null : Normalizer.normalize(value, Normalizer.Form.NFC);
     }
 
-    public record FileId(UUID value) {}
-    public record FileNamespaceId(UUID value) {}
+    public record FileId(UUID value) {
+
+        public FileId {
+            if (value == null) {
+                throw new InvalidValueException("파일 id는 필수입니다");
+            }
+        }
+    }
     public record FileName(String value) {
 
         // 컬럼이 varchar(255)라서 DB 오류 대신 400으로 답한다
@@ -181,7 +194,7 @@ public class File {
 
         public FileName {
             if (!isValid(value)) {
-                throw new IllegalArgumentException("파일/디렉토리 이름에 /, \\, ., .. 는 사용할 수 없습니다.");
+                throw new InvalidValueException("파일/디렉토리 이름에 /, \\, ., .. 는 사용할 수 없습니다.");
             }
             value = nfc(value);
         }
@@ -205,6 +218,9 @@ public class File {
         public static final int MAX_LENGTH = FileName.MAX_LENGTH;
 
         public FilePath {
+            if (value == null || value.isBlank()) {
+                throw new InvalidValueException("경로는 필수입니다");
+            }
             value = nfc(value);
         }
 
@@ -220,6 +236,4 @@ public class File {
     }
     public record FileOwnerId(UUID value) {}
     public record FileCurrentVersionId(UUID value) {}
-    public record FileSize(Long value) {}
-    public record FileIsDirectory(boolean value) {}
 }

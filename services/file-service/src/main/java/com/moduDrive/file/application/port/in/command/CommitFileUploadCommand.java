@@ -1,31 +1,46 @@
 package com.moduDrive.file.application.port.in.command;
 
-import com.moduDrive.file.domain.model.File;
-import com.moduDrive.file.domain.model.FileVersion.FileVersionFileSize;
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.FileVersion.FileVersionHashes;
 import com.moduDrive.file.domain.model.FileVersion.FileVersionUploadId;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.UploadName;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.List;
-import java.util.UUID;
 
 @Getter
-public class CommitFileUploadCommand {
+@EqualsAndHashCode(callSuper = false)
+public class CommitFileUploadCommand extends SelfValidating<CommitFileUploadCommand> {
 
-    private final UUID callerId;
-    private final String path;
-    private final String name;
+    @NotNull
+    private final CallerId callerId;
+
+    @NotNull
+    private final FilePath path;
+
+    @NotNull
+    private final UploadName name;
+
+    @NotNull
     private final FileVersionUploadId uploadId;
-    private final FileVersionFileSize fileSize;
+
+    @NotNull
+    private final Long fileSize;
+
+    @NotNull
     private final FileVersionHashes blocklist;
 
-    public CommitFileUploadCommand(UUID callerId, String path, String name, UUID uploadId, long fileSize,
-                                   List<String> blocklist) {
+    public CommitFileUploadCommand(CallerId callerId, FilePath path, UploadName name, FileVersionUploadId uploadId,
+                                   Long fileSize, FileVersionHashes blocklist) {
         this.callerId = callerId;
-        this.path = File.nfc(path);
-        this.name = File.nfc(name);
-        this.uploadId = new FileVersionUploadId(uploadId);
-        this.fileSize = new FileVersionFileSize(fileSize);
-        this.blocklist = new FileVersionHashes(List.copyOf(blocklist));
+        this.path = path;
+        this.name = name;
+        this.uploadId = uploadId;
+        this.fileSize = fileSize;
+        this.blocklist = blocklist;
+        this.validateSelf();
     }
 }

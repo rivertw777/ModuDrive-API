@@ -4,6 +4,7 @@ import com.moduDrive.common.api.dto.member.FindMembersRequest;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.out.FindMemberByEmailPort;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,18 +43,18 @@ class MemberClientAdapter implements FindMemberByEmailPort, FindMemberByIdPort {
     public MemberSummary findMemberByIdOrUnknown(UUID memberId) {
         try {
             val response = memberClient.findMemberById(memberId.toString()).getData();
-            return response != null ? new MemberSummary(response.name(), response.email()) : UNKNOWN_MEMBER;
+            return response != null ? new MemberSummary(response.name(), response.email()) : MemberSummary.UNKNOWN;
         } catch (FeignException e) {
             if (e.status() != 400 && e.status() != 404) {
                 log.warn("Failed to resolve memberId={}, showing as unknown: HTTP {}", memberId, e.status());
             }
-            return UNKNOWN_MEMBER;
+            return MemberSummary.UNKNOWN;
         } catch (BusinessException e) {
             log.warn("Failed to resolve memberId={}, showing as unknown: {}", memberId, e.getExceptionCase());
-            return UNKNOWN_MEMBER;
+            return MemberSummary.UNKNOWN;
         } catch (RuntimeException e) {
             log.warn("Failed to resolve memberId={}, showing as unknown", memberId, e);
-            return UNKNOWN_MEMBER;
+            return MemberSummary.UNKNOWN;
         }
     }
 
@@ -63,7 +64,7 @@ class MemberClientAdapter implements FindMemberByEmailPort, FindMemberByIdPort {
             return Map.of();
         }
         Map<UUID, MemberSummary> summaries = new HashMap<>();
-        memberIds.forEach(memberId -> summaries.put(memberId, UNKNOWN_MEMBER));
+        memberIds.forEach(memberId -> summaries.put(memberId, MemberSummary.UNKNOWN));
         try {
             memberClient.findMembersByIds(new FindMembersRequest(List.copyOf(memberIds))).getData()
                     .forEach(member -> summaries.put(UUID.fromString(member.id()),

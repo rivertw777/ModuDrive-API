@@ -12,9 +12,9 @@ import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileName;
 import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.FileVersion;
+import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +42,7 @@ class UploadBatchService implements UploadBatchUseCase {
     @Transactional(readOnly = true)
     @Override
     public List<UploadedItem> uploadBatch(UploadBatchCommand command) {
-        Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getUserId()))
+        Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         String target = command.getTargetPath().value();
@@ -68,7 +68,7 @@ class UploadBatchService implements UploadBatchUseCase {
             }
             String name = node.name();
             File clash = existing.get(name);
-            ConflictResolution resolution = command.getResolutions().get(name);
+            ConflictResolution resolution = command.getResolutions().value().get(name);
             if (!taken.contains(name)) {
                 finalTopNames.put(name, name);
                 taken.add(name);
@@ -77,7 +77,7 @@ class UploadBatchService implements UploadBatchUseCase {
                 if (resolution == null) {
                     conflicts.add(name);
                 } else if (resolution == ConflictResolution.REPLACE) {
-                    fileAccessGuard.requireOwner(clash, command.getUserId());
+                    fileAccessGuard.requireOwner(clash, command.getCallerId());
                     replacing.put(name, clash);
                     finalTopNames.put(name, name);
                 }
@@ -128,7 +128,7 @@ class UploadBatchService implements UploadBatchUseCase {
                                     .collect(Collectors.toMap(File::getName, Function.identity(), (a, b) -> a)));
                     File clash = children.get(name);
                     if (clash != null && clash.isDirectory() == node.directory()) {
-                        fileAccessGuard.requireOwner(clash, command.getUserId());
+                        fileAccessGuard.requireOwner(clash, command.getCallerId());
                         reused = clash;
                     } else if (clash != null) {
                         Set<String> takenHere = mergedTaken.computeIfAbsent(parent, path ->

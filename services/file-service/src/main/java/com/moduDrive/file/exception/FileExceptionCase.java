@@ -22,6 +22,7 @@ public enum FileExceptionCase implements ExceptionCase {
     FILE_ACCESS_DENIED(HttpStatus.FORBIDDEN, "이 항목에 접근할 권한이 없습니다."),
     INVALID_LINK_ROLE(HttpStatus.BAD_REQUEST, "링크 공유는 뷰어 권한만 가능합니다."),
     INVALID_MOVE_TARGET(HttpStatus.BAD_REQUEST, "디렉토리를 자기 자신의 하위 경로로 이동할 수 없습니다."),
+    INVALID_CURSOR(HttpStatus.BAD_REQUEST, "목록의 다음 위치 정보가 올바르지 않습니다. 처음부터 다시 불러와 주세요."),
     FILE_BATCH_CONFLICT(HttpStatus.CONFLICT, "같은 이름의 항목이 이미 있습니다."),
     INVALID_BATCH_ITEM(HttpStatus.BAD_REQUEST, "업로드 항목의 경로나 크기가 올바르지 않습니다."),
     FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "파일 크기는 5GB를 초과할 수 없습니다."),

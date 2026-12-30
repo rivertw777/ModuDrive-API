@@ -5,6 +5,8 @@ import com.moduDrive.file.application.port.in.command.GetPublicFileCommand;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.vo.PublicFileId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,7 +32,7 @@ class GetPublicFileServiceTest {
 
     private final String fileId = UUID.randomUUID().toString();
     private final String key = UUID.randomUUID().toString();
-    private final GetPublicFileCommand command = new GetPublicFileCommand(fileId, key);
+    private final GetPublicFileCommand command = new GetPublicFileCommand(new PublicFileId(fileId), key);
 
     @Nested
     @DisplayName("fileId/key가 공개 파일을 가리킬 때")
@@ -38,9 +40,9 @@ class GetPublicFileServiceTest {
 
         @Test
         void returnsTheResolvedFile() {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(UUID.randomUUID()),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1", new FileOwnerId(UUID.randomUUID()),
+                    null, null, FileStatus.UPLOADED, false);
             given(publicFileResolver.resolve(fileId, key)).willReturn(file);
 
             assertThat(getPublicFileService.getPublicFile(command).getName()).isEqualTo("report.pdf");

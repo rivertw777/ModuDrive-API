@@ -8,6 +8,7 @@ import com.moduDrive.file.application.port.in.command.UploadBatchCommand;
 import com.moduDrive.file.application.port.in.usecase.UploadBatchUseCase;
 import com.moduDrive.file.application.port.in.usecase.UploadBatchUseCase.UploadedItem;
 import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.vo.CallerId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,15 +28,15 @@ class UploadBatchController {
 
     @PostMapping("/api/v1/files/batch")
     public ApiResponse<UploadBatchResponse> uploadBatch(
-            @RequestHeader("X_USER_ID") UUID userId,
+            @RequestHeader("X_USER_ID") UUID callerId,
             @Valid @RequestBody UploadBatchRequest request) {
         List<UploadedItem> uploaded = uploadBatchUseCase.uploadBatch(new UploadBatchCommand(
-                userId,
+                new CallerId(callerId),
                 new FilePath(request.path()),
                 request.items().stream()
                         .map(item -> new UploadBatchCommand.Item(item.relativePath(), item.directory(), item.size()))
                         .toList(),
-                request.resolutions()));
+                new UploadBatchCommand.Resolutions(request.resolutions())));
         return ApiResponse.success(UploadBatchResponse.from(uploaded));
     }
 }

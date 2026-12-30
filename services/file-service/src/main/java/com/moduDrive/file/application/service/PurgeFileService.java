@@ -29,6 +29,6 @@ class PurgeFileService implements PurgeFileUseCase {
             throw new BusinessException(FileExceptionCase.FILE_NOT_DELETED);
         }
 
-        filePurger.purgeRoot(file, command.getCallerId());
+        filePurger.purgeRoot(file, command.getCallerId().value());
     }
 }

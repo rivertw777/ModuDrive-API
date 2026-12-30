@@ -5,7 +5,6 @@ import com.moduDrive.auth.application.port.out.DeleteSessionPort;
 import com.moduDrive.auth.application.port.out.FindSessionPort;
 import com.moduDrive.auth.domain.model.MemberAuthData;
 import com.moduDrive.auth.domain.model.MemberAuthData.MemberId;
-import com.moduDrive.auth.domain.model.MemberAuthData.MemberRoles;
 import com.moduDrive.auth.domain.vo.SessionId;
 import com.moduDrive.common.infrastructure.redis.RedisRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,7 +69,7 @@ class RedisSessionStore implements CreateSessionPort, FindSessionPort, DeleteSes
         }
         return Optional.of(MemberAuthData.create(
                 new MemberId((String) result.get(0)),
-                new MemberRoles(parseRoles((String) result.get(1)))
+                parseRoles((String) result.get(1))
         ));
     }
 

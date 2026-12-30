@@ -32,7 +32,7 @@ class SpringPasswordEncoderTest {
 
             MemberPassword result = springPasswordEncoder.encodePassword(rawPassword);
 
-            assertThat(result.passwordValue()).isEqualTo("encoded-password");
+            assertThat(result.value()).isEqualTo("encoded-password");
         }
     }
 

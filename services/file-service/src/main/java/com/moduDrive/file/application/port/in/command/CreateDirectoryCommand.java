@@ -1,24 +1,31 @@
 package com.moduDrive.file.application.port.in.command;
 
+import com.moduDrive.common.core.validation.SelfValidating;
 import com.moduDrive.file.domain.model.File.FileName;
-import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.vo.CallerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class CreateDirectoryCommand {
+@EqualsAndHashCode(callSuper = false)
+public class CreateDirectoryCommand extends SelfValidating<CreateDirectoryCommand> {
 
-    private final UUID userId;
+    @NotNull
+    private final CallerId callerId;
+
+    @NotNull
     private final FileName name;
-    private final FilePath path;
-    private final FileOwnerId ownerId;
 
-    public CreateDirectoryCommand(UUID userId, String name, String path, UUID ownerId) {
-        this.userId = userId;
-        this.name = new FileName(name);
-        this.path = new FilePath(path);
-        this.ownerId = new FileOwnerId(ownerId);
+    @NotNull
+    private final FilePath path;
+
+    public CreateDirectoryCommand(CallerId callerId, FileName name, FilePath path) {
+        this.callerId = callerId;
+        this.name = name;
+        this.path = path;
+        this.validateSelf();
     }
 }

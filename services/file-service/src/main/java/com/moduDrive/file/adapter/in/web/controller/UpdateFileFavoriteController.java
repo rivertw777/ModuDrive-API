@@ -6,6 +6,8 @@ import com.moduDrive.file.adapter.in.web.dto.FileResponse;
 import com.moduDrive.file.adapter.in.web.dto.UpdateFileFavoriteRequest;
 import com.moduDrive.file.application.port.in.command.UpdateFileFavoriteCommand;
 import com.moduDrive.file.application.port.in.usecase.UpdateFileFavoriteUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -28,7 +30,8 @@ class UpdateFileFavoriteController {
             @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId,
             @Valid @RequestBody UpdateFileFavoriteRequest request) {
-        var command = new UpdateFileFavoriteCommand(fileId, callerId, request.favorite());
+        var command = new UpdateFileFavoriteCommand(
+                new FileId(fileId), new CallerId(callerId), request.favorite());
         var file = updateFileFavoriteUseCase.updateFavorite(command);
         return ApiResponse.success(FileResponse.from(file));
     }

@@ -19,8 +19,10 @@ public class LoginCommand extends SelfValidating<LoginCommand> {
     @NotNull
     private final MemberPassword memberPassword;
 
+    /** 기존 세션 쿠키가 없으면 null이다 */
     private final SessionId previousSessionId;
 
+    /** 기기 쿠키가 없으면 null이다 */
     private final DeviceId deviceId;
 
     public LoginCommand(MemberEmail memberEmail, MemberPassword memberPassword, SessionId previousSessionId,

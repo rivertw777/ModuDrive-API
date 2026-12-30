@@ -1,14 +1,8 @@
 package com.moduDrive.storage.adapter.in.web.controller;
 
 import com.moduDrive.common.core.annotation.WebAdapter;
-import com.moduDrive.common.core.web.ApiResponse;
-import com.moduDrive.storage.adapter.in.web.dto.ArchiveTokenResponse;
-import com.moduDrive.storage.adapter.in.web.dto.PrepareArchiveRequest;
-import com.moduDrive.storage.application.port.in.command.PrepareArchiveCommand;
 import com.moduDrive.storage.application.port.in.usecase.OpenArchiveUseCase;
 import com.moduDrive.storage.application.port.in.usecase.OpenArchiveUseCase.Archive;
-import com.moduDrive.storage.application.port.in.usecase.PrepareArchiveUseCase;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -16,40 +10,17 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
-/** 오류는 준비 단계에서 JSON으로 답하고, 다운로드는 브라우저가 직접 하도록 토큰 링크로 나눈다 */
 @WebAdapter
 @RestController
 @RequiredArgsConstructor
-class ArchiveController {
+class OpenArchiveController {
 
-    private final PrepareArchiveUseCase prepareArchiveUseCase;
     private final OpenArchiveUseCase openArchiveUseCase;
-
-    @PostMapping("/api/v1/storage/archive")
-    public ApiResponse<ArchiveTokenResponse> prepareArchive(
-            @RequestHeader("X_USER_ID") UUID userId,
-            @Valid @RequestBody PrepareArchiveRequest request) {
-        String token = prepareArchiveUseCase.prepare(new PrepareArchiveCommand(userId, null, request.fileIds()));
-        return ApiResponse.success(new ArchiveTokenResponse(token));
-    }
-
-    @PostMapping("/api/v1/storage/public/archive")
-    public ApiResponse<ArchiveTokenResponse> preparePublicArchive(
-            @RequestParam(required = false) String key,
-            @Valid @RequestBody PrepareArchiveRequest request) {
-        String token = prepareArchiveUseCase.prepare(new PrepareArchiveCommand(null, key, request.fileIds()));
-        return ApiResponse.success(new ArchiveTokenResponse(token));
-    }
 
     /** 일회용 토큰이 인증을 대신하므로 공개한다 */
     @GetMapping("/api/v1/storage/public/archive/{token}")

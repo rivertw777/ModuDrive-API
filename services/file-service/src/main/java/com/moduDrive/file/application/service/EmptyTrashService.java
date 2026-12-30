@@ -7,6 +7,7 @@ import com.moduDrive.file.application.port.in.usecase.EmptyTrashUseCase;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
+import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
@@ -30,7 +31,7 @@ class EmptyTrashService implements EmptyTrashUseCase {
     // 휴지통 항목마다 따로 커밋하도록 @Transactional을 붙이지 않는다
     @Override
     public void emptyTrash(EmptyTrashCommand command) {
-        Namespace namespace = findNamespacePort.findByUserId(command.getUserId())
+        Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
@@ -42,7 +43,7 @@ class EmptyTrashService implements EmptyTrashUseCase {
                 .map(File::fullPath)
                 .collect(Collectors.toSet());
 
-        UUID callerId = command.getUserId().value();
+        UUID callerId = command.getCallerId().value();
         deleted.stream()
                 .filter(file -> !deletedDirectoryFullPaths.contains(file.getPath()))
                 .forEach(root -> purgeRootSkippingFailures(root, callerId));

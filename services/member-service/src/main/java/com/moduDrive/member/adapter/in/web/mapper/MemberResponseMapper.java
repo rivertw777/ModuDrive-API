@@ -2,7 +2,6 @@ package com.moduDrive.member.adapter.in.web.mapper;
 
 import com.moduDrive.common.api.dto.member.AuthenticateMemberResponse;
 import com.moduDrive.common.api.dto.member.MemberResponse;
-import com.moduDrive.member.adapter.in.web.dto.FindMemberResponse;
 import com.moduDrive.member.domain.model.Member;
 import com.moduDrive.member.domain.model.Role;
 import org.springframework.stereotype.Component;
@@ -25,15 +24,6 @@ public class MemberResponseMapper {
                 member.getId().toString(),
                 member.getName(),
                 member.getEmail()
-        );
-    }
-
-    public FindMemberResponse toFindMemberResponse(Member member) {
-        return new FindMemberResponse(
-                member.getId().toString(),
-                member.getName(),
-                member.getEmail(),
-                member.isValid()
         );
     }
 

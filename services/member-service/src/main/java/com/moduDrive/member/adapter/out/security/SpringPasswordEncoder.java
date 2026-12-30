@@ -16,15 +16,15 @@ class SpringPasswordEncoder implements EncodePasswordPort, MatchesPasswordPort {
     @Override
     public MemberPassword encodePassword(MemberPassword memberPassword) {
         return new MemberPassword(
-                passwordEncoder.encode(memberPassword.passwordValue())
+                passwordEncoder.encode(memberPassword.value())
         );
     }
 
     @Override
     public boolean matchesPassword(MemberPassword rawPassword, MemberPassword encodedPassword) {
         return passwordEncoder.matches(
-                rawPassword.passwordValue(),
-                encodedPassword.passwordValue()
+                rawPassword.value(),
+                encodedPassword.value()
         );
     }
 

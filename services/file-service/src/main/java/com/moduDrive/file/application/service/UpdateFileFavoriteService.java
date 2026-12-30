@@ -8,6 +8,7 @@ import com.moduDrive.file.application.port.out.FileFavoritePort;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.Permission;
+import com.moduDrive.file.domain.vo.MemberId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,14 +27,15 @@ class UpdateFileFavoriteService implements UpdateFileFavoriteUseCase {
         File file = findFilePort.findById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
 
-        if (!file.getOwnerId().equals(command.getCallerId())) {
+        if (!file.getOwnerId().equals(command.getCallerId().value())) {
             fileAccessGuard.requirePermission(file, command.getCallerId(), Permission.READ);
         }
 
+        MemberId userId = new MemberId(command.getCallerId().value());
         if (command.isFavorite()) {
-            fileFavoritePort.favorite(command.getCallerId(), file.getId());
+            fileFavoritePort.favorite(userId, command.getFileId());
         } else {
-            fileFavoritePort.unfavorite(command.getCallerId(), file.getId());
+            fileFavoritePort.unfavorite(userId, command.getFileId());
         }
         file.markFavorite(command.isFavorite());
         return file;

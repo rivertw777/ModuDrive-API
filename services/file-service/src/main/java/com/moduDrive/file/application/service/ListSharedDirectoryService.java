@@ -9,16 +9,15 @@ import com.moduDrive.file.application.port.out.FileFavoritePort;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -36,13 +35,14 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
     private final FindMemberByIdPort findMemberByIdPort;
     private final FileAccessGuard fileAccessGuard;
 
-    @Transactional(readOnly = true)
+    // member-service를 호출하는 동안 DB 커넥션을 잡지 않도록 @Transactional을 붙이지 않는다
     @Override
     public List<FileView> listSharedDirectory(ListSharedDirectoryCommand command) {
-        UUID callerId = command.getCallerId();
+        UUID callerId = command.getCallerId().value();
         File directory = findFilePort.findById(command.getDirectoryId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
-        FileAccessGuard.Access access = fileAccessGuard.requirePermission(directory, callerId, Permission.READ);
+        FileAccessGuard.Access access = fileAccessGuard.requirePermission(
+                directory, command.getCallerId(), Permission.READ);
 
         if (!directory.isDirectory()) {
             throw new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND);
@@ -57,13 +57,13 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
                 callerId, children.stream().map(File::getId).toList());
 
         Map<UUID, FileShare> directGrants = findFileSharePort
-                .findBySharedWithUserIdAndFileIdIn(callerId, children.stream().map(child -> new FileId(child.getId())).toList())
+                .findByGranteeIdAndFileIdIn(callerId, children.stream().map(child -> new FileId(child.getId())).toList())
                 .stream()
                 .collect(Collectors.toMap(FileShare::getFileId, share -> share, (a, b) -> a));
 
         MemberSummary owner = inheritedGrant != null || !directGrants.isEmpty()
                 ? findMemberByIdPort.findMemberByIdOrUnknown(directory.getOwnerId())
-                : FindMemberByIdPort.UNKNOWN_MEMBER;
+                : MemberSummary.UNKNOWN;
 
         return children.stream()
                 .map(child -> {
@@ -77,7 +77,7 @@ class ListSharedDirectoryService implements ListSharedDirectoryUseCase {
                     Role role = direct != null ? direct.getRole() : inheritedRole;
                     if (grant == null) {
                         // 링크로만 들어온 사람에게는 누구의 드라이브인지 보여 주지 않는다
-                        MemberSummary unknown = FindMemberByIdPort.UNKNOWN_MEMBER;
+                        MemberSummary unknown = MemberSummary.UNKNOWN;
                         return new FileView(child, role, unknown.name(), unknown.email(), null, null, null);
                     }
                     return new FileView(child, role, owner.name(), owner.email(), grant.getCreatedAt(), null, null);

@@ -7,6 +7,7 @@ import com.moduDrive.file.application.port.in.usecase.UpdateFileScopeUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -41,10 +42,10 @@ class UpdateFileScopeControllerTest {
             """;
 
     private static File file() {
-        return File.withId(new FileId(FILE_ID), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1"),
+        return File.withId(new FileId(FILE_ID), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1",
                 new FileOwnerId(UUID.fromString(OWNER_ID)), null, null,
-                FileStatus.UPLOADED, new FileIsDirectory(false));
+                FileStatus.UPLOADED, false);
     }
 
     @Nested

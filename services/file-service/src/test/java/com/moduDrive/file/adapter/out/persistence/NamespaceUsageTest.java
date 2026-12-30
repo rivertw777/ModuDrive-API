@@ -5,7 +5,6 @@ import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
-import com.moduDrive.file.domain.model.Namespace.NamespaceQuotaBytes;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -54,7 +53,7 @@ class NamespaceUsageTest {
     void setUp() {
         tx = new TransactionTemplate(transactionManager);
         Namespace saved = tx.execute(status -> namespaceAdapter.saveNamespace(
-                Namespace.create(new NamespaceUserId(UUID.randomUUID()), new NamespaceQuotaBytes(QUOTA))));
+                Namespace.create(new NamespaceUserId(UUID.randomUUID()), QUOTA)));
         namespaceId = new NamespaceId(saved.getId());
     }
 

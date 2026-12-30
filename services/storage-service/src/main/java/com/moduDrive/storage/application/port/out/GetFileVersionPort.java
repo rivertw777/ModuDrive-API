@@ -1,12 +1,14 @@
 package com.moduDrive.storage.application.port.out;
 
+import com.moduDrive.storage.domain.vo.CallerId;
+import com.moduDrive.storage.domain.vo.FileId;
+
 import java.util.List;
-import java.util.UUID;
 
 public interface GetFileVersionPort {
 
     /** 최근 문서함에도 기록하므로 미리보기에만 쓴다 */
-    VersionLocation getLatestVersion(UUID fileId, UUID userId);
+    VersionLocation getLatestVersion(FileId fileId, CallerId callerId);
 
     VersionLocation getPublicVersion(String fileId, String key);
 

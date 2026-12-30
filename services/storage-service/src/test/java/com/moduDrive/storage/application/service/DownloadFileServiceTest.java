@@ -7,6 +7,8 @@ import com.moduDrive.storage.application.port.out.DownloadQuotaPort;
 import com.moduDrive.storage.application.port.out.GetFileVersionPort;
 import com.moduDrive.storage.application.port.out.GetFileVersionPort.VersionLocation;
 import com.moduDrive.storage.application.port.out.RetrieveBlocksPort;
+import com.moduDrive.storage.domain.vo.CallerId;
+import com.moduDrive.storage.domain.vo.FileId;
 import com.moduDrive.storage.exception.StorageExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,7 +57,8 @@ class DownloadFileServiceTest {
             given(retrieveBlocksPort.retrieveBlocks(anyList()))
                     .willReturn(List.of("hello ".getBytes(), "world".getBytes()));
 
-            byte[] result = downloadFileService.download(new DownloadFileCommand(fileId, userId));
+            byte[] result = downloadFileService.download(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)));
 
             assertThat(new String(result)).isEqualTo("hello world");
         }
@@ -66,7 +69,8 @@ class DownloadFileServiceTest {
             given(retrieveBlocksPort.retrieveBlocks(anyList()))
                     .willReturn(List.of("data".getBytes()));
 
-            byte[] result = downloadFileService.download(new DownloadFileCommand(fileId, userId));
+            byte[] result = downloadFileService.download(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)));
 
             assertThat(result).isEqualTo("data".getBytes());
         }
@@ -81,7 +85,8 @@ class DownloadFileServiceTest {
             given(getFileVersionPort.getLatestVersion(any(), any())).willReturn(new VersionLocation("files/abc/xyz", keys(1), 0));
             given(retrieveBlocksPort.retrieveBlocks(anyList())).willReturn(List.of("data".getBytes()));
 
-            downloadFileService.download(new DownloadFileCommand(fileId, userId));
+            downloadFileService.download(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)));
 
             then(downloadQuotaPort).should().checkWithinQuota(userId.toString(), "files/abc/xyz");
             then(downloadQuotaPort).should().recordUsage(userId.toString(), "files/abc/xyz", 4L);
@@ -92,9 +97,10 @@ class DownloadFileServiceTest {
             given(getFileVersionPort.getLatestVersion(any(), any())).willReturn(new VersionLocation("files/abc/xyz", keys(1), 0));
             given(retrieveBlocksPort.retrieveBlocks(anyList())).willReturn(List.of("data".getBytes()));
 
-            downloadFileService.download(new DownloadFileCommand(fileId, userId));
+            downloadFileService.download(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)));
 
-            then(getFileVersionPort).should().getLatestVersion(UUID.fromString(fileId), userId);
+            then(getFileVersionPort).should().getLatestVersion(new FileId(UUID.fromString(fileId)), new CallerId(userId));
         }
 
         @Test
@@ -104,7 +110,8 @@ class DownloadFileServiceTest {
                     .given(downloadQuotaPort).checkWithinQuota(anyString(), anyString());
 
             Throwable thrown = catchThrowable(() ->
-                    downloadFileService.download(new DownloadFileCommand(fileId, userId)));
+                    downloadFileService.download(new DownloadFileCommand(
+                            new FileId(UUID.fromString(fileId)), new CallerId(userId))));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
@@ -122,7 +129,8 @@ class DownloadFileServiceTest {
             given(getFileVersionPort.getLatestVersion(any(), any())).willReturn(new VersionLocation("files/abc/xyz", keys(30), 0));
 
             Throwable thrown = catchThrowable(() ->
-                    downloadFileService.download(new DownloadFileCommand(fileId, userId)));
+                    downloadFileService.download(new DownloadFileCommand(
+                            new FileId(UUID.fromString(fileId)), new CallerId(userId))));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
@@ -148,7 +156,8 @@ class DownloadFileServiceTest {
         void readsOnlyTheBlockCoveringTheRange() {
             given(retrieveBlocksPort.retrieveBlocks(List.of("blocks/owner/h1"))).willReturn(List.of("4567".getBytes()));
 
-            RangeContent result = service.viewRange(new DownloadFileCommand(fileId, userId), 5, 6L);
+            RangeContent result = service.viewRange(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)), 5, 6L);
 
             assertThat(new String(result.data())).isEqualTo("56");
             assertThat(result.start()).isEqualTo(5);
@@ -161,7 +170,8 @@ class DownloadFileServiceTest {
             given(retrieveBlocksPort.retrieveBlocks(List.of("blocks/owner/h0", "blocks/owner/h1")))
                     .willReturn(List.of("0123".getBytes(), "4567".getBytes()));
 
-            RangeContent result = service.viewRange(new DownloadFileCommand(fileId, userId), 2, null);
+            RangeContent result = service.viewRange(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)), 2, null);
 
             assertThat(new String(result.data())).isEqualTo("2345");
             assertThat(result.start()).isEqualTo(2);
@@ -171,7 +181,8 @@ class DownloadFileServiceTest {
         void clampsTheEndToTheLastByteOfTheFile() {
             given(retrieveBlocksPort.retrieveBlocks(List.of("blocks/owner/h2"))).willReturn(List.of("89".getBytes()));
 
-            RangeContent result = service.viewRange(new DownloadFileCommand(fileId, userId), 8, 100L);
+            RangeContent result = service.viewRange(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)), 8, 100L);
 
             assertThat(new String(result.data())).isEqualTo("89");
         }
@@ -181,7 +192,8 @@ class DownloadFileServiceTest {
             given(retrieveBlocksPort.retrieveBlocks(keys(3)))
                     .willReturn(List.of("0123".getBytes(), "4567".getBytes(), "89".getBytes()));
 
-            RangeContent result = service.viewRange(new DownloadFileCommand(fileId, userId), 10, null);
+            RangeContent result = service.viewRange(new DownloadFileCommand(
+                    new FileId(UUID.fromString(fileId)), new CallerId(userId)), 10, null);
 
             assertThat(new String(result.data())).isEqualTo("0123456789");
             assertThat(result.start()).isZero();
@@ -193,7 +205,8 @@ class DownloadFileServiceTest {
                     .given(downloadQuotaPort).checkWithinQuota(anyString(), anyString());
 
             Throwable thrown = catchThrowable(() ->
-                    service.viewRange(new DownloadFileCommand(fileId, userId), 0, null));
+                    service.viewRange(new DownloadFileCommand(
+                            new FileId(UUID.fromString(fileId)), new CallerId(userId)), 0, null));
 
             assertThat(thrown).isInstanceOf(BusinessException.class);
             then(retrieveBlocksPort).shouldHaveNoInteractions();

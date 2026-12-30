@@ -124,6 +124,14 @@ class DownloadFileControllerTest {
         }
 
         @Test
+        void returnsBadRequestOnAMalformedFileId() throws Exception {
+            mockMvc.perform(get("/api/v1/storage/view/not-a-uuid")
+                            .header("X_USER_ID", USER_ID)
+                            .param("fileName", "photo.png"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
         void returnsBadRequestOnMissingFileName() throws Exception {
             mockMvc.perform(get("/api/v1/storage/view/" + UUID.randomUUID())
                             .header("X_USER_ID", USER_ID))

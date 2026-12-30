@@ -25,7 +25,7 @@ public record FileShareResponse(
     public static FileShareResponse from(FileShare fileShare, String sharedWithEmail, String sharedWithName) {
         return new FileShareResponse(
                 fileShare.getId(), fileShare.getFileId(),
-                fileShare.getOwnerId(), fileShare.getSharedWithUserId(),
+                fileShare.getOwnerId(), fileShare.getGranteeId(),
                 fileShare.getRole(), sharedWithEmail, sharedWithName, null
         );
     }
@@ -34,7 +34,7 @@ public record FileShareResponse(
                                               UUID sourceFileId, String sourceName) {
         return new FileShareResponse(
                 fileShare.getId(), fileShare.getFileId(),
-                fileShare.getOwnerId(), fileShare.getSharedWithUserId(),
+                fileShare.getOwnerId(), fileShare.getGranteeId(),
                 fileShare.getRole(), sharedWithEmail, sharedWithName,
                 new InheritedFrom(sourceFileId, sourceName)
         );

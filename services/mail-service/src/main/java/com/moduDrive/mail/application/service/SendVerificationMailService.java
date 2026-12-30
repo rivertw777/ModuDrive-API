@@ -22,10 +22,10 @@ class SendVerificationMailService implements SendVerificationMailUseCase {
     public void sendVerificationMail(SendVerificationMailCommand command) {
         boolean login = command.getPurpose() == Purpose.LOGIN;
         String html = (login ? loginTemplate : signUpTemplate)
-                .replace("{{CODE}}", HtmlUtils.htmlEscape(command.getVerificationCode()));
+                .replace("{{CODE}}", HtmlUtils.htmlEscape(command.getVerificationCode().value()));
         String subject = login ? "[ModuDrive] 새 기기 로그인 인증을 완료해 주세요" : "[ModuDrive] 이메일 인증을 완료해 주세요";
 
-        sendMailPort.sendHtml(command.getDeliveryId(), command.getEmail(), subject, html, "ModuDrive",
+        sendMailPort.sendHtml(command.getDeliveryId().value(), command.getEmail().value(), subject, html, "ModuDrive",
                 Map.of("logo", MailTemplates.LOGO_PNG, "warning", MailTemplates.WARNING_PNG));
     }
 }

@@ -2,6 +2,9 @@ package com.moduDrive.file.application.service;
 
 import com.moduDrive.file.application.port.out.FileFavoritePort;
 import com.moduDrive.file.domain.model.File;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.MemberId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -15,18 +18,18 @@ class FavoriteEnricher {
 
     private final FileFavoritePort fileFavoritePort;
 
-    List<File> withFavorites(UUID userId, List<File> files) {
+    List<File> withFavorites(CallerId callerId, List<File> files) {
         if (files.isEmpty()) {
             return files;
         }
         Set<UUID> starred = fileFavoritePort.favoriteFileIdsAmong(
-                userId, files.stream().map(File::getId).toList());
+                callerId.value(), files.stream().map(File::getId).toList());
         files.forEach(file -> file.markFavorite(starred.contains(file.getId())));
         return files;
     }
 
-    File withFavorite(UUID userId, File file) {
-        file.markFavorite(fileFavoritePort.isFavorite(userId, file.getId()));
+    File withFavorite(CallerId callerId, File file) {
+        file.markFavorite(fileFavoritePort.isFavorite(new MemberId(callerId.value()), new FileId(file.getId())));
         return file;
     }
 }

@@ -21,7 +21,7 @@ class ResolvePublicArchiveEntriesService implements ResolvePublicArchiveEntriesU
     @Override
     public List<ArchiveEntry> resolvePublicArchiveEntries(ResolvePublicArchiveEntriesCommand command) {
         List<File> roots = command.getFileIds().stream().distinct()
-                .map(id -> publicFileResolver.resolve(id, command.getKey()))
+                .map(id -> publicFileResolver.resolve(id.value(), command.getKey()))
                 .toList();
         return archiveEntryCollector.collect(roots);
     }

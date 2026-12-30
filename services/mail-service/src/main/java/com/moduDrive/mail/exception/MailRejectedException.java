@@ -1,4 +1,4 @@
-package com.moduDrive.mail.application.port.out;
+package com.moduDrive.mail.exception;
 
 /** 재시도해도 같은 이유로 실패한다 */
 public class MailRejectedException extends RuntimeException {

@@ -1,7 +1,11 @@
 package com.moduDrive.file.domain.model;
 
+import com.moduDrive.common.core.exception.InvalidValueException;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.File.FileName;
+import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -31,14 +35,14 @@ class FileTest {
             for (String invalid : new String[]{"a/b", "a\\b", ".", "..", "", "   "}) {
                 assertThatThrownBy(() -> new FileName(invalid))
                         .as("name '%s' should be rejected", invalid)
-                        .isInstanceOf(IllegalArgumentException.class);
+                        .isInstanceOf(InvalidValueException.class);
             }
         }
 
         @Test
         void rejectsNull() {
             assertThatThrownBy(() -> new FileName(null))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(InvalidValueException.class);
         }
 
         @Test
@@ -48,6 +52,35 @@ class FileTest {
 
             assertThat(new FileName(nfd).value()).isEqualTo("보고서.pdf");
             assertThat(new File.FilePath("/" + nfd).value()).isEqualTo("/보고서.pdf");
+        }
+    }
+
+    @Nested
+    @DisplayName("옮길 위치를 확인할 때")
+    class WhenCheckingAMoveTarget {
+
+        private File at(boolean directory) {
+            return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()), "a", "/docs",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, directory);
+        }
+
+        @Test
+        @DisplayName("폴더는 자기 자신과 자기 하위로 옮길 수 없다")
+        void rejectsItselfAndItsDescendants() {
+            assertThat(at(true).canMoveTo(new FilePath("/docs/a"))).isFalse();
+            assertThat(at(true).canMoveTo(new FilePath("/docs/a/b"))).isFalse();
+        }
+
+        @Test
+        @DisplayName("이름의 앞부분만 같은 형제 폴더로는 옮길 수 있다")
+        void acceptsSiblingWithOverlappingPrefix() {
+            assertThat(at(true).canMoveTo(new FilePath("/docs/ab"))).isTrue();
+            assertThat(at(true).canMoveTo(new FilePath("/"))).isTrue();
+        }
+
+        @Test
+        void acceptsAnyTargetForAFile() {
+            assertThat(at(false).canMoveTo(new FilePath("/docs/a"))).isTrue();
         }
     }
 
@@ -113,11 +146,11 @@ class FileTest {
         @DisplayName("역할은 언제나 뷰어로 고정된다: 편집자 링크는 표현할 수 없다")
         void alwaysGrantsViewerOnly() {
             File file = File.create(
-                    new File.FileNamespaceId(UUID.randomUUID()),
+                    new Namespace.NamespaceId(UUID.randomUUID()),
                     new FileName("public.pdf"),
                     new File.FilePath("/"),
                     new File.FileOwnerId(UUID.randomUUID()),
-                    new File.FileIsDirectory(false));
+                    false);
 
             file.enableLinkSharing();
 

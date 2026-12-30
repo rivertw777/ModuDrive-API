@@ -3,6 +3,9 @@ package com.moduDrive.mail.application.service;
 import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand;
 import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand.Purpose;
 import com.moduDrive.mail.application.port.out.SendMailPort;
+import com.moduDrive.mail.domain.vo.DeliveryId;
+import com.moduDrive.mail.domain.vo.Email;
+import com.moduDrive.mail.domain.vo.VerificationCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -31,7 +34,9 @@ class SendVerificationMailServiceTest {
         @Test
         void sendsMailContainingVerificationCode() {
             SendVerificationMailCommand command =
-                    new SendVerificationMailCommand("river@modudrive.com", "042917", Purpose.SIGN_UP, "d1");
+                    new SendVerificationMailCommand(
+                            new Email("river@modudrive.com"), new VerificationCode("042917"), Purpose.SIGN_UP,
+                            new DeliveryId("d1"));
 
             sendVerificationMailService.sendVerificationMail(command);
 
@@ -51,7 +56,9 @@ class SendVerificationMailServiceTest {
         @Test
         void sendsLoginWordedMailContainingVerificationCode() {
             sendVerificationMailService.sendVerificationMail(
-                    new SendVerificationMailCommand("river@modudrive.com", "042917", Purpose.LOGIN, "d1"));
+                    new SendVerificationMailCommand(
+                            new Email("river@modudrive.com"), new VerificationCode("042917"), Purpose.LOGIN,
+                            new DeliveryId("d1")));
 
             then(sendMailPort).should().sendHtml(eq("d1"),
                     eq("river@modudrive.com"),

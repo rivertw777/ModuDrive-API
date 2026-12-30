@@ -5,6 +5,8 @@ import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.file.adapter.in.web.dto.FileResponse;
 import com.moduDrive.file.application.port.in.command.ListRecentFilesCommand;
 import com.moduDrive.file.application.port.in.usecase.ListRecentFilesUseCase;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.RecentFileLimit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -23,10 +25,10 @@ class ListRecentFilesController {
 
     @GetMapping("/api/v1/files/recent")
     public ApiResponse<List<FileResponse>> listRecentFiles(
-            @RequestHeader("X_USER_ID") UUID userId,
+            @RequestHeader("X_USER_ID") UUID callerId,
             @RequestParam(defaultValue = "20") int limit) {
         List<FileResponse> files = listRecentFilesUseCase
-                .listRecentFiles(new ListRecentFilesCommand(userId, limit))
+                .listRecentFiles(new ListRecentFilesCommand(new CallerId(callerId), new RecentFileLimit(limit)))
                 .stream()
                 .map(FileResponse::from)
                 .toList();

@@ -7,7 +7,9 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -36,9 +38,9 @@ class ResolveArchiveEntriesServiceTest {
     @InjectMocks private ResolveArchiveEntriesService resolveArchiveEntriesService;
 
     private final UUID callerId = UUID.randomUUID();
-    private final File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-            new FileName("a.txt"), new FilePath("/"), new FileOwnerId(UUID.randomUUID()),
-            null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+    private final File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+            "a.txt", "/", new FileOwnerId(UUID.randomUUID()),
+            null, null, FileStatus.UPLOADED, false);
 
     @Nested
     @DisplayName("고른 항목을 모두 받을 수 있을 때")
@@ -51,10 +53,11 @@ class ResolveArchiveEntriesServiceTest {
             given(archiveEntryCollector.collect(List.of(file))).willReturn(laidOut);
 
             List<ArchiveEntry> result = resolveArchiveEntriesService.resolveArchiveEntries(
-                    new ResolveArchiveEntriesCommand(List.of(file.getId(), file.getId()), callerId));
+                    new ResolveArchiveEntriesCommand(
+                            List.of(new FileId(file.getId()), new FileId(file.getId())), new CallerId(callerId)));
 
             assertThat(result).isEqualTo(laidOut);
-            then(fileAccessGuard).should().requirePermission(file, callerId, Permission.DOWNLOAD);
+            then(fileAccessGuard).should().requirePermission(file, new CallerId(callerId), Permission.DOWNLOAD);
         }
     }
 
@@ -66,10 +69,10 @@ class ResolveArchiveEntriesServiceTest {
         void failsTheWholeZip() {
             given(findFilePort.findById(new FileId(file.getId()))).willReturn(Optional.of(file));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requirePermission(file, callerId, Permission.DOWNLOAD);
+                    .given(fileAccessGuard).requirePermission(file, new CallerId(callerId), Permission.DOWNLOAD);
 
             Throwable thrown = catchThrowable(() -> resolveArchiveEntriesService.resolveArchiveEntries(
-                    new ResolveArchiveEntriesCommand(List.of(file.getId()), callerId)));
+                    new ResolveArchiveEntriesCommand(List.of(new FileId(file.getId())), new CallerId(callerId))));
 
             assertThat(thrown).isInstanceOf(BusinessException.class);
             then(archiveEntryCollector).shouldHaveNoInteractions();
@@ -85,7 +88,7 @@ class ResolveArchiveEntriesServiceTest {
             given(findFilePort.findById(new FileId(file.getId()))).willReturn(Optional.empty());
 
             Throwable thrown = catchThrowable(() -> resolveArchiveEntriesService.resolveArchiveEntries(
-                    new ResolveArchiveEntriesCommand(List.of(file.getId()), callerId)));
+                    new ResolveArchiveEntriesCommand(List.of(new FileId(file.getId())), new CallerId(callerId))));
 
             assertThat(((BusinessException) thrown).getExceptionCase()).isEqualTo(FileExceptionCase.FILE_NOT_FOUND);
         }

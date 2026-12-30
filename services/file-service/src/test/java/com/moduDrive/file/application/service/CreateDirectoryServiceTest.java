@@ -5,8 +5,11 @@ import com.moduDrive.file.application.port.in.command.CreateDirectoryCommand;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
+import com.moduDrive.file.domain.model.File.FileName;
+import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,9 +38,10 @@ class CreateDirectoryServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final CreateDirectoryCommand command = new CreateDirectoryCommand(userId, "docs", "/1", userId);
+    private final CreateDirectoryCommand command = new CreateDirectoryCommand(
+            new CallerId(userId), new FileName("docs"), new FilePath("/1"));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"), new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1", TEST_QUOTA_BYTES, 0L);
 
     @Nested
     @DisplayName("네임스페이스가 존재할 때")

@@ -59,7 +59,7 @@ class PresignBlockUploadsControllerTest {
 
         ArgumentCaptor<PresignBlockUploadsCommand> command = ArgumentCaptor.forClass(PresignBlockUploadsCommand.class);
         then(presignBlockUploadsUseCase).should().presignBlockUploads(command.capture());
-        assertThat(command.getValue().getUserId()).isEqualTo(USER_ID);
+        assertThat(command.getValue().getCallerId().value()).isEqualTo(USER_ID);
         assertThat(command.getValue().getBlocks()).containsExactly(
                 new PresignBlockUploadsCommand.Block("h1", 4), new PresignBlockUploadsCommand.Block("h2", 2));
     }

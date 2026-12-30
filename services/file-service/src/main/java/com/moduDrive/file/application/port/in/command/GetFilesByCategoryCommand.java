@@ -1,22 +1,26 @@
 package com.moduDrive.file.application.port.in.command;
 
+import com.moduDrive.common.core.validation.SelfValidating;
 import com.moduDrive.file.domain.model.FileCategory;
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.vo.CallerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class GetFilesByCategoryCommand {
+@EqualsAndHashCode(callSuper = false)
+public class GetFilesByCategoryCommand extends SelfValidating<GetFilesByCategoryCommand> {
 
-    private final NamespaceUserId userId;
+    @NotNull
+    private final CallerId callerId;
+
+    @NotNull
     private final FileCategory category;
 
-    public GetFilesByCategoryCommand(UUID userId, FileCategory category) {
-        if (category == null) {
-            throw new IllegalArgumentException("category must not be null");
-        }
-        this.userId = new NamespaceUserId(userId);
+    public GetFilesByCategoryCommand(CallerId callerId, FileCategory category) {
+        this.callerId = callerId;
         this.category = category;
+        this.validateSelf();
     }
 }

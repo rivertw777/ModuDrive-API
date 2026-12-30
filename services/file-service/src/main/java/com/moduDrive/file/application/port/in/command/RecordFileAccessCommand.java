@@ -1,19 +1,26 @@
 package com.moduDrive.file.application.port.in.command;
 
-import com.moduDrive.file.domain.model.FileAccess.FileAccessFileId;
-import com.moduDrive.file.domain.model.FileAccess.FileAccessUserId;
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class RecordFileAccessCommand {
+@EqualsAndHashCode(callSuper = false)
+public class RecordFileAccessCommand extends SelfValidating<RecordFileAccessCommand> {
 
-    private final FileAccessUserId userId;
-    private final FileAccessFileId fileId;
+    @NotNull
+    private final CallerId callerId;
 
-    public RecordFileAccessCommand(UUID userId, UUID fileId) {
-        this.userId = new FileAccessUserId(userId);
-        this.fileId = new FileAccessFileId(fileId);
+    @NotNull
+    private final FileId fileId;
+
+    public RecordFileAccessCommand(CallerId callerId, FileId fileId) {
+        this.callerId = callerId;
+        this.fileId = fileId;
+        this.validateSelf();
     }
 }

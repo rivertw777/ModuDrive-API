@@ -7,6 +7,8 @@ import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,15 +50,16 @@ class MoveFileServiceTest {
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
-    private final MoveFileCommand command = new MoveFileCommand(fileId, callerId, "/1/archive");
+    private final MoveFileCommand command = new MoveFileCommand(
+            new FileId(fileId), new CallerId(callerId), new FilePath("/1/archive"));
 
     private File makeFile(FileStatus status) {
-        return makeFile(status, new FileIsDirectory(false));
+        return makeFile(status, false);
     }
 
-    private File makeFile(FileStatus status, FileIsDirectory isDirectory) {
-        return File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
+    private File makeFile(FileStatus status, boolean isDirectory) {
+        return File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1/docs",
                 new FileOwnerId(callerId), null, null, status, isDirectory);
     }
 
@@ -84,7 +87,7 @@ class MoveFileServiceTest {
         @Test
         void cascadesDescendantPaths() {
             given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             File result = moveFileService.moveFile(command);
@@ -95,9 +98,10 @@ class MoveFileServiceTest {
 
         @Test
         void rejectsMovingIntoOwnSubtree() {
-            MoveFileCommand selfMove = new MoveFileCommand(fileId, callerId, "/1/docs/report.pdf/nested");
+            MoveFileCommand selfMove = new MoveFileCommand(
+                    new FileId(fileId), new CallerId(callerId), new FilePath("/1/docs/report.pdf/nested"));
             given(findFilePort.lockById(selfMove.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
 
             Throwable thrown = catchThrowable(() -> moveFileService.moveFile(selfMove));
 
@@ -151,7 +155,7 @@ class MoveFileServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.UPLOADED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(callerId));
+                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> moveFileService.moveFile(command));
 

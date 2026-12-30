@@ -7,6 +7,8 @@ import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,15 +42,15 @@ class DeleteFileServiceTest {
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
-    private final DeleteFileCommand command = new DeleteFileCommand(fileId, callerId);
+    private final DeleteFileCommand command = new DeleteFileCommand(new FileId(fileId), new CallerId(callerId));
 
     private File makeFile(FileStatus status) {
-        return makeFile(status, new FileIsDirectory(false));
+        return makeFile(status, false);
     }
 
-    private File makeFile(FileStatus status, FileIsDirectory isDirectory) {
-        return File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
+    private File makeFile(FileStatus status, boolean isDirectory) {
+        return File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1/docs",
                 new FileOwnerId(callerId), null, null, status, isDirectory);
     }
 
@@ -78,7 +80,7 @@ class DeleteFileServiceTest {
         @Test
         void cascadesSoftDeleteWithTheSameTrashedAtAsTheRoot() {
             given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             deleteFileService.deleteFile(command);
@@ -149,7 +151,7 @@ class DeleteFileServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.UPLOADED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(callerId));
+                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> deleteFileService.deleteFile(command));
 

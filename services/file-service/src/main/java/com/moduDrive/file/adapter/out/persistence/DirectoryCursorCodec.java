@@ -1,6 +1,8 @@
 package com.moduDrive.file.adapter.out.persistence;
 
+import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.domain.model.DirectorySort;
+import com.moduDrive.file.exception.FileExceptionCase;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.ScrollPosition;
 import tools.jackson.core.JacksonException;
@@ -30,26 +32,26 @@ final class DirectoryCursorCodec {
             return ScrollPosition.keyset();
         }
         if (cursor.length() > MAX_CURSOR_LENGTH) {
-            throw new IllegalArgumentException("invalid directory cursor");
+            throw new BusinessException(FileExceptionCase.INVALID_CURSOR);
         }
         Map<String, List<String>> raw;
         try {
             raw = JSON.readValue(Base64.getUrlDecoder().decode(cursor), SHAPE);
         } catch (JacksonException | IllegalArgumentException e) {
-            throw new IllegalArgumentException("invalid directory cursor", e);
+            throw new BusinessException(FileExceptionCase.INVALID_CURSOR);
         }
         List<String> taggedSort = raw.remove(SORT_KEY);
         if (taggedSort == null || taggedSort.size() != 2 || !sort.name().equals(taggedSort.get(1))) {
-            throw new IllegalArgumentException("directory cursor does not match the requested sort");
+            throw new BusinessException(FileExceptionCase.INVALID_CURSOR);
         }
         if (raw.isEmpty()) {
-            throw new IllegalArgumentException("invalid directory cursor");
+            throw new BusinessException(FileExceptionCase.INVALID_CURSOR);
         }
         Map<String, Object> keys = new LinkedHashMap<>();
         try {
             raw.forEach((key, tagged) -> keys.put(key, revive(tagged.get(0), tagged.get(1))));
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("invalid directory cursor", e);
+            throw new BusinessException(FileExceptionCase.INVALID_CURSOR);
         }
         return ScrollPosition.forward(keys);
     }

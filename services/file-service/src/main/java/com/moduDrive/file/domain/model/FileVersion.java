@@ -1,5 +1,7 @@
 package com.moduDrive.file.domain.model;
 
+import com.moduDrive.common.core.exception.InvalidValueException;
+import com.moduDrive.file.domain.model.File.FileId;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -24,23 +26,23 @@ public class FileVersion {
     private final UUID uploadId;
     private final List<String> hashes;
 
-    public static FileVersion create(FileVersionFileId fileId,
+    public static FileVersion create(FileId fileId,
                                      FileVersionOwnerId ownerId,
-                                     FileVersionFileSize fileSize,
+                                     Long fileSize,
                                      FileVersionUploadId uploadId,
                                      FileVersionHashes hashes) {
-        return new FileVersion(null, fileId.value(), ownerId.value(), fileSize.value(), uploadId.value(),
+        return new FileVersion(null, fileId.value(), ownerId.value(), fileSize, uploadId.value(),
                 List.copyOf(hashes.value()));
     }
 
     public static FileVersion withId(FileVersionId id,
-                                     FileVersionFileId fileId,
+                                     FileId fileId,
                                      FileVersionOwnerId ownerId,
-                                     FileVersionFileSize fileSize,
+                                     Long fileSize,
                                      FileVersionUploadId uploadId,
-                                     FileVersionHashes hashes) {
-        return new FileVersion(id.value(), fileId.value(), ownerId.value(), fileSize.value(), uploadId.value(),
-                List.copyOf(hashes.value()));
+                                     List<String> hashes) {
+        return new FileVersion(id.value(), fileId.value(), ownerId.value(), fileSize, uploadId.value(),
+                List.copyOf(hashes));
     }
 
     public static long blockCountFor(long size) {
@@ -48,10 +50,22 @@ public class FileVersion {
     }
 
     public record FileVersionId(UUID value) {}
-    public record FileVersionFileId(UUID value) {}
     public record FileVersionOwnerId(UUID value) {}
-    public record FileVersionFileSize(Long value) {}
     /** 클라이언트가 업로드마다 정하며, 다시 보낸 커밋이 이미 만든 버전을 돌려받게 한다 */
-    public record FileVersionUploadId(UUID value) {}
-    public record FileVersionHashes(List<String> value) {}
+    public record FileVersionUploadId(UUID value) {
+
+        public FileVersionUploadId {
+            if (value == null) {
+                throw new InvalidValueException("업로드 id는 필수입니다");
+            }
+        }
+    }
+    public record FileVersionHashes(List<String> value) {
+
+        public FileVersionHashes {
+            if (value == null) {
+                throw new InvalidValueException("블록 목록은 필수입니다");
+            }
+        }
+    }
 }

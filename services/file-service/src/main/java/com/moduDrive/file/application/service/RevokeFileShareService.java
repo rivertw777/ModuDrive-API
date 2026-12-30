@@ -14,7 +14,7 @@ import com.moduDrive.file.domain.model.FileShare.FileShareId;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,8 +32,9 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
     private final DeleteFileSharePort deleteFileSharePort;
     private final FindMemberByIdPort findMemberByIdPort;
     private final FileAccessGuard fileAccessGuard;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
+    // member-service를 호출하는 동안 DB 커넥션을 잡지 않도록 DB 쓰기만 트랜잭션으로 묶는다
     @Override
     public void revokeFileShare(RevokeFileShareCommand command) {
         File file = findFilePort.findById(command.getFileId())
@@ -53,7 +54,8 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
 
         List<FileShare> revoked = new ArrayList<>(ancestorGrants(file, fileShare));
         revoked.add(fileShare);
-        deleteFileSharePort.deleteFileShares(revoked.stream().map(share -> new FileShareId(share.getId())).toList());
+        List<FileShareId> revokedIds = revoked.stream().map(share -> new FileShareId(share.getId())).toList();
+        transactionTemplate.executeWithoutResult(status -> deleteFileSharePort.deleteFileShares(revokedIds));
     }
 
     /** 직접 공유만 지우면 조상의 공유가 드러나므로 함께 지운다 */
@@ -71,13 +73,13 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
             Optional<FileShare> own = shares.stream().filter(share -> hasSameGrantee(share, revoked)).findFirst();
             if (own.isPresent()) {
                 grants.add(own.get());
-            } else if (revoked.getSharedWithUserId() != null) {
+            } else if (revoked.getGranteeId() != null) {
                 shares.stream().filter(share -> share.getGranteeEmail() != null).forEach(unclaimed::add);
             }
         }
         // 조상에는 아직 이메일로만 남은 초대가 있을 수 있다
         if (!unclaimed.isEmpty()) {
-            resolveEmail(revoked.getSharedWithUserId()).ifPresent(email -> unclaimed.stream()
+            resolveEmail(revoked.getGranteeId()).ifPresent(email -> unclaimed.stream()
                     .filter(share -> email.equals(share.getGranteeEmail()))
                     .forEach(grants::add));
         }
@@ -85,8 +87,8 @@ class RevokeFileShareService implements RevokeFileShareUseCase {
     }
 
     private static boolean hasSameGrantee(FileShare share, FileShare revoked) {
-        if (revoked.getSharedWithUserId() != null) {
-            return revoked.getSharedWithUserId().equals(share.getSharedWithUserId());
+        if (revoked.getGranteeId() != null) {
+            return revoked.getGranteeId().equals(share.getGranteeId());
         }
         return revoked.getGranteeEmail() != null && revoked.getGranteeEmail().equals(share.getGranteeEmail());
     }

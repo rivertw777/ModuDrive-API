@@ -9,6 +9,7 @@ import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.FileVersion;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.fixture.FileVersionTestFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -49,8 +50,8 @@ class FileVersionPrunerTest {
 
     private void fileExists() {
         given(findFilePort.lockById(fileId)).willReturn(Optional.of(File.withId(fileId,
-                new FileNamespaceId(UUID.randomUUID()), new FileName("report.pdf"), new FilePath("/"),
-                new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, new FileIsDirectory(false))));
+                new NamespaceId(UUID.randomUUID()), "report.pdf", "/",
+                new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, false)));
     }
 
     @Nested

@@ -1,6 +1,8 @@
 package com.moduDrive.file.adapter.out.persistence;
 
+import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.domain.model.DirectorySort;
+import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.ScrollPosition;
@@ -40,7 +42,8 @@ class DirectoryCursorCodecTest {
     @Test
     void aTamperedCursorIsRejectedAsBadInput() {
         assertThatThrownBy(() -> DirectoryCursorCodec.decode("not-a-real-cursor", DirectorySort.NAME_ASC))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getExceptionCase()).isEqualTo(FileExceptionCase.INVALID_CURSOR));
     }
 
     @Test
@@ -51,6 +54,7 @@ class DirectoryCursorCodecTest {
         String nameCursor = DirectoryCursorCodec.encode(ScrollPosition.forward(keys), DirectorySort.NAME_ASC);
 
         assertThatThrownBy(() -> DirectoryCursorCodec.decode(nameCursor, DirectorySort.MODIFIED_DESC))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getExceptionCase()).isEqualTo(FileExceptionCase.INVALID_CURSOR));
     }
 }

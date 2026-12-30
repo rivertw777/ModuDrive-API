@@ -6,6 +6,7 @@ import com.moduDrive.file.application.port.in.usecase.ListTrashUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,10 +40,10 @@ class ListTrashControllerTest {
 
         @Test
         void returnsTrashedFileList() throws Exception {
-            File trashed = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("old.pdf"), new FilePath("/1/docs"),
+            File trashed = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "old.pdf", "/1/docs",
                     new FileOwnerId(UUID.fromString(USER_ID)), null, null, FileStatus.TRASHED,
-                    new FileIsDirectory(false));
+                    false);
             trashed.markTrashedAt(java.time.LocalDateTime.of(2026, 9, 1, 10, 0));
             given(listTrashUseCase.listTrash(any(ListTrashCommand.class))).willReturn(List.of(trashed));
 

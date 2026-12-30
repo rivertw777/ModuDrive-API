@@ -7,6 +7,7 @@ import com.moduDrive.file.application.port.in.usecase.RenameFileUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,9 +44,9 @@ class RenameFileControllerTest {
 
         @Test
         void returnsRenamedFile() throws Exception {
-            File renamed = File.withId(new FileId(FILE_ID), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("renamed.pdf"), new FilePath("/1/docs"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File renamed = File.withId(new FileId(FILE_ID), new NamespaceId(UUID.randomUUID()),
+                    "renamed.pdf", "/1/docs",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, false);
             given(renameFileUseCase.renameFile(any(RenameFileCommand.class))).willReturn(renamed);
 
             mockMvc.perform(patch("/api/v1/files/{fileId}/name", FILE_ID)

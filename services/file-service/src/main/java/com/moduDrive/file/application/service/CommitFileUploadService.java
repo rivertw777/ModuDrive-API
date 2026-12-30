@@ -19,13 +19,11 @@ import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.application.port.out.SaveFileVersionPort;
 import com.moduDrive.file.application.port.out.UpdateNamespaceUsagePort;
 import com.moduDrive.file.domain.model.File;
-import com.moduDrive.file.domain.model.File.FileIsDirectory;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.File.FileName;
-import com.moduDrive.file.domain.model.File.FileNamespaceId;
 import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.FileVersion;
-import com.moduDrive.file.domain.model.FileVersion.FileVersionFileId;
 import com.moduDrive.file.domain.model.FileVersion.FileVersionOwnerId;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
@@ -80,7 +78,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             return List.of();
         }
         // 자기 드라이브에만 올릴 수 있다
-        UUID ownerId = commands.getFirst().getCallerId();
+        UUID ownerId = commands.getFirst().getCallerId().value();
         Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(ownerId))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
         if (commands.stream().mapToInt(c -> c.getBlocklist().value().size()).sum() > MAX_HASHES_PER_COMMIT) {
@@ -105,8 +103,9 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 results[i] = CommitResult.failed(e.getExceptionCase());
             }
             if (results[i] == null) {
-                long growth = command.getFileSize().value()
-                        - sizeOf(activeBySpot.get(FilePath.child(command.getPath(), command.getName())));
+                long growth = command.getFileSize()
+                        - sizeOf(activeBySpot.get(
+                                FilePath.child(command.getPath().value(), command.getName().value())));
                 // 줄어드는 파일은 같은 묶음의 늘어나는 파일에 여유를 주지 않는다
                 if (growth > 0 && used + growth > namespace.getQuotaBytes()) {
                     results[i] = CommitResult.failed(FileExceptionCase.QUOTA_EXCEEDED);
@@ -162,14 +161,14 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         if (commands.isEmpty()) {
             return List.of();
         }
-        UUID ownerId = commands.getFirst().getCallerId();
+        UUID ownerId = commands.getFirst().getCallerId().value();
         Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(ownerId))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         return commands.stream().map(command -> {
             try {
-                requireSpot(command.getPath(), command.getName());
-                String target = FilePath.child(command.getPath(), command.getName());
+                requireSpot(command.getPath().value(), command.getName().value());
+                String target = FilePath.child(command.getPath().value(), command.getName().value());
 
                 File folder = transactionTemplate.execute(status -> folderAt(namespaceId, target, ownerId, new HashMap<>()));
                 return DirectoryResult.created(folder.getId());
@@ -210,7 +209,8 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     /** null이면 호출자가 파일별로 커밋한다 */
     private List<CommitResult> commitTogether(List<CommitFileUploadCommand> group, Namespace namespace,
                                               Map<String, Integer> uploaded) {
-        if (group.stream().map(c -> FilePath.child(c.getPath(), c.getName())).distinct().count() < group.size()
+        if (group.stream().map(c -> FilePath.child(c.getPath().value(), c.getName().value())).distinct().count()
+                    < group.size()
                 || group.stream().map(c -> c.getUploadId().value()).distinct().count() < group.size()) {
             return null;
         }
@@ -230,7 +230,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     /** 교착을 피하려고 블록, 폴더(위에서 아래로), 파일 슬롯, 사용량 순서로 잠근다 */
     private List<CommitResult> commitTogetherLocked(List<CommitFileUploadCommand> group, Namespace namespace,
                                                     Map<String, Integer> uploaded) {
-        UUID ownerId = group.getFirst().getCallerId();
+        UUID ownerId = group.getFirst().getCallerId().value();
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         Set<String> distinct = new TreeSet<>();
         group.forEach(c -> distinct.addAll(c.getBlocklist().value()));
@@ -239,11 +239,12 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             throw new NotTogether();
         }
         uploaded.forEach(sizeByHash::putIfAbsent);
-        group.forEach(c -> requireShape(c.getBlocklist().value(), sizeByHash, c.getFileSize().value()));
+        group.forEach(c -> requireShape(c.getBlocklist().value(), sizeByHash, c.getFileSize()));
 
         // 경로 조각 단위로 비교해야 /a/b가 /a-b보다 앞선다
         Map<String, Set<String>> namesByPath = new TreeMap<>(Comparator.comparing((String path) -> path.replace('/', '\0')));
-        group.forEach(c -> namesByPath.computeIfAbsent(c.getPath(), path -> new LinkedHashSet<>()).add(c.getName()));
+        group.forEach(c -> namesByPath.computeIfAbsent(c.getPath().value(), path -> new LinkedHashSet<>())
+                .add(c.getName().value()));
         Map<String, File> bySpot = new HashMap<>();
         Map<String, File> folders = new HashMap<>();
         namesByPath.forEach((path, names) -> {
@@ -259,9 +260,9 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 .stream().collect(Collectors.toMap(FileVersion::getId, Function.identity()));
 
         List<File> created = group.stream()
-                .filter(c -> !bySpot.containsKey(FilePath.child(c.getPath(), c.getName())))
-                .map(c -> File.create(new FileNamespaceId(namespaceId.value()), new FileName(c.getName()),
-                        new FilePath(c.getPath()), new FileOwnerId(ownerId), new FileIsDirectory(false)))
+                .filter(c -> !bySpot.containsKey(FilePath.child(c.getPath().value(), c.getName().value())))
+                .map(c -> File.create(namespaceId, new FileName(c.getName().value()),
+                        c.getPath(), new FileOwnerId(ownerId), false))
                 .toList();
         if (!created.isEmpty()) {
             saveFilePort.saveFiles(created).forEach(f -> bySpot.put(FilePath.child(f.getPath(), f.getName()), f));
@@ -274,7 +275,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         long growth = 0;
         for (int k = 0; k < group.size(); k++) {
             CommitFileUploadCommand command = group.get(k);
-            File file = bySpot.get(FilePath.child(command.getPath(), command.getName()));
+            File file = bySpot.get(FilePath.child(command.getPath().value(), command.getName().value()));
             FileVersion current = file.getCurrentVersionId() == null ? null : currentById.get(file.getCurrentVersionId());
             files.add(file);
             if (sameContent(current, command)) {
@@ -282,8 +283,8 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
                 continue;
             }
             command.getBlocklist().value().forEach(hash -> countByHash.merge(hash, 1, Integer::sum));
-            growth += command.getFileSize().value() - sizeOf(file);
-            versions.add(FileVersion.create(new FileVersionFileId(file.getId()), new FileVersionOwnerId(ownerId),
+            growth += command.getFileSize() - sizeOf(file);
+            versions.add(FileVersion.create(new FileId(file.getId()), new FileVersionOwnerId(ownerId),
                     command.getFileSize(), command.getUploadId(), command.getBlocklist()));
         }
 
@@ -309,18 +310,18 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
 
     /** null이면 아직 커밋되지 않은 요청이므로 블록을 확인해야 한다 */
     private CommitResult alreadyDone(CommitFileUploadCommand command, UUID ownerId, FileVersion done) {
-        requireSpot(command.getPath(), command.getName());
+        requireSpot(command.getPath().value(), command.getName().value());
 
         if (done != null) {
             if (!done.getOwnerId().equals(ownerId)
                     || !done.getHashes().equals(command.getBlocklist().value())
-                    || !done.getFileSize().equals(command.getFileSize().value())) {
+                    || !done.getFileSize().equals(command.getFileSize())) {
                 throw new BusinessException(FileExceptionCase.INVALID_BLOCKLIST);
             }
             return CommitResult.committed(done);
         }
 
-        long fileSize = command.getFileSize().value();
+        long fileSize = command.getFileSize();
         if (fileSize > FileVersion.MAX_FILE_SIZE_BYTES) {
             throw new BusinessException(FileExceptionCase.FILE_TOO_LARGE);
         }
@@ -333,8 +334,8 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     /** 정리 작업이 곧 참조할 블록을 지우지 못하도록 블록 행부터 잠근다 */
     private CommitResult commitLocked(CommitFileUploadCommand command, Namespace namespace,
                                       Set<String> distinct, Map<String, Integer> uploaded) {
-        UUID ownerId = command.getCallerId();
-        long fileSize = command.getFileSize().value();
+        UUID ownerId = command.getCallerId().value();
+        long fileSize = command.getFileSize();
         List<String> blocklist = command.getBlocklist().value();
         Map<String, Integer> sizeByHash = new HashMap<>(lockCommittedBlocksPort.lockCommittedBlocks(ownerId, distinct));
         List<String> gone = distinct.stream()
@@ -346,8 +347,8 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         uploaded.forEach(sizeByHash::putIfAbsent);
         requireShape(blocklist, sizeByHash, fileSize);
 
-        String path = command.getPath();
-        String name = command.getName();
+        String path = command.getPath().value();
+        String name = command.getName().value();
         NamespaceId namespaceId = new NamespaceId(namespace.getId());
         File file = fileAt(namespaceId, path, name, ownerId);
 
@@ -365,7 +366,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
         referenceBlocksPort.referenceBlocks(ownerId, sizeByHash, countByHash);
 
         FileVersion version = saveFileVersionPort.saveFileVersion(FileVersion.create(
-                new FileVersionFileId(file.getId()),
+                new FileId(file.getId()),
                 new FileVersionOwnerId(ownerId),
                 command.getFileSize(),
                 command.getUploadId(),
@@ -391,13 +392,12 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             return file;
         }
         folderAt(namespaceId, path, ownerId, new HashMap<>());
-        return saveFilePort.saveFile(File.create(new FileNamespaceId(namespaceId.value()), new FileName(name),
-                new FilePath(path), new FileOwnerId(ownerId), new FileIsDirectory(false)));
+        return saveFilePort.saveFile(File.create(namespaceId, new FileName(name),
+                new FilePath(path), new FileOwnerId(ownerId), false));
     }
 
     /** 루트면 null을 반환하며 {@code known}에는 이미 잠근 폴더를 담는다 */
     private File folderAt(NamespaceId namespaceId, String path, UUID ownerId, Map<String, File> known) {
-        FileNamespaceId fileNamespaceId = new FileNamespaceId(namespaceId.value());
         FileOwnerId fileOwnerId = new FileOwnerId(ownerId);
         String parent = "/";
         File folder = null;
@@ -414,7 +414,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
             if (found.isEmpty()) {
                 // 다른 커밋이 먼저 만들었으면 그 폴더를 잠근다
                 found = saveFilePort.saveDirectoryIfAbsent(
-                                File.createDirectory(fileNamespaceId, new FileName(segment), new FilePath(at), fileOwnerId))
+                                File.createDirectory(namespaceId, new FileName(segment), new FilePath(at), fileOwnerId))
                         .or(() -> findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, at, segment));
             }
             if (found.isEmpty() || !found.get().isDirectory()) {
@@ -428,8 +428,8 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
 
     private Map<String, File> activeFilesAt(NamespaceId namespaceId, List<CommitFileUploadCommand> commands) {
         Map<String, File> bySpot = new HashMap<>();
-        commands.stream().collect(Collectors.groupingBy(CommitFileUploadCommand::getPath,
-                        Collectors.mapping(CommitFileUploadCommand::getName, Collectors.toSet())))
+        commands.stream().collect(Collectors.groupingBy(c -> c.getPath().value(),
+                        Collectors.mapping(c -> c.getName().value(), Collectors.toSet())))
                 .forEach((path, names) -> findFilePort.findActiveByNamespaceIdAndPathAndNames(namespaceId, path, names)
                         .forEach(file -> bySpot.put(FilePath.child(file.getPath(), file.getName()), file)));
         return bySpot;
@@ -441,7 +441,7 @@ class CommitFileUploadService implements CommitFileUploadUseCase {
     }
 
     private static boolean sameContent(FileVersion current, CommitFileUploadCommand command) {
-        return current != null && current.getFileSize().equals(command.getFileSize().value())
+        return current != null && current.getFileSize().equals(command.getFileSize())
                 && current.getHashes().equals(command.getBlocklist().value());
     }
 

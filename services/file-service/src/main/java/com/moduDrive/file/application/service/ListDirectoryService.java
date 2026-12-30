@@ -7,6 +7,7 @@ import com.moduDrive.file.application.port.in.usecase.DirectoryPage;
 import com.moduDrive.file.application.port.in.usecase.ListDirectoryUseCase;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
+import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
@@ -24,7 +25,7 @@ class ListDirectoryService implements ListDirectoryUseCase {
     @Transactional(readOnly = true)
     @Override
     public DirectoryPage listDirectory(ListDirectoryCommand command) {
-        Namespace namespace = findNamespacePort.findByUserId(command.getUserId())
+        Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
         DirectoryPage page = findFilePort.findDirectoryPage(
@@ -32,8 +33,8 @@ class ListDirectoryService implements ListDirectoryUseCase {
                 command.getPath().value(),
                 command.getSort(),
                 command.getCursor(),
-                command.getLimit());
-        favoriteEnricher.withFavorites(command.getUserId().value(), page.content());
+                command.getLimit().value());
+        favoriteEnricher.withFavorites(command.getCallerId(), page.content());
         return page;
     }
 }

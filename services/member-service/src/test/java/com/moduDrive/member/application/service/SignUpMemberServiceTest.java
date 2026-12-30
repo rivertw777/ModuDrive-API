@@ -10,10 +10,8 @@ import com.moduDrive.member.application.port.out.SignUpMemberPort;
 import com.moduDrive.member.domain.model.Member;
 import com.moduDrive.member.domain.model.Member.MemberEmail;
 import com.moduDrive.member.domain.model.Member.MemberId;
-import com.moduDrive.member.domain.model.Member.MemberIsValid;
 import com.moduDrive.member.domain.model.Member.MemberName;
 import com.moduDrive.member.domain.model.Member.MemberPassword;
-import com.moduDrive.member.domain.model.Member.MemberRoles;
 import com.moduDrive.member.domain.model.Role;
 import com.moduDrive.member.exception.MemberExceptionCase;
 import org.junit.jupiter.api.DisplayName;
@@ -61,14 +59,14 @@ class SignUpMemberServiceTest {
 
         private final UUID memberId = UUID.randomUUID();
         private final Member savedMember = Member.withId(
-                new MemberId(memberId), command.getMemberName(), command.getMemberEmail(),
-                new MemberPassword("encoded-password"), new MemberRoles(List.of(Role.MEMBER)),
-                new MemberIsValid(true));
+                new MemberId(memberId), command.getMemberName().value(), command.getMemberEmail().value(),
+                "encoded-password", List.of(Role.MEMBER),
+                true);
 
         @Test
         void encodesPasswordAndCreatesValidMember() {
             given(checkEmailExistsPort.existsByEmail(command.getMemberEmail())).willReturn(false);
-            given(emailVerificationTokenPort.consumeVerified(command.getMemberEmail().emailValue())).willReturn(true);
+            given(emailVerificationTokenPort.consumeVerified(command.getMemberEmail().value())).willReturn(true);
             given(encodePasswordPort.encodePassword(command.getMemberPassword()))
                     .willReturn(new MemberPassword("encoded-password"));
             given(signUpMemberPort.createMember(any(Member.class))).willReturn(savedMember);
@@ -76,8 +74,8 @@ class SignUpMemberServiceTest {
             signUpMemberService.signUpMember(command);
 
             then(signUpMemberPort).should().createMember(
-                    argThat((Member m) -> m.isValid() && m.getEmail().equals(command.getMemberEmail().emailValue())));
-            then(publishMemberEventPort).should().publishSignedUp(memberId, command.getMemberEmail().emailValue());
+                    argThat((Member m) -> m.isValid() && m.getEmail().equals(command.getMemberEmail().value())));
+            then(publishMemberEventPort).should().publishSignedUp(memberId, command.getMemberEmail().value());
         }
     }
 
@@ -108,7 +106,7 @@ class SignUpMemberServiceTest {
         @Test
         void throwsBusinessExceptionAndSkipsCreation() {
             given(checkEmailExistsPort.existsByEmail(command.getMemberEmail())).willReturn(false);
-            given(emailVerificationTokenPort.consumeVerified(command.getMemberEmail().emailValue())).willReturn(false);
+            given(emailVerificationTokenPort.consumeVerified(command.getMemberEmail().value())).willReturn(false);
 
             Throwable thrown = catchThrowable(() -> signUpMemberService.signUpMember(command));
 

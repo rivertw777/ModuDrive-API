@@ -8,6 +8,8 @@ import com.moduDrive.file.application.port.in.command.RecordFileAccessCommand;
 import com.moduDrive.file.application.port.in.usecase.FileView;
 import com.moduDrive.file.application.port.in.usecase.GetFileUseCase;
 import com.moduDrive.file.application.port.in.usecase.RecordFileAccessUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,12 +28,13 @@ class GetFileController {
 
     @GetMapping("/api/v1/files/{fileId}")
     public ApiResponse<FileResponse> getFile(
-            @RequestHeader("X_USER_ID") UUID userId,
+            @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId) {
-        FileView view = getFileUseCase.getFile(new GetFileCommand(fileId, userId));
+        FileView view = getFileUseCase.getFile(new GetFileCommand(new FileId(fileId), new CallerId(callerId)));
         // 폴더는 최근 문서함에 넣지 않으며 recordAccess는 예외를 던지지 않는다
         if (!view.file().isDirectory()) {
-            recordFileAccessUseCase.recordAccess(new RecordFileAccessCommand(userId, fileId));
+            recordFileAccessUseCase.recordAccess(new RecordFileAccessCommand(
+                    new CallerId(callerId), new FileId(fileId)));
         }
         return ApiResponse.success(FileResponse.from(view));
     }

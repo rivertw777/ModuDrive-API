@@ -42,9 +42,9 @@ class DirectoryCascaderTest {
     }
 
     private File childAt(String path, String name, FileStatus status, LocalDateTime trashTime) {
-        File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId.value()),
-                new FileName(name), new FilePath(path),
-                new FileOwnerId(UUID.randomUUID()), null, null, status, new FileIsDirectory(false));
+        File file = File.withId(new FileId(UUID.randomUUID()), namespaceId,
+                name, path,
+                new FileOwnerId(UUID.randomUUID()), null, null, status, false);
         file.markUpdatedAt(trashTime);
         if (FileStatus.REMOVED.contains(status)) file.markTrashedAt(trashTime);
         return file;
@@ -115,9 +115,9 @@ class DirectoryCascaderTest {
     @Test
     @DisplayName("영구 삭제할 때 하위 전체의 블록을 한 번에 풀고 한 번에 tombstone으로 만든다")
     void purgeReleasesAndTombstonesTheSubtreeOnce() {
-        File deletedDirectory = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId.value()),
-                new FileName("하위폴더"), new FilePath("/A"),
-                new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(true));
+        File deletedDirectory = File.withId(new FileId(UUID.randomUUID()), namespaceId,
+                "하위폴더", "/A",
+                new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, true);
         deletedDirectory.markTrashedAt(trashedAt);
         File file = childAt("/A/하위폴더", "b.txt", FileStatus.TRASHED);
         given(findFilePort.lockTrashedByNamespaceIdAndPathStartingWith(namespaceId, "/A"))

@@ -5,6 +5,7 @@ import com.moduDrive.common.core.web.GlobalExceptionHandler;
 import com.moduDrive.member.application.port.in.command.ConfirmEmailVerificationCommand;
 import com.moduDrive.member.application.port.in.usecase.ConfirmEmailVerificationUseCase;
 import com.moduDrive.member.domain.model.Member.MemberEmail;
+import com.moduDrive.member.domain.vo.VerificationCode;
 import com.moduDrive.member.exception.MemberExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -36,7 +37,7 @@ class ConfirmEmailVerificationControllerTest {
             """;
 
     private static final ConfirmEmailVerificationCommand COMMAND =
-            new ConfirmEmailVerificationCommand(new MemberEmail("river@modudrive.com"), "042917");
+            new ConfirmEmailVerificationCommand(new MemberEmail("river@modudrive.com"), new VerificationCode("042917"));
 
     @Nested
     @DisplayName("유효한 인증 코드로 요청했을 때")

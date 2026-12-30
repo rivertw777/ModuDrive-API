@@ -9,6 +9,7 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -42,9 +43,9 @@ class EmptyTrashServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final EmptyTrashCommand command = new EmptyTrashCommand(userId);
+    private final EmptyTrashCommand command = new EmptyTrashCommand(new CallerId(userId));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"), new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1", TEST_QUOTA_BYTES, 0L);
 
     @Nested
     @DisplayName("휴지통에 파일과 디렉토리가 섞여 있을 때")
@@ -52,15 +53,15 @@ class EmptyTrashServiceTest {
 
         @Test
         void purgesOnlyTheRoots() {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("report.pdf"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-            File directory = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("폴더"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(true));
-            File nestedFile = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("b.txt"), new FilePath("/1/폴더"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "report.pdf", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
+            File directory = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "폴더", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, true);
+            File nestedFile = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "b.txt", "/1/폴더",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
             given(findFilePort.findTrashedNotPurged(any()))
@@ -81,12 +82,12 @@ class EmptyTrashServiceTest {
 
         @Test
         void stillPurgesTheRemainingRoots() {
-            File failing = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("broken.pdf"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-            File ok = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("fine.pdf"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File failing = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "broken.pdf", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
+            File ok = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "fine.pdf", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
             given(findFilePort.findTrashedNotPurged(any()))

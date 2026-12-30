@@ -1,6 +1,6 @@
 package com.moduDrive.file.domain.model;
 
-import com.moduDrive.file.domain.model.FileShare.FileShareFileId;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileShare.FileShareGranteeEmail;
 import com.moduDrive.file.domain.model.FileShare.FileShareOwnerId;
 import com.moduDrive.file.domain.model.FileShare.FileShareRole;
@@ -19,16 +19,16 @@ class FileShareTest {
     class WhenClaimingAPendingShare {
 
         @Test
-        void fillsSharedWithUserIdAndClearsEmailButKeepsToken() {
+        void fillsGranteeIdAndClearsEmailButKeepsToken() {
             FileShare pending = FileShare.createPending(
-                    new FileShareFileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
+                    new FileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
                     new FileShareGranteeEmail("river@modudrive.com"), new FileShareRole(Role.VIEWER));
             UUID token = pending.getToken();
             UUID memberId = UUID.randomUUID();
 
             pending.claim(memberId);
 
-            assertThat(pending.getSharedWithUserId()).isEqualTo(memberId);
+            assertThat(pending.getGranteeId()).isEqualTo(memberId);
             // claim() 뒤에도 메일의 링크가 열리도록 토큰은 남아야 한다
             assertThat(pending.getToken()).isEqualTo(token);
             assertThat(pending.getGranteeEmail()).isNull();

@@ -40,7 +40,8 @@ class ValidateSessionServiceTest {
             MemberAuthData memberAuthData = MemberAuthDataTestFixture.aMemberAuthData();
             given(findSessionPort.findSession(SESSION_ID, false)).willReturn(Optional.of(memberAuthData));
 
-            MemberAuthData result = validateSessionService.validateSession(new ValidateSessionCommand(SESSION_ID, false));
+            MemberAuthData result = validateSessionService.validateSession(new ValidateSessionCommand(
+                    SESSION_ID, false));
 
             assertThat(result).isSameAs(memberAuthData);
         }
@@ -55,7 +56,8 @@ class ValidateSessionServiceTest {
             given(findSessionPort.findSession(SESSION_ID, true)).willReturn(Optional.empty());
 
             Throwable thrown = catchThrowable(() ->
-                    validateSessionService.validateSession(new ValidateSessionCommand(SESSION_ID, true)));
+                    validateSessionService.validateSession(new ValidateSessionCommand(
+                            SESSION_ID, true)));
 
             assertThat(thrown)
                     .isInstanceOf(BusinessException.class)

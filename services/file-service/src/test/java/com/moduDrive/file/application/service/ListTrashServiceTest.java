@@ -9,6 +9,7 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,9 +46,9 @@ class ListTrashServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final ListTrashCommand command = new ListTrashCommand(userId);
+    private final ListTrashCommand command = new ListTrashCommand(new CallerId(userId));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"), new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1", TEST_QUOTA_BYTES, 0L);
 
     @Nested
     @DisplayName("네임스페이스가 존재할 때")
@@ -55,9 +56,9 @@ class ListTrashServiceTest {
 
         @Test
         void returnsDeletedFileList() {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("report.pdf"), new FilePath("/1/docs"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "report.pdf", "/1/docs",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
             given(findFilePort.findTrashedNotPurged(any())).willReturn(List.of(file));
@@ -71,12 +72,12 @@ class ListTrashServiceTest {
         @Test
         void hidesDescendantsOfADeletedDirectory() {
             // 폴더와 함께 버려진 하위 파일은 휴지통 최상위에 나오지 않아야 한다
-            File directory = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("폴더"), new FilePath("/1"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(true));
-            File nestedFile = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("b.txt"), new FilePath("/1/폴더"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File directory = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "폴더", "/1",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, true);
+            File nestedFile = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "b.txt", "/1/폴더",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
             given(findFilePort.findTrashedNotPurged(any())).willReturn(List.of(directory, nestedFile));

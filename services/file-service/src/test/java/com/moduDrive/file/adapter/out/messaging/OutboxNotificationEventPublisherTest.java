@@ -3,6 +3,8 @@ package com.moduDrive.file.adapter.out.messaging;
 import com.moduDrive.common.event.file.FileQueues;
 import com.moduDrive.common.event.file.FileSharedNotified;
 import com.moduDrive.common.infrastructure.messaging.outbox.OutboxEventRecorder;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.FileShare.FileShareGranteeId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,7 @@ class OutboxNotificationEventPublisherTest {
             UUID fileId = UUID.randomUUID();
             UUID recipientId = UUID.randomUUID();
 
-            publisher.publishFileShared(fileId, recipientId, "report.pdf", "EDITOR", true, "홍길동", "owner@modudrive.com");
+            publisher.publishFileShared(new FileId(fileId), new FileShareGranteeId(recipientId), "report.pdf", "EDITOR", true, "홍길동", "owner@modudrive.com");
 
             then(outboxEventRecorder).should().record(
                     eq(FileQueues.FILE_SHARED), payloadCaptor.capture());
@@ -64,8 +66,8 @@ class OutboxNotificationEventPublisherTest {
             UUID fileId = UUID.randomUUID();
             UUID recipientId = UUID.randomUUID();
 
-            publisher.publishFileShared(fileId, recipientId, "report.pdf", "EDITOR", true, "홍길동", "owner@modudrive.com");
-            publisher.publishFileShared(fileId, recipientId, "report.pdf", "EDITOR", true, "홍길동", "owner@modudrive.com");
+            publisher.publishFileShared(new FileId(fileId), new FileShareGranteeId(recipientId), "report.pdf", "EDITOR", true, "홍길동", "owner@modudrive.com");
+            publisher.publishFileShared(new FileId(fileId), new FileShareGranteeId(recipientId), "report.pdf", "EDITOR", true, "홍길동", "owner@modudrive.com");
 
             then(outboxEventRecorder).should(org.mockito.Mockito.times(2)).record(
                     eq(FileQueues.FILE_SHARED), payloadCaptor.capture());

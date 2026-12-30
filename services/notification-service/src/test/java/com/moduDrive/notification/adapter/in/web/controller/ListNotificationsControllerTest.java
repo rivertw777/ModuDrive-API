@@ -75,7 +75,7 @@ class ListNotificationsControllerTest {
             var captor = forClass(ListNotificationsCommand.class);
             then(listNotificationsUseCase).should().listNotifications(captor.capture());
             assertThat(captor.getValue().isUnreadOnly()).isTrue();
-            assertThat(captor.getValue().getRecipientId().value()).isEqualTo(UUID.fromString(USER_ID));
+            assertThat(captor.getValue().getCallerId().value()).isEqualTo(UUID.fromString(USER_ID));
         }
     }
 

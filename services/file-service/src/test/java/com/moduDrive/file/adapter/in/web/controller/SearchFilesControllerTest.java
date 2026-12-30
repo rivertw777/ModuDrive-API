@@ -6,6 +6,7 @@ import com.moduDrive.file.application.port.in.usecase.SearchFilesUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.bulkhead.BulkheadConfig;
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
@@ -67,10 +68,10 @@ class SearchFilesControllerTest {
 
         @Test
         void returnsMatchingFileList() throws Exception {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/1/docs"),
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1/docs",
                     new FileOwnerId(UUID.fromString(USER_ID)), null, null, FileStatus.UPLOADED,
-                    new FileIsDirectory(false));
+                    false);
             given(searchFilesUseCase.searchFiles(any(SearchFilesCommand.class))).willReturn(List.of(file));
 
             mockMvc.perform(get("/api/v1/files/search")

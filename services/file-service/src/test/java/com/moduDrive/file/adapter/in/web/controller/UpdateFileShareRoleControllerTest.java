@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -47,9 +48,7 @@ class UpdateFileShareRoleControllerTest {
 
         @Test
         void returnsUpdatedShare() throws Exception {
-            FileShare share = FileShare.withId(new FileShareId(SHARE_ID), new FileShareFileId(FILE_ID),
-                    new FileShareOwnerId(UUID.fromString(OWNER_ID)),
-                    new FileShareSharedWithUserId(UUID.randomUUID()), new FileShareRole(Role.EDITOR));
+            FileShare share = aShare(SHARE_ID, FILE_ID, UUID.fromString(OWNER_ID), UUID.randomUUID(), Role.EDITOR);
             given(updateFileShareRoleUseCase.updateFileShareRole(any(UpdateFileShareRoleCommand.class)))
                     .willReturn(share);
 

@@ -9,18 +9,14 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
-import com.moduDrive.file.domain.model.File.FileIsDirectory;
-import com.moduDrive.file.domain.model.File.FileName;
-import com.moduDrive.file.domain.model.File.FileNamespaceId;
 import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.File.FilePath;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
-import com.moduDrive.file.domain.model.Namespace.NamespaceQuotaBytes;
-import com.moduDrive.file.domain.model.Namespace.NamespaceRootPath;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,15 +60,16 @@ class UploadBatchServiceTest {
     private final Namespace namespace = Namespace.withId(
             new NamespaceId(UUID.randomUUID()),
             new NamespaceUserId(userId),
-            new NamespaceRootPath("/"),
-            new NamespaceQuotaBytes(21474836480L));
+            "/",
+            21474836480L, 0L);
 
     private UploadBatchCommand command(String target, List<Item> items) {
         return command(target, items, Map.of());
     }
 
     private UploadBatchCommand command(String target, List<Item> items, Map<String, ConflictResolution> resolutions) {
-        return new UploadBatchCommand(userId, new FilePath(target), items, resolutions);
+        return new UploadBatchCommand(
+                new CallerId(userId), new FilePath(target), items, new UploadBatchCommand.Resolutions(resolutions));
     }
 
     private static Item file(String relativePath) {
@@ -84,9 +81,9 @@ class UploadBatchServiceTest {
     }
 
     private File existing(String name, String path, boolean directory) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                new FileName(name), new FilePath(path), new FileOwnerId(userId),
-                null, new File.FileSize(directory ? 0L : 1024L), FileStatus.UPLOADED, new FileIsDirectory(directory));
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                name, path, new FileOwnerId(userId),
+                null, directory ? 0L : 1024L, FileStatus.UPLOADED, directory);
     }
 
     private void givenNamespace() {
@@ -277,8 +274,8 @@ class UploadBatchServiceTest {
             assertThat(result.get(0).fileId()).isEqualTo(photos.getId());
             assertThat(result.get(1).fileId()).isEqualTo(oldPhoto.getId());
             assertThat(oldPhoto.getStatus()).isEqualTo(FileStatus.UPLOADED);
-            then(fileAccessGuard).should().requireOwner(photos, userId);
-            then(fileAccessGuard).should().requireOwner(oldPhoto, userId);
+            then(fileAccessGuard).should().requireOwner(photos, new CallerId(userId));
+            then(fileAccessGuard).should().requireOwner(oldPhoto, new CallerId(userId));
         }
 
         @Test
@@ -329,7 +326,7 @@ class UploadBatchServiceTest {
                 assertThat(item.fileId()).isEqualTo(report.getId());
                 assertThat(report.getStatus()).isEqualTo(FileStatus.UPLOADED);
             });
-            then(fileAccessGuard).should().requireOwner(report, userId);
+            then(fileAccessGuard).should().requireOwner(report, new CallerId(userId));
         }
 
         @Test
@@ -338,7 +335,7 @@ class UploadBatchServiceTest {
             givenNamespace();
             givenExistingInTarget("/", report);
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(report, userId);
+                    .given(fileAccessGuard).requireOwner(report, new CallerId(userId));
 
             Throwable thrown = catchThrowable(() -> uploadBatchService.uploadBatch(command("/",
                     List.of(file("보고서.pdf")), Map.of("보고서.pdf", ConflictResolution.REPLACE))));

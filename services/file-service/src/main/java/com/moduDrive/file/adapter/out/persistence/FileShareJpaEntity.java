@@ -33,7 +33,8 @@ class FileShareJpaEntity extends CreatedAtEntity {
     @Column(nullable = false)
     private UUID ownerId;
 
-    private UUID sharedWithUserId;
+    @Column(name = "shared_with_user_id")
+    private UUID granteeId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -43,15 +44,15 @@ class FileShareJpaEntity extends CreatedAtEntity {
 
     private String granteeEmail;
 
-    FileShareJpaEntity(UUID fileId, UUID ownerId, UUID sharedWithUserId, Role grantedRole) {
-        this(fileId, ownerId, sharedWithUserId, grantedRole, null, null);
+    FileShareJpaEntity(UUID fileId, UUID ownerId, UUID granteeId, Role grantedRole) {
+        this(fileId, ownerId, granteeId, grantedRole, null, null);
     }
 
-    FileShareJpaEntity(UUID fileId, UUID ownerId, UUID sharedWithUserId, Role grantedRole,
+    FileShareJpaEntity(UUID fileId, UUID ownerId, UUID granteeId, Role grantedRole,
                        UUID token, String granteeEmail) {
         this.fileId = fileId;
         this.ownerId = ownerId;
-        this.sharedWithUserId = sharedWithUserId;
+        this.granteeId = granteeId;
         this.grantedRole = grantedRole;
         this.token = token;
         this.granteeEmail = granteeEmail;
@@ -61,8 +62,8 @@ class FileShareJpaEntity extends CreatedAtEntity {
         this.grantedRole = grantedRole;
     }
 
-    void applyClaim(UUID sharedWithUserId) {
-        this.sharedWithUserId = sharedWithUserId;
+    void applyClaim(UUID granteeId) {
+        this.granteeId = granteeId;
         this.granteeEmail = null;
     }
 }

@@ -1,6 +1,7 @@
 package com.moduDrive.storage.adapter.in.web.controller;
 
 import com.moduDrive.common.core.annotation.WebAdapter;
+import com.moduDrive.storage.domain.vo.PublicFileId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RestController;
 import com.moduDrive.storage.application.port.in.command.PublicDownloadFileCommand;
@@ -25,7 +26,7 @@ class PublicDownloadFileController {
             @RequestParam(required = false) String key,
             @RequestParam String fileName,
             @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader) {
-        PublicDownloadFileCommand command = new PublicDownloadFileCommand(fileId, key);
+        PublicDownloadFileCommand command = new PublicDownloadFileCommand(new PublicFileId(fileId), key);
         InlineResponses.RequestedRange range = InlineResponses.RequestedRange.parse(rangeHeader);
         return range == null
                 ? InlineResponses.whole(publicDownloadFileUseCase.downloadPublic(command), fileName)

@@ -17,28 +17,21 @@ public class Namespace {
     /** 휴지통을 포함한 참고 값이며 실제 한도는 조건부 UPDATE가 막는다 */
     private final long usedBytes;
 
-    public static Namespace create(NamespaceUserId userId, NamespaceQuotaBytes quotaBytes) {
+    public static Namespace create(NamespaceUserId userId, long quotaBytes) {
         return new Namespace(
                 null,
                 userId.value(),
                 "/" + userId.value(),
-                quotaBytes.value(),
+                quotaBytes,
                 0L
         );
     }
 
-    public static Namespace withId(NamespaceId id, NamespaceUserId userId, NamespaceRootPath rootPath, NamespaceQuotaBytes quotaBytes) {
-        return withId(id, userId, rootPath, quotaBytes, new NamespaceUsedBytes(0L));
-    }
-
-    public static Namespace withId(NamespaceId id, NamespaceUserId userId, NamespaceRootPath rootPath,
-                                   NamespaceQuotaBytes quotaBytes, NamespaceUsedBytes usedBytes) {
-        return new Namespace(id.value(), userId.value(), rootPath.value(), quotaBytes.value(), usedBytes.value());
+    public static Namespace withId(NamespaceId id, NamespaceUserId userId, String rootPath,
+                                   long quotaBytes, long usedBytes) {
+        return new Namespace(id.value(), userId.value(), rootPath, quotaBytes, usedBytes);
     }
 
     public record NamespaceId(UUID value) {}
     public record NamespaceUserId(UUID value) {}
-    public record NamespaceRootPath(String value) {}
-    public record NamespaceQuotaBytes(long value) {}
-    public record NamespaceUsedBytes(long value) {}
 }

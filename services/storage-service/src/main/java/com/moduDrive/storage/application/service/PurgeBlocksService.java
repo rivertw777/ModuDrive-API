@@ -22,10 +22,10 @@ class PurgeBlocksService implements PurgeBlocksUseCase {
     @Override
     public void purgeBlocks(PurgeBlocksCommand command) {
         Set<String> live = findScheduledUploadsPort.findScheduledSince(
-                command.getOwnerId(), command.getHashes(), Instant.now().minus(Blocks.UPLOAD_TTL));
+                command.getOwnerId().value(), command.getHashes(), Instant.now().minus(Blocks.UPLOAD_TTL));
         command.getHashes().stream()
                 .filter(hash -> !live.contains(hash))
                 .forEach(hash -> deleteBlocksPort.deleteUnlessRewritten(
-                        Blocks.key(command.getOwnerId(), hash), command.getDecidedAt()));
+                        Blocks.key(command.getOwnerId().value(), hash), command.getDecidedAt()));
     }
 }
