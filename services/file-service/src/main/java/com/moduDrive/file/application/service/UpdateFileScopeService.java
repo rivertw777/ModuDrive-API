@@ -32,11 +32,12 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
         File seen = findFilePort.findById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         fileAccessGuard.requireOwner(seen, command.getCallerId());
-        List<File> linkedAncestors = command.getScope() == ShareScope.LINK ? List.of() : linkedAncestors(seen);
+        List<File> ancestors = command.getScope() == ShareScope.LINK
+                ? List.of() : fileAccessGuard.ancestorDirectories(seen);
 
         return transactionTemplate.execute(status -> {
-            // 업로드 커밋이나 폴더 이동과 교착되지 않도록 위에서 아래로 잠근다
-            linkedAncestors.forEach(ancestor -> findFilePort.lockById(new FileId(ancestor.getId())));
+            // 링크가 꺼진 중간 폴더의 이동이나 이름 변경과도 교착되지 않도록 조상을 모두 위에서 아래로 잠근다
+            ancestors.forEach(ancestor -> findFilePort.lockById(new FileId(ancestor.getId())));
             File file = findFilePort.lockById(command.getFileId())
                     .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
             return updateLocked(file, command);
@@ -66,17 +67,14 @@ class UpdateFileScopeService implements UpdateFileScopeUseCase {
 
     /** 가장 위의 LINK 조상만 하위까지 제한하면 나머지도 포함된다 */
     private void restrictLinkedAncestors(File file) {
-        linkedAncestors(file).stream().findFirst().ifPresent(ancestor -> {
-            ancestor.disableLinkSharing();
-            saveFilePort.saveFile(ancestor);
-            restrictLinkedDescendants(ancestor);
-        });
-    }
-
-    private List<File> linkedAncestors(File file) {
-        return fileAccessGuard.ancestorDirectories(file).stream()
+        fileAccessGuard.ancestorDirectories(file).stream()
                 .filter(ancestor -> ancestor.getAccessScope() == ShareScope.LINK)
-                .toList();
+                .findFirst()
+                .ifPresent(ancestor -> {
+                    ancestor.disableLinkSharing();
+                    saveFilePort.saveFile(ancestor);
+                    restrictLinkedDescendants(ancestor);
+                });
     }
 
     private void restrictLinkedDescendants(File directory) {

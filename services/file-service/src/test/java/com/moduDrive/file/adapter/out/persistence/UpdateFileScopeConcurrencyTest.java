@@ -34,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -119,6 +120,30 @@ class UpdateFileScopeConcurrencyTest {
         commit.get(10, TimeUnit.SECONDS);
         scope.get(10, TimeUnit.SECONDS);
         assertThat(find(folder).getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
+    }
+
+    @Test
+    @DisplayName("링크 폴더와 파일 사이에 있는 폴더의 이름 변경과 겹쳐도 교착되지 않는다")
+    void doesNotDeadlockWithARenameOfAnUnlinkedFolderInBetween() throws Exception {
+        linked(saved("G", "/", true));
+        UUID middle = saved("X", "/G", true);
+        UUID sibling = linked(saved("a.txt", "/G/X", false));
+        UUID file = saved("f.pdf", "/G/X", false);
+        AtomicReference<CompletableFuture<Void>> rename = new AtomicReference<>();
+        willAnswer(inv -> {
+            Object locked = inv.callRealMethod();
+            rename.set(CompletableFuture.runAsync(() -> renameFileUseCase.renameFile(
+                    new RenameFileCommand(middle, ownerId, "Y"))));
+            // 이름 변경이 잠글 수 있는 행까지 잠그고 기다리게 한다
+            Thread.sleep(500);
+            return locked;
+        }).given(adapter).lockById(new FileId(file));
+
+        restrict(file);
+        rename.get().get(10, TimeUnit.SECONDS);
+
+        assertThat(find(sibling).getAccessScope()).isEqualTo(ShareScope.RESTRICTED);
+        assertThat(find(file).fullPath()).isEqualTo("/G/Y/f.pdf");
     }
 
     /** 다른 요청이 먼저 읽은 상태를 바꾸고 커밋한 상황을 만든다 */
