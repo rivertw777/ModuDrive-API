@@ -69,6 +69,13 @@ class FileAccessGuard {
         requireActive(file);
     }
 
+    /** 폴더와 함께 버린 항목은 그 폴더 단위로만 복원하고 영구 삭제한다 */
+    void requireTrashRoot(File file) {
+        if (!file.isTrashRoot()) {
+            throw new BusinessException(FileExceptionCase.TRASHED_WITH_PARENT);
+        }
+    }
+
     /** 확인하면서 찾은 권한을 돌려줘 호출자가 다시 조회하지 않게 한다 */
     Access requirePermission(File file, CallerId callerId, Permission required) {
         if (isOwner(file, callerId)) {

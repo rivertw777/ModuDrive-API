@@ -32,6 +32,8 @@ public class File {
 
     private LocalDateTime trashedAt;
 
+    private UUID trashRootId;
+
     private LocalDateTime deletedAt;
 
     public static File create(NamespaceId namespaceId,
@@ -52,6 +54,7 @@ public class File {
                 false,
                 null,
                 ShareScope.RESTRICTED,
+                null,
                 null,
                 null,
                 null
@@ -75,6 +78,7 @@ public class File {
                 false,
                 null,
                 ShareScope.RESTRICTED,
+                null,
                 null,
                 null,
                 null
@@ -105,6 +109,7 @@ public class File {
                 ShareScope.RESTRICTED,
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -115,20 +120,21 @@ public class File {
         this.fileSize = size;
     }
 
-    /** 하위 항목은 같은 {@code trashedAt}을 써야 {@code DirectoryCascader.purge}가 찾는다 */
     public void softDelete(LocalDateTime trashedAt) {
         this.status = FileStatus.TRASHED;
         this.trashedAt = trashedAt;
+        this.trashRootId = id;
     }
 
     public void restore() {
         this.status = FileStatus.UPLOADED;
         this.trashedAt = null;
+        this.trashRootId = null;
     }
 
-    /** 폴더보다 나중에 버린 항목은 같은 이름으로 다시 만든 폴더의 것이다 */
-    public boolean belongsToDirectoryTrashedAt(LocalDateTime directoryTrashedAt) {
-        return trashedAt == null || directoryTrashedAt == null || !trashedAt.isAfter(directoryTrashedAt);
+    /** 사용자가 직접 버린 항목이면 true, 상위 폴더에 딸려 버려졌으면 false */
+    public boolean isTrashRoot() {
+        return trashRootId == null || trashRootId.equals(id);
     }
 
     public boolean isRemoved() {
@@ -163,6 +169,10 @@ public class File {
 
     public void markTrashedAt(LocalDateTime trashedAt) {
         this.trashedAt = trashedAt;
+    }
+
+    public void markTrashRootId(UUID trashRootId) {
+        this.trashRootId = trashRootId;
     }
 
     public void markDeletedAt(LocalDateTime deletedAt) {

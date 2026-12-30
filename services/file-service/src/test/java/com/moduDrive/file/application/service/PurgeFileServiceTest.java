@@ -116,6 +116,25 @@ class PurgeFileServiceTest {
     }
 
     @Nested
+    @DisplayName("폴더에 딸려 버려진 항목일 때")
+    class WhenTheFileWasTrashedWithItsFolder {
+
+        @Test
+        void throwsTrashedWithParent() {
+            given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.TRASHED_WITH_PARENT))
+                    .given(fileAccessGuard).requireTrashRoot(any(File.class));
+
+            Throwable thrown = catchThrowable(() -> purgeFileService.purgeFile(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.TRASHED_WITH_PARENT);
+            then(filePurger).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
     @DisplayName("호출자에게 접근 권한이 없을 때")
     class WhenCallerLacksAccess {
 

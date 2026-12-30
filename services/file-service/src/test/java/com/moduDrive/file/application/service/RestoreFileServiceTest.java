@@ -19,7 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,14 +41,15 @@ class RestoreFileServiceTest {
     @Mock private SaveFilePort saveFilePort;
     @Mock private DirectoryCascader directoryCascader;
     @Mock private FileAccessGuard fileAccessGuard;
-    @Mock private TrashRoots trashRoots;
     @Mock private FavoriteEnricher favoriteEnricher;
     @InjectMocks private RestoreFileService restoreFileService;
 
     @BeforeEach
     void stubCollaborators() {
         lenient().when(favoriteEnricher.withFavorite(any(), any())).thenAnswer(inv -> inv.getArgument(1));
-        lenient().when(trashRoots.isRoot(any())).thenReturn(true);
+        lenient().when(fileAccessGuard.ancestorDirectories(any())).thenReturn(List.of(File.withId(
+                new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()), "docs", "/1",
+                new FileOwnerId(callerId), null, null, FileStatus.UPLOADED, true)));
     }
 
     private final UUID fileId = UUID.randomUUID();
@@ -84,19 +85,38 @@ class RestoreFileServiceTest {
     }
 
     @Nested
-    @DisplayName("상위 폴더가 휴지통에 있을 때")
-    class WhenTheParentFolderIsInTheTrash {
+    @DisplayName("폴더에 딸려 버려진 항목일 때")
+    class WhenTheFileWasTrashedWithItsFolder {
 
         @Test
-        void throwsParentInTrash() {
+        void throwsTrashedWithParent() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
-            given(trashRoots.isRoot(any(File.class))).willReturn(false);
+            willThrow(new BusinessException(FileExceptionCase.TRASHED_WITH_PARENT))
+                    .given(fileAccessGuard).requireTrashRoot(any(File.class));
 
             Throwable thrown = catchThrowable(() -> restoreFileService.restoreFile(command));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
-                    .isEqualTo(FileExceptionCase.PARENT_IN_TRASH);
+                    .isEqualTo(FileExceptionCase.TRASHED_WITH_PARENT);
+            then(saveFilePort).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
+    @DisplayName("원래 경로에 활성 폴더가 없을 때")
+    class WhenTheParentFolderIsNotActive {
+
+        @Test
+        void throwsParentNotFound() {
+            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            given(fileAccessGuard.ancestorDirectories(any())).willReturn(List.of());
+
+            Throwable thrown = catchThrowable(() -> restoreFileService.restoreFile(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.PARENT_NOT_FOUND);
             then(saveFilePort).shouldHaveNoInteractions();
         }
     }
@@ -107,15 +127,13 @@ class RestoreFileServiceTest {
 
         @Test
         void cascadesRestoreToDescendants() {
-            LocalDateTime trashedAt = LocalDateTime.of(2026, 10, 1, 9, 0);
-            File directory = makeFile(FileStatus.TRASHED, true);
-            directory.markTrashedAt(trashedAt);
-            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(directory));
+            given(findFilePort.lockById(command.getFileId()))
+                    .willReturn(Optional.of(makeFile(FileStatus.TRASHED, true)));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             restoreFileService.restoreFile(command);
 
-            then(directoryCascader).should().restore(any(), eq("/1/docs/report.pdf"), eq(trashedAt));
+            then(directoryCascader).should().restore(new FileId(fileId));
         }
     }
 

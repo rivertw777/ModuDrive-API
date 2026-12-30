@@ -7,7 +7,6 @@ import com.moduDrive.file.application.port.in.usecase.DeleteFileUseCase;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
-import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,13 +30,11 @@ class DeleteFileService implements DeleteFileUseCase {
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
         fileAccessGuard.requireActiveOwner(file, command.getCallerId());
 
-        // 하위 항목까지 같은 시각이어야 영구 삭제 때 함께 찾는다
-        LocalDateTime trashedAt = LocalDateTime.now();
-        file.softDelete(trashedAt);
+        file.softDelete(LocalDateTime.now());
         File saved = saveFilePort.saveFile(file);
 
         if (saved.isDirectory()) {
-            directoryCascader.softDelete(new NamespaceId(saved.getNamespaceId()), saved.fullPath(), trashedAt);
+            directoryCascader.softDelete(saved);
         }
     }
 }

@@ -98,7 +98,7 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
 
         entity.applyChanges(file.getName(), file.getPath(), file.getCurrentVersionId(), file.getFileSize(),
                 file.getStatus(), file.getAccessScope(), file.getLinkRole(),
-                file.getTrashedAt());
+                file.getTrashedAt(), file.getTrashRootId());
         return entity;
     }
 
@@ -157,18 +157,17 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
-    public void trashSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt) {
+    public void trashSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt, FileId rootId) {
         lockSubtree(namespaceId, prefix);
         fileRepository.trashSubtree(namespaceId.value(), prefix, escapeLikePattern(prefix), trashedAt,
-                LocalDateTime.now(), currentAuditor());
+                rootId.value(), LocalDateTime.now(), currentAuditor());
     }
 
     @Override
-    public void restoreSubtree(NamespaceId namespaceId, String prefix, LocalDateTime trashedAt) {
-        lockSubtree(namespaceId, prefix);
-
-        translateSlotConflict(() -> fileRepository.restoreSubtree(namespaceId.value(), prefix,
-                escapeLikePattern(prefix), trashedAt, LocalDateTime.now(), currentAuditor()));
+    public void restoreTrashedWith(FileId rootId) {
+        fileRepository.lockTrashedIdsWith(rootId.value());
+        translateSlotConflict(() -> fileRepository.restoreTrashedWith(
+                rootId.value(), LocalDateTime.now(), currentAuditor()));
     }
 
     @Override
@@ -367,10 +366,8 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
-    public List<File> lockTrashedByNamespaceIdAndPathStartingWith(NamespaceId namespaceId, String pathPrefix) {
-        return fileRepository
-                .lockTrashedSubtreeByNamespaceIdAndPathPrefix(namespaceId.value(), pathPrefix, escapeLikePattern(pathPrefix))
-                .stream()
+    public List<File> lockTrashedWith(FileId rootId) {
+        return fileRepository.lockTrashedWith(rootId.value()).stream()
                 .map(fileMapper::mapFileToDomain)
                 .toList();
     }
@@ -390,24 +387,9 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
-    public List<File> findTrashedNotPurged(NamespaceId namespaceId) {
+    public List<File> findTrashRoots(NamespaceId namespaceId) {
         return fileRepository
-                .findByNamespaceIdAndStatus(namespaceId.value(), FileStatus.TRASHED)
-                .stream()
-                .map(fileMapper::mapFileToDomain)
-                .toList();
-    }
-
-    @Override
-    public List<File> findTrashedDirectoriesAt(NamespaceId namespaceId, String fullPath) {
-        List<Slot> slots = new Location(namespaceId.value(), fullPath).ancestorSlots();
-        if (slots.isEmpty()) {
-            return List.of();
-        }
-        Slot slot = slots.getLast();
-        return fileRepository
-                .findByNamespaceIdAndPathAndNameAndStatusAndDirectoryTrue(
-                        slot.namespaceId(), slot.path(), slot.name(), FileStatus.TRASHED)
+                .findTrashRoots(namespaceId.value())
                 .stream()
                 .map(fileMapper::mapFileToDomain)
                 .toList();
@@ -432,9 +414,9 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
-    public List<File> findExpiredTrash(LocalDateTime cutoff) {
+    public List<File> findExpiredTrashRoots(LocalDateTime cutoff) {
         return fileRepository
-                .findByStatusAndTrashedAtBefore(FileStatus.TRASHED, cutoff)
+                .findExpiredTrashRoots(cutoff)
                 .stream()
                 .map(fileMapper::mapFileToDomain)
                 .toList();

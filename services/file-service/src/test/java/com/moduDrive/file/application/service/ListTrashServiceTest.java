@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -35,12 +36,7 @@ class ListTrashServiceTest {
     @Mock private FindNamespacePort findNamespacePort;
     @Mock private FindFilePort findFilePort;
     @Mock private FavoriteEnricher favoriteEnricher;
-    private ListTrashService listTrashService;
-
-    @BeforeEach
-    void setUp() {
-        listTrashService = new ListTrashService(findNamespacePort, findFilePort, new TrashRoots(findFilePort), favoriteEnricher);
-    }
+    @InjectMocks private ListTrashService listTrashService;
 
     @BeforeEach
     void passThroughFavoriteEnricher() {
@@ -65,30 +61,12 @@ class ListTrashServiceTest {
                     new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any())).willReturn(List.of(file));
+            given(findFilePort.findTrashRoots(any())).willReturn(List.of(file));
 
             List<File> result = listTrashService.listTrash(command);
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).getStatus()).isEqualTo(FileStatus.TRASHED);
-        }
-
-        @Test
-        void hidesDescendantsOfADeletedDirectory() {
-            // 폴더와 함께 버려진 하위 파일은 휴지통 최상위에 나오지 않아야 한다
-            File directory = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
-                    "폴더", "/1",
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, true);
-            File nestedFile = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
-                    "b.txt", "/1/폴더",
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
-
-            given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any())).willReturn(List.of(directory, nestedFile));
-
-            List<File> result = listTrashService.listTrash(command);
-
-            assertThat(result).containsExactly(directory);
         }
     }
 

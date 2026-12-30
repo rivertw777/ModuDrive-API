@@ -22,7 +22,6 @@ class ListTrashService implements ListTrashUseCase {
 
     private final FindNamespacePort findNamespacePort;
     private final FindFilePort findFilePort;
-    private final TrashRoots trashRoots;
     private final FavoriteEnricher favoriteEnricher;
 
     @Transactional(readOnly = true)
@@ -31,7 +30,7 @@ class ListTrashService implements ListTrashUseCase {
         Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
-        List<File> trashed = findFilePort.findTrashedNotPurged(new NamespaceId(namespace.getId()));
-        return favoriteEnricher.withFavorites(command.getCallerId(), trashRoots.rootsAmong(trashed));
+        return favoriteEnricher.withFavorites(command.getCallerId(),
+                findFilePort.findTrashRoots(new NamespaceId(namespace.getId())));
     }
 }

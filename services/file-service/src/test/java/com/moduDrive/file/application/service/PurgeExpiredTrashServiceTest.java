@@ -5,13 +5,12 @@ import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
@@ -19,7 +18,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -29,19 +27,14 @@ class PurgeExpiredTrashServiceTest {
 
     @Mock private FindFilePort findFilePort;
     @Mock private FilePurger filePurger;
-    private PurgeExpiredTrashService purgeExpiredTrashService;
-
-    @BeforeEach
-    void setUp() {
-        purgeExpiredTrashService = new PurgeExpiredTrashService(findFilePort, new TrashRoots(findFilePort), filePurger);
-    }
+    @InjectMocks private PurgeExpiredTrashService purgeExpiredTrashService;
 
     @Nested
     @DisplayName("30일 넘게 휴지통에 있는 파일이 여러 네임스페이스에 걸쳐 있을 때")
     class WhenExpiredFilesSpanNamespaces {
 
         @Test
-        void purgesOnlyTheRootsPerNamespace() {
+        void purgesEveryExpiredRoot() {
             UUID namespaceA = UUID.randomUUID();
             UUID namespaceB = UUID.randomUUID();
 
@@ -51,15 +44,12 @@ class PurgeExpiredTrashServiceTest {
             File directoryInA = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceA),
                     "폴더", "/1",
                     new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, true);
-            File nestedFileInA = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceA),
-                    "b.txt", "/1/폴더",
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
             File fileInB = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceB),
                     "stale.png", "/2",
                     new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
 
-            given(findFilePort.findExpiredTrash(any(LocalDateTime.class)))
-                    .willReturn(List.of(fileInA, directoryInA, nestedFileInA, fileInB));
+            given(findFilePort.findExpiredTrashRoots(any(LocalDateTime.class)))
+                    .willReturn(List.of(fileInA, directoryInA, fileInB));
 
             purgeExpiredTrashService.purgeExpiredTrash();
 
@@ -67,7 +57,6 @@ class PurgeExpiredTrashServiceTest {
             then(filePurger).should().purgeRoot(fileInA, null);
             then(filePurger).should().purgeRoot(directoryInA, null);
             then(filePurger).should().purgeRoot(fileInB, null);
-            then(filePurger).should(Mockito.never()).purgeRoot(eq(nestedFileInA), any());
         }
     }
 
@@ -86,7 +75,7 @@ class PurgeExpiredTrashServiceTest {
                     "fine.pdf", "/2",
                     new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.TRASHED, false);
 
-            given(findFilePort.findExpiredTrash(any(LocalDateTime.class)))
+            given(findFilePort.findExpiredTrashRoots(any(LocalDateTime.class)))
                     .willReturn(List.of(failing, ok));
             willThrow(new RuntimeException("storage-service unreachable")).given(filePurger).purgeRoot(failing, null);
 
@@ -102,7 +91,7 @@ class PurgeExpiredTrashServiceTest {
 
         @Test
         void doesNothing() {
-            given(findFilePort.findExpiredTrash(any(LocalDateTime.class)))
+            given(findFilePort.findExpiredTrashRoots(any(LocalDateTime.class)))
                     .willReturn(List.of());
 
             purgeExpiredTrashService.purgeExpiredTrash();

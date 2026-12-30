@@ -14,7 +14,6 @@ import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -24,7 +23,6 @@ class EmptyTrashService implements EmptyTrashUseCase {
 
     private final FindNamespacePort findNamespacePort;
     private final FindFilePort findFilePort;
-    private final TrashRoots trashRoots;
     private final FilePurger filePurger;
 
     // 휴지통 항목마다 따로 커밋하도록 @Transactional을 붙이지 않는다
@@ -33,9 +31,9 @@ class EmptyTrashService implements EmptyTrashUseCase {
         Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
-        List<File> trashed = findFilePort.findTrashedNotPurged(new NamespaceId(namespace.getId()));
         UUID callerId = command.getCallerId().value();
-        trashRoots.rootsAmong(trashed).forEach(root -> purgeRootSkippingFailures(root, callerId));
+        findFilePort.findTrashRoots(new NamespaceId(namespace.getId()))
+                .forEach(root -> purgeRootSkippingFailures(root, callerId));
     }
 
     private void purgeRootSkippingFailures(File root, UUID deletedBy) {

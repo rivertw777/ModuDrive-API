@@ -28,6 +28,7 @@ class PurgeFileService implements PurgeFileUseCase {
         if (file.getStatus() != FileStatus.TRASHED) {
             throw new BusinessException(FileExceptionCase.FILE_NOT_DELETED);
         }
+        fileAccessGuard.requireTrashRoot(file);
 
         filePurger.purgeRoot(file, command.getCallerId().value());
     }

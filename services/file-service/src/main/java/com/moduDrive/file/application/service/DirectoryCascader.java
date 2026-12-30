@@ -4,12 +4,12 @@ import com.moduDrive.file.application.port.out.ExtendStatementTimeoutPort;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.ReleaseBlocksPort;
 import com.moduDrive.file.application.port.out.SaveFilePort;
+import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,24 +30,21 @@ class DirectoryCascader {
         saveFilePort.moveSubtree(namespaceId, oldPrefix, newPrefix);
     }
 
-    /** 하위 항목은 폴더와 같은 {@code trashedAt}을 가져야 {@link #restore}와 {@link #purge}가 찾는다 */
-    void softDelete(NamespaceId namespaceId, String directoryFullPath, LocalDateTime trashedAt) {
+    void softDelete(File directory) {
         extendStatementTimeoutPort.extendStatementTimeout();
-        saveFilePort.trashSubtree(namespaceId, directoryFullPath, trashedAt);
+        saveFilePort.trashSubtree(new NamespaceId(directory.getNamespaceId()), directory.fullPath(),
+                directory.getTrashedAt(), new FileId(directory.getId()));
     }
 
-    /** 폴더와 함께 버려진 항목만 되살린다 */
-    void restore(NamespaceId namespaceId, String directoryFullPath, LocalDateTime trashedAt) {
+    void restore(FileId rootId) {
         extendStatementTimeoutPort.extendStatementTimeout();
-        saveFilePort.restoreSubtree(namespaceId, directoryFullPath, trashedAt);
+        saveFilePort.restoreTrashedWith(rootId);
     }
 
-    /** {@code rootTrashedAt}으로 같은 경로에서 나중에 버려진 다른 폴더의 하위 항목과 구분한다 */
-    void purge(NamespaceId namespaceId, String directoryFullPath, LocalDateTime rootTrashedAt, UUID deletedBy) {
+    void purge(FileId rootId, UUID deletedBy) {
         extendStatementTimeoutPort.extendStatementTimeout();
 
-        List<FileId> purged = findFilePort.lockTrashedByNamespaceIdAndPathStartingWith(namespaceId, directoryFullPath).stream()
-                .filter(descendant -> descendant.belongsToDirectoryTrashedAt(rootTrashedAt))
+        List<FileId> purged = findFilePort.lockTrashedWith(rootId).stream()
                 .map(descendant -> new FileId(descendant.getId()))
                 .toList();
         // purgeFiles가 버전을 지우면 블록을 찾을 수 없다

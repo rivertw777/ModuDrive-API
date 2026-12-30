@@ -7,13 +7,11 @@ import com.moduDrive.file.application.port.in.usecase.RestoreFileUseCase;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileStatus;
-import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
 
 @UseCase
 @RequiredArgsConstructor
@@ -23,7 +21,6 @@ class RestoreFileService implements RestoreFileUseCase {
     private final SaveFilePort saveFilePort;
     private final DirectoryCascader directoryCascader;
     private final FileAccessGuard fileAccessGuard;
-    private final TrashRoots trashRoots;
     private final FavoriteEnricher favoriteEnricher;
 
     @Transactional
@@ -40,18 +37,23 @@ class RestoreFileService implements RestoreFileUseCase {
         if (file.getStatus() != FileStatus.TRASHED) {
             throw new BusinessException(FileExceptionCase.FILE_NOT_DELETED);
         }
-        if (!trashRoots.isRoot(file)) {
-            throw new BusinessException(FileExceptionCase.PARENT_IN_TRASH);
+        fileAccessGuard.requireTrashRoot(file);
+        if (!isParentActive(file)) {
+            throw new BusinessException(FileExceptionCase.PARENT_NOT_FOUND);
         }
 
-        LocalDateTime trashedAt = file.getTrashedAt();
         file.restore();
         File saved = saveFilePort.saveFile(file);
 
         if (saved.isDirectory()) {
-            directoryCascader.restore(new NamespaceId(saved.getNamespaceId()), saved.fullPath(), trashedAt);
+            directoryCascader.restore(new FileId(saved.getId()));
         }
 
         return favoriteEnricher.withFavorite(command.getCallerId(), saved);
+    }
+
+    private boolean isParentActive(File file) {
+        return "/".equals(file.getPath()) || fileAccessGuard.ancestorDirectories(file).stream()
+                .anyMatch(ancestor -> ancestor.fullPath().equals(file.getPath()));
     }
 }

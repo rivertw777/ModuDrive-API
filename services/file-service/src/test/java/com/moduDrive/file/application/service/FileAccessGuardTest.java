@@ -24,6 +24,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -241,6 +242,33 @@ class FileAccessGuardTest {
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
                     .isEqualTo(FileExceptionCase.FILE_ACCESS_DENIED);
+        }
+    }
+
+    @Nested
+    @DisplayName("requireTrashRoot 는")
+    class RequireTrashRoot {
+
+        private File trashedUnder(UUID rootId) {
+            File file = file(UUID.randomUUID(), "/a");
+            file.softDelete(LocalDateTime.now());
+            if (rootId != null) file.markTrashRootId(rootId);
+            return file;
+        }
+
+        @Test
+        void passesForAnItemTrashedOnItsOwn() {
+            assertThatCode(() -> fileAccessGuard.requireTrashRoot(trashedUnder(null))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("폴더에 딸려 버려진 항목은 거부한다")
+        void rejectsAnItemTrashedWithItsFolder() {
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requireTrashRoot(trashedUnder(UUID.randomUUID())));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.TRASHED_WITH_PARENT);
         }
     }
 

@@ -78,21 +78,16 @@ class DeleteFileServiceTest {
     class WhenFileIsDirectory {
 
         @Test
-        void cascadesSoftDeleteWithTheSameTrashedAtAsTheRoot() {
-            given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
+        void cascadesToTheSubtreeOfTheTrashedDirectory() {
+            File directory = makeFile(FileStatus.UPLOADED, true);
+            given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(directory));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             deleteFileService.deleteFile(command);
 
-            org.mockito.ArgumentCaptor<File> rootSaved = org.mockito.ArgumentCaptor.forClass(File.class);
-            org.mockito.ArgumentCaptor<java.time.LocalDateTime> cascadeTrashedAt =
-                    org.mockito.ArgumentCaptor.forClass(java.time.LocalDateTime.class);
-            then(saveFilePort).should().saveFile(rootSaved.capture());
-            then(directoryCascader).should()
-                    .softDelete(any(), eq("/1/docs/report.pdf"), cascadeTrashedAt.capture());
-            // 하위까지 같은 시각이어야 DirectoryCascader.purge가 같은 경로의 나중 파일과 구분한다
-            assertThat(cascadeTrashedAt.getValue()).isEqualTo(rootSaved.getValue().getTrashedAt());
+            assertThat(directory.isTrashRoot()).isTrue();
+            assertThat(directory.getTrashRootId()).isEqualTo(fileId);
+            then(directoryCascader).should().softDelete(directory);
         }
     }
 
