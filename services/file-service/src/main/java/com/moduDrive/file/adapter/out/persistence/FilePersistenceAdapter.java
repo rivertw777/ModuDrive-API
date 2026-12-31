@@ -294,6 +294,13 @@ class FilePersistenceAdapter implements SaveFilePort, FindFilePort, SaveFileVers
     }
 
     @Override
+    public Optional<File> shareLockActiveByNamespaceIdAndPathAndName(NamespaceId namespaceId, String path, String name) {
+        return fileRepository
+                .shareLockByNamespaceIdAndPathAndNameAndStatusNotIn(namespaceId.value(), path, name, FileStatus.REMOVED)
+                .map(fileMapper::mapFileToDomain);
+    }
+
+    @Override
     public List<File> lockActiveByNamespaceIdAndPathAndNames(NamespaceId namespaceId, String path, Collection<String> names) {
         if (names.isEmpty()) {
             return List.of();

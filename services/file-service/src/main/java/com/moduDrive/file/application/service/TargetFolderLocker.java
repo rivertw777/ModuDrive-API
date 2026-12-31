@@ -25,7 +25,7 @@ class TargetFolderLocker {
         }
         String parent = "/";
         for (String name : target.value().substring(1).split("/")) {
-            findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, parent, name)
+            findFilePort.shareLockActiveByNamespaceIdAndPathAndName(namespaceId, parent, name)
                     .filter(File::isDirectory)
                     .orElseThrow(() -> new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND));
             parent = FilePath.child(parent, name);

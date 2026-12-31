@@ -90,8 +90,7 @@ class TargetFolderConcurrencyTest {
         saved("B", "/A", true);
         UUID file = saved("x.pdf", "/", false);
 
-        Throwable thrown = whileTrashing(top, () -> moveFileUseCase.moveFile(
-                new MoveFileCommand(new FileId(file), caller, new FilePath("/A/B"))));
+        Throwable thrown = whileTrashing(top, () -> move(file, "/A/B"));
 
         assertFails(thrown, FileExceptionCase.DIRECTORY_NOT_FOUND);
         assertThat(find(file).fullPath()).isEqualTo("/x.pdf");
@@ -130,13 +129,32 @@ class TargetFolderConcurrencyTest {
         saved("B", "/A", true);
         UUID file = saved("x.pdf", "/", false);
 
-        moveFileUseCase.moveFile(new MoveFileCommand(new FileId(file), caller, new FilePath("/A/B")));
+        move(file, "/A/B");
         createDirectoryUseCase.createDirectory(
                 new CreateDirectoryCommand(caller, new FileName("new"), new FilePath("/A/B")));
         deleteFileUseCase.deleteFile(new DeleteFileCommand(new FileId(file), caller));
         restoreFileUseCase.restoreFile(new RestoreFileCommand(new FileId(file), caller));
 
         assertThat(activeUnder("/A/B")).extracting(File::getName).containsExactlyInAnyOrder("x.pdf", "new");
+    }
+
+    @Test
+    @DisplayName("같은 폴더로 옮기는 다른 요청이 끝나길 기다리지 않는다")
+    void movesIntoTheSameFolderTogether() {
+        saved("A", "/", true);
+        UUID first = saved("x.pdf", "/", false);
+        UUID second = saved("y.pdf", "/", false);
+
+        tx().executeWithoutResult(status -> {
+            move(first, "/A");
+            assertThat(CompletableFuture.runAsync(() -> move(second, "/A"))).succeedsWithin(2, TimeUnit.SECONDS);
+        });
+
+        assertThat(activeUnder("/A")).extracting(File::getName).containsExactlyInAnyOrder("x.pdf", "y.pdf");
+    }
+
+    private void move(UUID file, String path) {
+        moveFileUseCase.moveFile(new MoveFileCommand(new FileId(file), caller, new FilePath(path)));
     }
 
     /** 휴지통 이동이 아직 커밋되지 않은 동안 요청을 시작한다 */

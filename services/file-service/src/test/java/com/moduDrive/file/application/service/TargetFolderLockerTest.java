@@ -42,16 +42,16 @@ class TargetFolderLockerTest {
 
         @Test
         void locksFromTheTopDown() {
-            given(findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a"))
+            given(findFilePort.shareLockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a"))
                     .willReturn(Optional.of(item("a", "/", true)));
-            given(findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, "/a", "b"))
+            given(findFilePort.shareLockActiveByNamespaceIdAndPathAndName(namespaceId, "/a", "b"))
                     .willReturn(Optional.of(item("b", "/a", true)));
 
             targetFolderLocker.lock(namespaceId, new FilePath("/a/b"));
 
             InOrder order = inOrder(findFilePort);
-            then(findFilePort).should(order).lockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a");
-            then(findFilePort).should(order).lockActiveByNamespaceIdAndPathAndName(namespaceId, "/a", "b");
+            then(findFilePort).should(order).shareLockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a");
+            then(findFilePort).should(order).shareLockActiveByNamespaceIdAndPathAndName(namespaceId, "/a", "b");
         }
 
         @Test
@@ -68,7 +68,7 @@ class TargetFolderLockerTest {
 
         @Test
         void rejectsAMissingFolder() {
-            given(findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a"))
+            given(findFilePort.shareLockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a"))
                     .willReturn(Optional.empty());
 
             assertDirectoryNotFound("/a/b");
@@ -76,7 +76,7 @@ class TargetFolderLockerTest {
 
         @Test
         void rejectsAFile() {
-            given(findFilePort.lockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a"))
+            given(findFilePort.shareLockActiveByNamespaceIdAndPathAndName(namespaceId, "/", "a"))
                     .willReturn(Optional.of(item("a", "/", false)));
 
             assertDirectoryNotFound("/a");
