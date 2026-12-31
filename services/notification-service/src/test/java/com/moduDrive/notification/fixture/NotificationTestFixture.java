@@ -1,15 +1,10 @@
 package com.moduDrive.notification.fixture;
 
 import com.moduDrive.notification.domain.model.Notification;
-import com.moduDrive.notification.domain.model.Notification.NotificationDirectory;
 import com.moduDrive.notification.domain.model.Notification.NotificationEventId;
 import com.moduDrive.notification.domain.model.Notification.NotificationFileId;
-import com.moduDrive.notification.domain.model.Notification.NotificationFileName;
 import com.moduDrive.notification.domain.model.Notification.NotificationId;
 import com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
-import com.moduDrive.notification.domain.model.Notification.NotificationRole;
-import com.moduDrive.notification.domain.model.Notification.NotificationSharerEmail;
-import com.moduDrive.notification.domain.model.Notification.NotificationSharerName;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -37,11 +32,11 @@ public final class NotificationTestFixture {
                 new NotificationEventId(UUID.randomUUID()),
                 new NotificationRecipientId(recipientId),
                 new NotificationFileId(UUID.randomUUID()),
-                new NotificationFileName("report.pdf"),
-                new NotificationRole("EDITOR"),
-                new NotificationDirectory(false),
-                new NotificationSharerName(SHARER_NAME),
-                new NotificationSharerEmail(SHARER_EMAIL),
+                "report.pdf",
+                "EDITOR",
+                false,
+                SHARER_NAME,
+                SHARER_EMAIL,
                 readAt,
                 CREATED_AT);
     }

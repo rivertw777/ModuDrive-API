@@ -5,6 +5,7 @@ import com.moduDrive.storage.application.port.in.command.PublicDownloadFileComma
 import com.moduDrive.storage.application.port.out.DownloadQuotaPort;
 import com.moduDrive.storage.application.port.out.GetFileVersionPort;
 import com.moduDrive.storage.application.port.out.RetrieveBlocksPort;
+import com.moduDrive.storage.domain.vo.PublicFileId;
 import com.moduDrive.storage.exception.StorageExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,11 +46,11 @@ class PublicDownloadFileServiceTest {
     private final String key = UUID.randomUUID().toString();
 
     private PublicDownloadFileCommand command() {
-        return new PublicDownloadFileCommand(fileId, key);
+        return new PublicDownloadFileCommand(new PublicFileId(fileId), key);
     }
 
     private PublicDownloadFileCommand keylessCommand() {
-        return new PublicDownloadFileCommand(fileId, null);
+        return new PublicDownloadFileCommand(new PublicFileId(fileId), null);
     }
 
     @Nested
@@ -86,6 +87,18 @@ class PublicDownloadFileServiceTest {
                     .isEqualTo(StorageExceptionCase.FILE_NOT_FOUND_IN_STORAGE);
             then(retrieveBlocksPort).shouldHaveNoInteractions();
         }
+
+        @Test
+        @DisplayName("형식이 틀린 파일 id로 구간을 요청해도 없는 파일로 답한다")
+        void answersNotFoundForAMalformedFileIdOnARangeRequest() {
+            willThrow(new BusinessException(StorageExceptionCase.FILE_NOT_FOUND_IN_STORAGE))
+                    .given(getFileVersionPort).getPublicVersion("not-a-uuid", null);
+
+            Throwable thrown = catchThrowable(() -> publicDownloadFileService.viewPublicRange(
+                    new PublicDownloadFileCommand(new PublicFileId("not-a-uuid"), null), 0, null));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class);
+        }
     }
 
     @Nested
@@ -111,7 +124,8 @@ class PublicDownloadFileServiceTest {
                     .willReturn(new GetFileVersionPort.VersionLocation("files/abc/xyz", keys(1), 0));
             given(retrieveBlocksPort.retrieveBlocks(anyList())).willReturn(List.of("data".getBytes()));
 
-            publicDownloadFileService.downloadPublic(new PublicDownloadFileCommand(fileId, null));
+            publicDownloadFileService.downloadPublic(new PublicDownloadFileCommand(
+                    new PublicFileId(fileId), null));
 
             then(downloadQuotaPort).should().checkWithinQuota("public:" + fileId, "files/abc/xyz");
             then(downloadQuotaPort).should().recordUsage("public:" + fileId, "files/abc/xyz", 4L);
@@ -161,7 +175,8 @@ class PublicDownloadFileServiceTest {
             given(retrieveBlocksPort.retrieveBlocks(anyList()))
                     .willReturn(List.of("hello ".getBytes(), "world".getBytes()));
 
-            publicDownloadFileService.downloadPublic(new PublicDownloadFileCommand(fileId, ""));
+            publicDownloadFileService.downloadPublic(new PublicDownloadFileCommand(
+                    new PublicFileId(fileId), ""));
 
             then(downloadQuotaPort).should().checkWithinQuota("public:" + fileId, "files/abc/xyz");
             then(downloadQuotaPort).should().recordUsage(eq("public:" + fileId), eq("files/abc/xyz"), anyLong());
@@ -183,7 +198,8 @@ class PublicDownloadFileServiceTest {
             given(retrieveBlocksPort.retrieveBlocks(anyList()))
                     .willReturn(List.of("hello ".getBytes(), "world".getBytes()));
 
-            publicDownloadFileService.downloadPublic(new PublicDownloadFileCommand(fileId, someUnrelatedKey));
+            publicDownloadFileService.downloadPublic(new PublicDownloadFileCommand(
+                    new PublicFileId(fileId), someUnrelatedKey));
 
             then(downloadQuotaPort).should().checkWithinQuota("public:" + fileId, "files/abc/xyz");
         }

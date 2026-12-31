@@ -1,21 +1,32 @@
 package com.moduDrive.storage.application.port.in.command;
 
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.storage.domain.vo.BlockOwnerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
+
 
 @Getter
-public class PurgeBlocksCommand {
+@EqualsAndHashCode(callSuper = false)
+public class PurgeBlocksCommand extends SelfValidating<PurgeBlocksCommand> {
 
-    private final UUID ownerId;
+    @NotNull
+    private final BlockOwnerId ownerId;
+
+    @NotNull
     private final List<String> hashes;
+
+    @NotNull
     private final Instant decidedAt;
 
-    public PurgeBlocksCommand(UUID ownerId, List<String> hashes, Instant decidedAt) {
+    public PurgeBlocksCommand(BlockOwnerId ownerId, List<String> hashes, Instant decidedAt) {
         this.ownerId = ownerId;
         this.hashes = List.copyOf(hashes);
         this.decidedAt = decidedAt;
+        this.validateSelf();
     }
 }

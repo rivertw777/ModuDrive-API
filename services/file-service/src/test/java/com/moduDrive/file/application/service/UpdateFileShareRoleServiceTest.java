@@ -10,7 +10,9 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -23,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,20 +47,20 @@ class UpdateFileShareRoleServiceTest {
     private final UUID shareId = UUID.randomUUID();
     private final UUID ownerId = UUID.randomUUID();
     private final UpdateFileShareRoleCommand command =
-            new UpdateFileShareRoleCommand(fileId, shareId, ownerId, Role.EDITOR);
+            new UpdateFileShareRoleCommand(
+                    new FileId(fileId), new FileShareId(shareId), new CallerId(ownerId),
+                    new FileShareRole(Role.EDITOR));
 
-    private final File file = File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-            new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(ownerId),
-            null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+    private final File file = File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+            "report.pdf", "/1", new FileOwnerId(ownerId),
+            null, null, FileStatus.UPLOADED, false);
 
     private FileShare share(UUID belongsToFileId) {
         return share(belongsToFileId, Role.VIEWER);
     }
 
     private FileShare share(UUID belongsToFileId, Role role) {
-        return FileShare.withId(new FileShareId(shareId), new FileShareFileId(belongsToFileId),
-                new FileShareOwnerId(ownerId), new FileShareSharedWithUserId(UUID.randomUUID()),
-                new FileShareRole(role));
+        return aShare(shareId, belongsToFileId, ownerId, UUID.randomUUID(), role);
     }
 
     @Nested
@@ -120,7 +123,7 @@ class UpdateFileShareRoleServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(ownerId));
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(ownerId)));
 
             Throwable thrown = catchThrowable(() -> updateFileShareRoleService.updateFileShareRole(command));
 

@@ -7,6 +7,7 @@ import com.moduDrive.file.application.port.in.usecase.GetPublicFileUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,9 +46,9 @@ class GetPublicFileControllerTest {
 
         @Test
         void returnsReadOnlyViewWithoutAuthenticationAndWithoutInternalIds() throws Exception {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(UUID.randomUUID()),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1", new FileOwnerId(UUID.randomUUID()),
+                    null, null, FileStatus.UPLOADED, false);
             given(getPublicFileUseCase.getPublicFile(any(GetPublicFileCommand.class))).willReturn(file);
 
             mockMvc.perform(get("/api/v1/files/public/{fileId}", FILE_ID).param("key", KEY.toString()))
@@ -61,16 +62,16 @@ class GetPublicFileControllerTest {
         @Test
         void bindsTheFileIdFromThePathAndTheKeyFromTheQueryStringIntoTheCommand() throws Exception {
             given(getPublicFileUseCase.getPublicFile(any(GetPublicFileCommand.class)))
-                    .willReturn(File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                            new FileName("f.txt"), new FilePath("/1"), new FileOwnerId(UUID.randomUUID()),
-                            null, null, FileStatus.UPLOADED, new FileIsDirectory(false)));
+                    .willReturn(File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                            "f.txt", "/1", new FileOwnerId(UUID.randomUUID()),
+                            null, null, FileStatus.UPLOADED, false));
 
             mockMvc.perform(get("/api/v1/files/public/{fileId}", FILE_ID).param("key", KEY.toString()))
                     .andExpect(status().isOk());
 
             ArgumentCaptor<GetPublicFileCommand> captor = ArgumentCaptor.forClass(GetPublicFileCommand.class);
             then(getPublicFileUseCase).should().getPublicFile(captor.capture());
-            assertThat(captor.getValue().getFileId()).isEqualTo(FILE_ID.toString());
+            assertThat(captor.getValue().getFileId().value()).isEqualTo(FILE_ID.toString());
             assertThat(captor.getValue().getKey()).isEqualTo(KEY.toString());
         }
     }

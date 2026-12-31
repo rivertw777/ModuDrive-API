@@ -7,7 +7,10 @@ import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.MemberId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -41,9 +44,9 @@ class UpdateFileFavoriteServiceTest {
     private final UUID otherOwnerId = UUID.randomUUID();
 
     private File fileOwnedBy(UUID ownerId) {
-        return File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
-                new FileOwnerId(ownerId), null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+        return File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1/docs",
+                new FileOwnerId(ownerId), null, null, FileStatus.UPLOADED, false);
     }
 
     @Nested
@@ -52,24 +55,26 @@ class UpdateFileFavoriteServiceTest {
 
         @Test
         void writesAFileFavoriteRowWithoutTouchingTheFile() {
-            var command = new UpdateFileFavoriteCommand(fileId, callerId, true);
+            var command = new UpdateFileFavoriteCommand(
+                    new FileId(fileId), new CallerId(callerId), true);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(fileOwnedBy(callerId)));
 
             File result = updateFileFavoriteService.updateFavorite(command);
 
-            then(fileFavoritePort).should().favorite(callerId, fileId);
+            then(fileFavoritePort).should().favorite(new MemberId(callerId), new FileId(fileId));
             then(fileAccessGuard).shouldHaveNoInteractions();
             assertThat(result.isFavorite()).isTrue();
         }
 
         @Test
         void removesTheFileFavoriteRowWhenUnstarring() {
-            var command = new UpdateFileFavoriteCommand(fileId, callerId, false);
+            var command = new UpdateFileFavoriteCommand(
+                    new FileId(fileId), new CallerId(callerId), false);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(fileOwnedBy(callerId)));
 
             File result = updateFileFavoriteService.updateFavorite(command);
 
-            then(fileFavoritePort).should().unfavorite(callerId, fileId);
+            then(fileFavoritePort).should().unfavorite(new MemberId(callerId), new FileId(fileId));
             assertThat(result.isFavorite()).isFalse();
         }
     }
@@ -80,22 +85,24 @@ class UpdateFileFavoriteServiceTest {
 
         @Test
         void requiresReadPermissionThenWritesAPerUserFavorite() {
-            var command = new UpdateFileFavoriteCommand(fileId, callerId, true);
+            var command = new UpdateFileFavoriteCommand(
+                    new FileId(fileId), new CallerId(callerId), true);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(fileOwnedBy(otherOwnerId)));
 
             File result = updateFileFavoriteService.updateFavorite(command);
 
-            then(fileAccessGuard).should().requirePermission(any(File.class), eq(callerId), eq(Permission.READ));
-            then(fileFavoritePort).should().favorite(callerId, fileId);
+            then(fileAccessGuard).should().requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ));
+            then(fileFavoritePort).should().favorite(new MemberId(callerId), new FileId(fileId));
             assertThat(result.isFavorite()).isTrue();
         }
 
         @Test
         void throwsFileAccessDeniedWhenCallerCannotReadTheFile() {
-            var command = new UpdateFileFavoriteCommand(fileId, callerId, true);
+            var command = new UpdateFileFavoriteCommand(
+                    new FileId(fileId), new CallerId(callerId), true);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(fileOwnedBy(otherOwnerId)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requirePermission(any(File.class), eq(callerId), eq(Permission.READ));
+                    .given(fileAccessGuard).requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ));
 
             Throwable thrown = catchThrowable(() -> updateFileFavoriteService.updateFavorite(command));
 
@@ -112,7 +119,8 @@ class UpdateFileFavoriteServiceTest {
 
         @Test
         void throwsFileNotFound() {
-            var command = new UpdateFileFavoriteCommand(fileId, callerId, true);
+            var command = new UpdateFileFavoriteCommand(
+                    new FileId(fileId), new CallerId(callerId), true);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.empty());
 
             Throwable thrown = catchThrowable(() -> updateFileFavoriteService.updateFavorite(command));

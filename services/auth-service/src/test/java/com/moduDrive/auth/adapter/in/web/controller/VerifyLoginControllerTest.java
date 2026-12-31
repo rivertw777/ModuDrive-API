@@ -6,6 +6,7 @@ import com.moduDrive.auth.domain.model.LoginResult;
 import com.moduDrive.auth.domain.vo.DeviceId;
 import com.moduDrive.auth.domain.vo.LoginChallengeId;
 import com.moduDrive.auth.domain.vo.SessionId;
+import com.moduDrive.auth.domain.vo.VerificationCode;
 import com.moduDrive.auth.exception.AuthExceptionCase;
 import com.moduDrive.common.api.auth.SessionCookie;
 import com.moduDrive.common.core.exception.BusinessException;
@@ -64,7 +65,8 @@ class VerifyLoginControllerTest {
                     .andExpect(cookie().maxAge(SessionCookie.LOGIN_CHALLENGE_NAME, 0));
 
             then(verifyLoginUseCase).should().verifyLogin(new VerifyLoginCommand(
-                    new LoginChallengeId("challenge-id"), "042917", null, new SessionId("old-session-id")));
+                    new LoginChallengeId("challenge-id"), new VerificationCode("042917"), null,
+                    new SessionId("old-session-id")));
         }
     }
 

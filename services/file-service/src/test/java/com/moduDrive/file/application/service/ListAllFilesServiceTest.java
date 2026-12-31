@@ -9,6 +9,7 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,9 +46,9 @@ class ListAllFilesServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final ListAllFilesCommand command = new ListAllFilesCommand(userId);
+    private final ListAllFilesCommand command = new ListAllFilesCommand(new CallerId(userId));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"), new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1", TEST_QUOTA_BYTES, 0L);
 
     @Nested
     @DisplayName("네임스페이스가 존재할 때")
@@ -55,12 +56,12 @@ class ListAllFilesServiceTest {
 
         @Test
         void returnsAllFiles() {
-            File image = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("photo.png"), new FilePath("/1"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
-            File document = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("report.pdf"), new FilePath("/1"),
-                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File image = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "photo.png", "/1",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, false);
+            File document = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "report.pdf", "/1",
+                    new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
             given(findFilePort.findByNamespaceId(any())).willReturn(List.of(image, document));

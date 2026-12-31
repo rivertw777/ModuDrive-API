@@ -52,12 +52,12 @@ class MemberPersistenceAdapter implements
 
     @Override
     public boolean existsByEmail(MemberEmail memberEmail) {
-        return springDataMemberRepository.existsByEmail(memberEmail.emailValue());
+        return springDataMemberRepository.existsByEmail(memberEmail.value());
     }
 
     @Override
     public Member findMemberByEmail(MemberEmail memberEmail) {
-        MemberJpaEntity entity = springDataMemberRepository.findByEmail(memberEmail.emailValue())
+        MemberJpaEntity entity = springDataMemberRepository.findByEmail(memberEmail.value())
                 .orElseThrow(() -> new BusinessException(MemberExceptionCase.MEMBER_NOT_FOUND));
 
         return memberMapper.mapToDomainEntity(entity);
@@ -65,7 +65,7 @@ class MemberPersistenceAdapter implements
 
     @Override
     public Member findMemberById(MemberId memberId) {
-        MemberJpaEntity entity = springDataMemberRepository.findById(memberId.idValue())
+        MemberJpaEntity entity = springDataMemberRepository.findById(memberId.value())
                 .orElseThrow(() -> new BusinessException(MemberExceptionCase.MEMBER_NOT_FOUND));
 
         return memberMapper.mapToDomainEntity(entity);
@@ -73,7 +73,7 @@ class MemberPersistenceAdapter implements
 
     @Override
     public List<Member> findMembersByIds(List<MemberId> memberIds) {
-        return springDataMemberRepository.findByIdIn(memberIds.stream().map(MemberId::idValue).toList()).stream()
+        return springDataMemberRepository.findByIdIn(memberIds.stream().map(MemberId::value).toList()).stream()
                 .map(memberMapper::mapToDomainEntity)
                 .toList();
     }

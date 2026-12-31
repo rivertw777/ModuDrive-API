@@ -6,7 +6,6 @@ import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileStatus;
-import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -35,7 +34,7 @@ class FilePurger {
             return;
         }
         if (root.isDirectory()) {
-            directoryCascader.purge(new NamespaceId(root.getNamespaceId()), root.fullPath(), root.getTrashedAt(), deletedBy);
+            directoryCascader.purge(new FileId(root.getId()), deletedBy);
         } else {
             // purgeFile이 버전을 지우면 블록을 찾을 수 없다
             releaseBlocksPort.releaseBlocksOfFiles(List.of(root.getId()));

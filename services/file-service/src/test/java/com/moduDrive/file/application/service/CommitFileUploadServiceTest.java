@@ -5,8 +5,8 @@ import com.moduDrive.common.core.exception.ExceptionCase;
 import com.moduDrive.common.infrastructure.resilience4j.CircuitBreakerExceptionCase;
 import com.moduDrive.file.application.port.in.command.CommitDirectoryCommand;
 import com.moduDrive.file.application.port.in.command.CommitFileUploadCommand;
-import com.moduDrive.file.application.port.in.usecase.CommitFileUploadUseCase.DirectoryResult;
 import com.moduDrive.file.application.port.in.usecase.CommitFileUploadUseCase.CommitResult;
+import com.moduDrive.file.application.port.in.usecase.CommitFileUploadUseCase.DirectoryResult;
 import com.moduDrive.file.application.port.out.FindCommittedBlocksPort;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindFileVersionsPort;
@@ -22,12 +22,13 @@ import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.FileVersion;
+import com.moduDrive.file.domain.model.FileVersion.FileVersionHashes;
+import com.moduDrive.file.domain.model.FileVersion.FileVersionUploadId;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
-import com.moduDrive.file.domain.model.Namespace.NamespaceQuotaBytes;
-import com.moduDrive.file.domain.model.Namespace.NamespaceUsedBytes;
-import com.moduDrive.file.domain.model.Namespace.NamespaceRootPath;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.UploadName;
 import com.moduDrive.file.exception.FileExceptionCase;
 import com.moduDrive.file.fixture.FileVersionTestFixture;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,18 +92,20 @@ class CommitFileUploadServiceTest {
     private final UUID ownerId = FileVersionTestFixture.OWNER_ID;
     private final UUID uploadId = UUID.randomUUID();
     private final Namespace namespace = Namespace.withId(new NamespaceId(UUID.randomUUID()),
-            new NamespaceUserId(ownerId), new NamespaceRootPath("/"), new NamespaceQuotaBytes(21474836480L));
+            new NamespaceUserId(ownerId), "/", 21474836480L, 0L);
     /** 이미 있는 파일이라 이 경로의 커밋은 새 버전이 된다 */
-    private final File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-            new FileName("a.bin"), new FilePath("/사진"), new FileOwnerId(ownerId), null, null,
-            FileStatus.UPLOADED, new FileIsDirectory(false));
+    private final File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+            "a.bin", "/사진", new FileOwnerId(ownerId), null, null,
+            FileStatus.UPLOADED, false);
 
     /** 꽉 찬 블록 2개와 10바이트로 [A, B, A]가 된다 */
     private final long size = 2L * BLOCK + 10;
     private final List<String> blocklist = List.of(HASH_A, HASH_B, HASH_C);
 
     private CommitFileUploadCommand command(long fileSize, List<String> hashes) {
-        return new CommitFileUploadCommand(ownerId, "/사진", "a.bin", uploadId, fileSize, hashes);
+        return new CommitFileUploadCommand(
+                new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                new FileVersionUploadId(uploadId), fileSize, new FileVersionHashes(hashes));
     }
 
     /** needBlocks로 답하는 커밋은 잠그지 않아 lenient로 둔다 */
@@ -125,8 +128,8 @@ class CommitFileUploadServiceTest {
 
     private void givenNamespaceUsing(long used) {
         given(findNamespacePort.findByUserId(new NamespaceUserId(ownerId))).willReturn(Optional.of(Namespace.withId(
-                new NamespaceId(namespace.getId()), new NamespaceUserId(ownerId), new NamespaceRootPath("/"),
-                new NamespaceQuotaBytes(namespace.getQuotaBytes()), new NamespaceUsedBytes(used))));
+                new NamespaceId(namespace.getId()), new NamespaceUserId(ownerId), "/",
+                namespace.getQuotaBytes(), used)));
     }
 
     /** needBlocks로 답하는 커밋은 파일을 찾지 않아 lenient로 둔다 */
@@ -341,7 +344,10 @@ class CommitFileUploadServiceTest {
             given(findNamespacePort.findByUserId(new NamespaceUserId(stranger))).willReturn(Optional.of(namespace));
             given(findFileVersionsPort.findAllByUploadIds(List.of(uploadId))).willReturn(List.of(other));
 
-            assertThat(commitError(new CommitFileUploadCommand(stranger, "/사진", "a.bin", uploadId, size, blocklist)))
+            assertThat(commitError(new CommitFileUploadCommand(
+                    new CallerId(stranger), new FilePath("/사진"), new UploadName("a.bin"),
+                    new FileVersionUploadId(uploadId), size,
+                    new FileVersionHashes(blocklist))))
                     .isEqualTo(FileExceptionCase.INVALID_BLOCKLIST);
         }
     }
@@ -404,23 +410,25 @@ class CommitFileUploadServiceTest {
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/사진/2024"), eq("a.bin")))
                     .willReturn(Optional.empty());
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/"), eq("사진")))
-                    .willReturn(Optional.of(File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                            new FileName("사진"), new FilePath("/"), new FileOwnerId(ownerId), null, null,
-                            FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                            "사진", "/", new FileOwnerId(ownerId), null, null,
+                            FileStatus.UPLOADED, true)));
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/사진"), eq("2024")))
                     .willReturn(Optional.empty());
             UUID newId = UUID.randomUUID();
             given(saveFilePort.saveFile(any(File.class))).willAnswer(inv -> {
                 File f = inv.getArgument(0);
                 return f.getId() != null || f.isDirectory() ? f : File.withId(new FileId(newId),
-                        new FileNamespaceId(f.getNamespaceId()), new FileName(f.getName()), new FilePath(f.getPath()),
-                        new FileOwnerId(f.getOwnerId()), null, null, f.getStatus(), new FileIsDirectory(false));
+                        new NamespaceId(f.getNamespaceId()), f.getName(), f.getPath(),
+                        new FileOwnerId(f.getOwnerId()), null, null, f.getStatus(), false);
             });
             given(saveFilePort.saveDirectoryIfAbsent(any(File.class))).willAnswer(inv -> Optional.of(withNewId(inv.getArgument(0))));
             given(saveFileVersionPort.saveFileVersion(any(FileVersion.class)))
                     .willReturn(FileVersionTestFixture.aVersion(UUID.randomUUID(), newId, 0L, List.of()));
 
-            commitOne(new CommitFileUploadCommand(ownerId, "/사진/2024", "a.bin", uploadId, 0L, List.of()));
+            commitOne(new CommitFileUploadCommand(
+                    new CallerId(ownerId), new FilePath("/사진/2024"), new UploadName("a.bin"),
+                    new FileVersionUploadId(uploadId), 0L, new FileVersionHashes(List.of())));
 
             ArgumentCaptor<File> folders = ArgumentCaptor.forClass(File.class);
             then(saveFilePort).should().saveDirectoryIfAbsent(folders.capture());
@@ -444,7 +452,10 @@ class CommitFileUploadServiceTest {
             given(findUploadedBlocksPort.findUploadedBlocks(eq(ownerId), any())).willReturn(Map.of());
 
             CommitResult result = commitOne(
-                    new CommitFileUploadCommand(ownerId, "/새폴더", "a.bin", uploadId, 10L, List.of(HASH_A)));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/새폴더"), new UploadName("a.bin"),
+                            new FileVersionUploadId(uploadId), 10L,
+                            new FileVersionHashes(List.of(HASH_A))));
 
             assertThat(result.needBlocks()).containsExactly(HASH_A);
             then(findFilePort).should(never()).lockActiveByNamespaceIdAndPathAndName(any(), any(), any());
@@ -472,7 +483,10 @@ class CommitFileUploadServiceTest {
             givenNamespace();
             String[][] targets = {{"//사진", "a.bin"}, {"/사진/", "a.bin"}, {"사진", "a.bin"}, {"/사진", ".."}, {"/사진", "a/b"}};
             for (String[] target : targets) {
-                assertThat(commitError(new CommitFileUploadCommand(ownerId, target[0], target[1], uploadId, size, blocklist)))
+                assertThat(commitError(new CommitFileUploadCommand(
+                        new CallerId(ownerId), new FilePath(target[0]), new UploadName(target[1]),
+                        new FileVersionUploadId(uploadId), size,
+                        new FileVersionHashes(blocklist))))
                         .isEqualTo(FileExceptionCase.INVALID_BATCH_ITEM);
             }
             then(lockCommittedBlocksPort).should(never()).lockCommittedBlocks(any(), anyCollection());
@@ -484,9 +498,9 @@ class CommitFileUploadServiceTest {
             givenNamespace();
                 givenCommitted(Map.of());
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/사진"), eq("a.bin")))
-                    .willReturn(Optional.of(File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                            new FileName("a.bin"), new FilePath("/사진"), new FileOwnerId(ownerId), null, null,
-                            FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                            "a.bin", "/사진", new FileOwnerId(ownerId), null, null,
+                            FileStatus.UPLOADED, true)));
 
             assertThat(commitError(command(0L, List.of())))
                     .isEqualTo(FileExceptionCase.FILE_ALREADY_EXISTS);
@@ -501,9 +515,9 @@ class CommitFileUploadServiceTest {
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/사진"), eq("a.bin")))
                     .willReturn(Optional.empty());
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/"), eq("사진")))
-                    .willReturn(Optional.of(File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                            new FileName("사진"), new FilePath("/"), new FileOwnerId(ownerId), null, null,
-                            FileStatus.UPLOADED, new FileIsDirectory(false))));
+                    .willReturn(Optional.of(File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                            "사진", "/", new FileOwnerId(ownerId), null, null,
+                            FileStatus.UPLOADED, false)));
 
             assertThat(commitError(command(0L, List.of())))
                     .isEqualTo(FileExceptionCase.FILE_ALREADY_EXISTS);
@@ -528,9 +542,18 @@ class CommitFileUploadServiceTest {
             given(saveFileVersionPort.saveFileVersion(any(FileVersion.class))).willReturn(saved);
 
             List<CommitResult> results = commitFileUploadService.commit(List.of(
-                    new CommitFileUploadCommand(ownerId, "/사진", "a.bin", uploadId, 10L, List.of(HASH_A)),
-                    new CommitFileUploadCommand(ownerId, "/사진", "..", UUID.randomUUID(), 10L, List.of(HASH_A)),
-                    new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_B))));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                            new FileVersionUploadId(uploadId), 10L,
+                            new FileVersionHashes(List.of(HASH_A))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName(".."),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_A))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_B)))));
 
             assertThat(results.get(0).version()).isEqualTo(saved);
             assertThat(results.get(1).error()).isEqualTo(FileExceptionCase.INVALID_BATCH_ITEM);
@@ -553,8 +576,14 @@ class CommitFileUploadServiceTest {
             given(saveFileVersionPort.saveFileVersion(any(FileVersion.class))).willReturn(saved);
 
             List<CommitResult> results = commitFileUploadService.commit(List.of(
-                    new CommitFileUploadCommand(ownerId, "/사진", "a.bin", uploadId, 10L, List.of(HASH_A)),
-                    new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_B))));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                            new FileVersionUploadId(uploadId), 10L,
+                            new FileVersionHashes(List.of(HASH_A))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_B)))));
 
             assertThat(results.get(0).version()).isEqualTo(saved);
             assertThat(results.get(1).error()).isEqualTo(CircuitBreakerExceptionCase.SERVICE_IS_OPEN);
@@ -566,8 +595,14 @@ class CommitFileUploadServiceTest {
         void rejectsAGroupOverTheHashCap() {
             givenNamespace();
             List<String> full = Collections.nCopies(1280, HASH_A);
-            CommitFileUploadCommand big = new CommitFileUploadCommand(ownerId, "/사진", "a.bin", uploadId, 1280L * BLOCK, full);
-            CommitFileUploadCommand small = new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_A));
+            CommitFileUploadCommand big = new CommitFileUploadCommand(
+                    new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                    new FileVersionUploadId(uploadId), 1280L * BLOCK,
+                    new FileVersionHashes(full));
+            CommitFileUploadCommand small = new CommitFileUploadCommand(
+                    new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                    new FileVersionUploadId(UUID.randomUUID()), 10L,
+                    new FileVersionHashes(List.of(HASH_A)));
 
             Throwable thrown = catchThrowable(() -> commitFileUploadService.commit(List.of(big, small)));
 
@@ -615,8 +650,14 @@ class CommitFileUploadServiceTest {
             given(findUploadedBlocksPort.findUploadedBlocks(eq(ownerId), anyCollection())).willReturn(Map.of());
 
             List<CommitResult> results = commitFileUploadService.commit(List.of(
-                    new CommitFileUploadCommand(ownerId, "/사진", "a.bin", UUID.randomUUID(), 1L, List.of(HASH_A)),
-                    new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_B))));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 1L,
+                            new FileVersionHashes(List.of(HASH_A))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_B)))));
 
             // 드라이브가 이미 꽉 차 줄어드는 파일만 통과한다
             assertThat(results.get(0).needBlocks()).containsExactly(HASH_A);
@@ -631,9 +672,18 @@ class CommitFileUploadServiceTest {
             given(findUploadedBlocksPort.findUploadedBlocks(eq(ownerId), anyCollection())).willReturn(Map.of());
 
             List<CommitResult> results = commitFileUploadService.commit(List.of(
-                    new CommitFileUploadCommand(ownerId, "/사진", "a.bin", UUID.randomUUID(), 10L, List.of(HASH_A)),
-                    new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_B)),
-                    new CommitFileUploadCommand(ownerId, "/사진", "c.bin", UUID.randomUUID(), 5L, List.of(HASH_C))));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_A))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_B))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("c.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 5L,
+                            new FileVersionHashes(List.of(HASH_C)))));
 
             assertThat(results.get(0).needBlocks()).containsExactly(HASH_A);
             assertThat(results.get(1).error()).isEqualTo(FileExceptionCase.QUOTA_EXCEEDED);
@@ -671,9 +721,9 @@ class CommitFileUploadServiceTest {
     class WhenDirectoriesAreCommitted {
 
         private File folder(String path, String name) {
-            return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName(name), new FilePath(path), new FileOwnerId(ownerId), null, null,
-                    FileStatus.UPLOADED, new FileIsDirectory(true));
+            return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    name, path, new FileOwnerId(ownerId), null, null,
+                    FileStatus.UPLOADED, true);
         }
 
         @BeforeEach
@@ -695,7 +745,8 @@ class CommitFileUploadServiceTest {
                     "빈폴더".equals(inv.<File>getArgument(0).getName()) ? created : withNewId(inv.getArgument(0))));
 
             List<DirectoryResult> results = commitFileUploadService.commitDirectories(
-                    List.of(new CommitDirectoryCommand(ownerId, "/사진/v1.2", "빈폴더")));
+                    List.of(new CommitDirectoryCommand(
+                            new CallerId(ownerId), new FilePath("/사진/v1.2"), new UploadName("빈폴더"))));
 
             assertThat(results).containsExactly(DirectoryResult.created(created.getId()));
             ArgumentCaptor<File> saved = ArgumentCaptor.forClass(File.class);
@@ -714,7 +765,8 @@ class CommitFileUploadServiceTest {
             given(saveFilePort.saveDirectoryIfAbsent(any(File.class))).willReturn(Optional.empty());
 
             List<DirectoryResult> results = commitFileUploadService.commitDirectories(
-                    List.of(new CommitDirectoryCommand(ownerId, "/", "사진")));
+                    List.of(new CommitDirectoryCommand(
+                            new CallerId(ownerId), new FilePath("/"), new UploadName("사진"))));
 
             assertThat(results).containsExactly(DirectoryResult.created(raced.getId()));
         }
@@ -726,7 +778,8 @@ class CommitFileUploadServiceTest {
                     .willThrow(new CannotAcquireLockException("deadlock detected"));
 
             List<DirectoryResult> results = commitFileUploadService.commitDirectories(
-                    List.of(new CommitDirectoryCommand(ownerId, "/", "사진")));
+                    List.of(new CommitDirectoryCommand(
+                            new CallerId(ownerId), new FilePath("/"), new UploadName("사진"))));
 
             assertThat(results).containsExactly(DirectoryResult.failed(CircuitBreakerExceptionCase.SERVICE_UNAVAILABLE));
         }
@@ -737,14 +790,14 @@ class CommitFileUploadServiceTest {
             File existing = folder("/", "사진");
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/"), eq("사진"))).willReturn(Optional.of(existing));
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/"), eq("a.bin"))).willReturn(Optional.of(
-                    File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()), new FileName("a.bin"),
-                            new FilePath("/"), new FileOwnerId(ownerId), null, null, FileStatus.UPLOADED,
-                            new FileIsDirectory(false))));
+                    File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()), "a.bin",
+                            "/", new FileOwnerId(ownerId), null, null, FileStatus.UPLOADED,
+                            false)));
 
             List<DirectoryResult> results = commitFileUploadService.commitDirectories(List.of(
-                    new CommitDirectoryCommand(ownerId, "/", "사진"),
-                    new CommitDirectoryCommand(ownerId, "/", "a.bin"),
-                    new CommitDirectoryCommand(ownerId, "/", "..")));
+                    new CommitDirectoryCommand(new CallerId(ownerId), new FilePath("/"), new UploadName("사진")),
+                    new CommitDirectoryCommand(new CallerId(ownerId), new FilePath("/"), new UploadName("a.bin")),
+                    new CommitDirectoryCommand(new CallerId(ownerId), new FilePath("/"), new UploadName(".."))));
 
             assertThat(results).containsExactly(
                     DirectoryResult.created(existing.getId()),
@@ -765,9 +818,18 @@ class CommitFileUploadServiceTest {
             givenCommitted(Map.of());
             given(findUploadedBlocksPort.findUploadedBlocks(eq(ownerId), anyCollection())).willReturn(Map.of());
             List<CommitFileUploadCommand> group = List.of(
-                    new CommitFileUploadCommand(ownerId, "/사진", "a.bin", UUID.randomUUID(), 10L, List.of(HASH_A)),
-                    new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 10L, List.of(HASH_B)),
-                    new CommitFileUploadCommand(ownerId, "/문서", "c.bin", UUID.randomUUID(), 10L, List.of(HASH_C)));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_A))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_B))),
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/문서"), new UploadName("c.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 10L,
+                            new FileVersionHashes(List.of(HASH_C))));
 
             commitFileUploadService.commit(group);
 
@@ -783,14 +845,23 @@ class CommitFileUploadServiceTest {
     @DisplayName("묶음에서 블록이 다 있는 파일이 둘 이상일 때")
     class WhenSeveralFilesAreReady {
 
-        private final File photo = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                new FileName("b.bin"), new FilePath("/사진"), new FileOwnerId(ownerId), null, null,
-                FileStatus.UPLOADED, new FileIsDirectory(false));
+        private final File photo = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                "b.bin", "/사진", new FileOwnerId(ownerId), null, null,
+                FileStatus.UPLOADED, false);
 
         private final List<CommitFileUploadCommand> group = List.of(
-                new CommitFileUploadCommand(ownerId, "/사진", "a.bin", UUID.randomUUID(), 1_000L, List.of(HASH_A)),
-                new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 1_000L, List.of(HASH_A)),
-                new CommitFileUploadCommand(ownerId, "/문서", "c.bin", UUID.randomUUID(), 3_000L, List.of(HASH_B)));
+                new CommitFileUploadCommand(
+                        new CallerId(ownerId), new FilePath("/사진"), new UploadName("a.bin"),
+                        new FileVersionUploadId(UUID.randomUUID()), 1_000L,
+                        new FileVersionHashes(List.of(HASH_A))),
+                new CommitFileUploadCommand(
+                        new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                        new FileVersionUploadId(UUID.randomUUID()), 1_000L,
+                        new FileVersionHashes(List.of(HASH_A))),
+                new CommitFileUploadCommand(
+                        new CallerId(ownerId), new FilePath("/문서"), new UploadName("c.bin"),
+                        new FileVersionUploadId(UUID.randomUUID()), 3_000L,
+                        new FileVersionHashes(List.of(HASH_B))));
 
         /** 크기가 127을 넘어야 같은 값의 Long이 캐시된 같은 객체가 되지 않는다 */
         private void givenGroupSpots() {
@@ -807,8 +878,8 @@ class CommitFileUploadServiceTest {
             lenient().when(saveFilePort.saveDirectoryIfAbsent(any())).thenAnswer(inv -> Optional.of(withNewId(inv.getArgument(0))));
             lenient().when(saveFilePort.saveFiles(any())).thenAnswer(inv -> inv.<List<File>>getArgument(0).stream()
                     .map(f -> f.getId() != null ? f : File.withId(new FileId(UUID.randomUUID()),
-                            new FileNamespaceId(f.getNamespaceId()), new FileName(f.getName()), new FilePath(f.getPath()),
-                            new FileOwnerId(f.getOwnerId()), null, null, f.getStatus(), new FileIsDirectory(false)))
+                            new NamespaceId(f.getNamespaceId()), f.getName(), f.getPath(),
+                            new FileOwnerId(f.getOwnerId()), null, null, f.getStatus(), false))
                     .toList());
             lenient().when(saveFileVersionPort.saveFileVersions(any())).thenAnswer(inv -> inv.<List<FileVersion>>getArgument(0)
                     .stream().map(this::stored).toList());
@@ -862,9 +933,9 @@ class CommitFileUploadServiceTest {
         @DisplayName("한 파일의 자리에 폴더가 있으면 묶음을 되돌리고 파일마다 따로 commit해, 그 파일만 실패한다")
         void fallsBackToOneByOneWhenAFileCannotGoIn() {
             givenGroupSpots();
-            File folder = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("c.bin"), new FilePath("/문서"), new FileOwnerId(ownerId), null, null,
-                    FileStatus.UPLOADED, new FileIsDirectory(true));
+            File folder = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "c.bin", "/문서", new FileOwnerId(ownerId), null, null,
+                    FileStatus.UPLOADED, true);
             given(findFilePort.lockActiveByNamespaceIdAndPathAndNames(any(), eq("/문서"), any())).willReturn(List.of(folder));
             given(findFilePort.lockActiveByNamespaceIdAndPathAndName(any(), eq("/문서"), eq("c.bin"))).willReturn(Optional.of(folder));
 
@@ -897,7 +968,10 @@ class CommitFileUploadServiceTest {
         void goesOneByOneForTwoFilesAtOneSpot() {
             givenGroupSpots();
             List<CommitFileUploadCommand> twice = List.of(group.get(1),
-                    new CommitFileUploadCommand(ownerId, "/사진", "b.bin", UUID.randomUUID(), 1_000L, List.of(HASH_A)));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("b.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 1_000L,
+                            new FileVersionHashes(List.of(HASH_A))));
 
             commitFileUploadService.commit(twice);
 
@@ -910,10 +984,13 @@ class CommitFileUploadServiceTest {
         void touchesNothingWhenNothingChanged() {
             givenGroupSpots();
             List<CommitFileUploadCommand> same = List.of(group.get(1),
-                    new CommitFileUploadCommand(ownerId, "/사진", "d.bin", UUID.randomUUID(), 1_000L, List.of(HASH_A)));
-            File other = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("d.bin"), new FilePath("/사진"), new FileOwnerId(ownerId), null, null,
-                    FileStatus.UPLOADED, new FileIsDirectory(false));
+                    new CommitFileUploadCommand(
+                            new CallerId(ownerId), new FilePath("/사진"), new UploadName("d.bin"),
+                            new FileVersionUploadId(UUID.randomUUID()), 1_000L,
+                            new FileVersionHashes(List.of(HASH_A))));
+            File other = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "d.bin", "/사진", new FileOwnerId(ownerId), null, null,
+                    FileStatus.UPLOADED, false);
             FileVersion photoNow = FileVersionTestFixture.aVersion(UUID.randomUUID(), photo.getId(), 1_000L, List.of(HASH_A));
             FileVersion otherNow = FileVersionTestFixture.aVersion(UUID.randomUUID(), other.getId(), 1_000L, List.of(HASH_A));
             photo.markUploaded(photoNow.getId(), 1_000L);
@@ -956,8 +1033,8 @@ class CommitFileUploadServiceTest {
     }
 
     private static File withNewId(File f) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(f.getNamespaceId()), new FileName(f.getName()),
-                new FilePath(f.getPath()), new FileOwnerId(f.getOwnerId()), null, null, f.getStatus(),
-                new FileIsDirectory(f.isDirectory()));
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(f.getNamespaceId()), f.getName(),
+                f.getPath(), new FileOwnerId(f.getOwnerId()), null, null, f.getStatus(),
+                f.isDirectory());
     }
 }

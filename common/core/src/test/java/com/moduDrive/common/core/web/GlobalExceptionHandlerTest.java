@@ -2,11 +2,15 @@ package com.moduDrive.common.core.web;
 
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.core.exception.ExceptionCase;
+import com.moduDrive.common.core.exception.InvalidValueException;
+import com.moduDrive.common.core.validation.SelfValidating;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
 import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,6 +29,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,10 +39,64 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 class GlobalExceptionHandlerTest {
 
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(new JsonMapper());
+
+    @Nested
+    @DisplayName("커맨드 검증에 실패했을 때")
+    class WhenACommandIsInvalid {
+
+        static class SampleCommand extends SelfValidating<SampleCommand> {
+
+            @NotBlank(message = "이름은 필수입니다")
+            private final String name;
+
+            SampleCommand(String name) {
+                this.name = name;
+                this.validateSelf();
+            }
+        }
+
+        @Test
+        void answers400WithTheConstraintMessage() {
+            ConstraintViolationException e =
+                    catchThrowableOfType(ConstraintViolationException.class, () -> new SampleCommand(" "));
+
+            ResponseEntity<ApiResponse<Object>> response = handler.handleConstraintViolationException(e);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage()).isEqualTo("이름은 필수입니다");
+        }
+    }
+
+    @Nested
+    @DisplayName("값 객체가 입력을 거절했을 때")
+    class WhenAValueObjectRejectsItsInput {
+
+        private final ExceptionHandlerMethodResolver resolver =
+                new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        @Test
+        void answers400WithTheMessage() {
+            InvalidValueException e = new InvalidValueException("이메일은 필수입니다");
+
+            ResponseEntity<ApiResponse<Object>> response = handler.handleInvalidValueException(e);
+
+            assertThat(resolver.resolveMethod(e).getName()).isEqualTo("handleInvalidValueException");
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().getMessage()).isEqualTo("이메일은 필수입니다");
+        }
+
+        @Test
+        @DisplayName("라이브러리가 던진 IllegalArgumentException은 처리되지 않은 예외로 다룬다")
+        void leavesOtherIllegalArgumentsToTheGlobalHandler() {
+            assertThat(resolver.resolveMethod(new IllegalArgumentException("Page size must not be less than one")).getName())
+                    .isEqualTo("handleGlobalException");
+        }
+    }
 
     @Nested
     @DisplayName("처리되지 않은 예외가 발생했을 때")

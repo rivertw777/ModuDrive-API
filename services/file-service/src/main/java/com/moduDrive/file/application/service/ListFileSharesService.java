@@ -7,13 +7,13 @@ import com.moduDrive.file.application.port.in.usecase.ListFileSharesUseCase;
 import com.moduDrive.file.application.port.in.usecase.ListFileSharesUseCase.FileSharesView.InheritedShare;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindFileSharePort;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
-import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.File;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.ShareScope;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
 
@@ -60,7 +60,7 @@ class ListFileSharesService implements ListFileSharesUseCase {
 
         Map<UUID, MemberSummary> memberSummaries = findMemberByIdPort.findMembersByIdsOrUnknown(
                 Stream.concat(shares.stream(), inheritedShares.stream().map(InheritedShare::share))
-                        .map(FileShare::getSharedWithUserId)
+                        .map(FileShare::getGranteeId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
 

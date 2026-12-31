@@ -8,10 +8,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @UseCase
@@ -27,23 +23,7 @@ class PurgeExpiredTrashService implements PurgeExpiredTrashUseCase {
     @Override
     public void purgeExpiredTrash() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(TRASH_RETENTION_DAYS);
-        List<File> expired = findFilePort.findExpiredTrash(cutoff);
-
-        // 폴더를 지우면 하위도 함께 지워지므로 최상위 항목만 고른다
-        expired.stream()
-                .collect(Collectors.groupingBy(File::getNamespaceId))
-                .forEach(this::purgeRootsInNamespace);
-    }
-
-    private void purgeRootsInNamespace(UUID namespaceId, List<File> expiredInNamespace) {
-        Set<String> expiredDirectoryFullPaths = expiredInNamespace.stream()
-                .filter(File::isDirectory)
-                .map(File::fullPath)
-                .collect(Collectors.toSet());
-
-        expiredInNamespace.stream()
-                .filter(file -> !expiredDirectoryFullPaths.contains(file.getPath()))
-                .forEach(this::purgeRootSkippingFailures);
+        findFilePort.findExpiredTrashRoots(cutoff).forEach(this::purgeRootSkippingFailures);
     }
 
     private void purgeRootSkippingFailures(File root) {

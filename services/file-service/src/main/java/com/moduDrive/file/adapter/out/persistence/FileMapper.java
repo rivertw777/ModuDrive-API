@@ -21,26 +21,27 @@ class FileMapper {
         return Namespace.withId(
                 new NamespaceId(entity.getId()),
                 new NamespaceUserId(entity.getUserId()),
-                new NamespaceRootPath(entity.getRootPath()),
-                new NamespaceQuotaBytes(entity.getQuotaBytes()),
-                new NamespaceUsedBytes(entity.getUsedBytes())
+                entity.getRootPath(),
+                entity.getQuotaBytes(),
+                entity.getUsedBytes()
         );
     }
 
     File mapFileToDomain(FileJpaEntity entity) {
         File file = File.withId(
                 new FileId(entity.getId()),
-                new FileNamespaceId(entity.getNamespaceId()),
-                new FileName(entity.getName()),
-                new FilePath(entity.getPath()),
+                new NamespaceId(entity.getNamespaceId()),
+                entity.getName(),
+                entity.getPath(),
                 new FileOwnerId(entity.getOwnerId()),
                 entity.getCurrentVersionId() != null ? new FileCurrentVersionId(entity.getCurrentVersionId()) : null,
-                entity.getFileSize() != null ? new FileSize(entity.getFileSize()) : null,
+                entity.getFileSize(),
                 entity.getStatus(),
-                new FileIsDirectory(entity.isDirectory())
+                entity.isDirectory()
         );
         file.markUpdatedAt(entity.getUpdatedAt());
         file.markTrashedAt(entity.getTrashedAt());
+        file.markTrashRootId(entity.getTrashRootId());
         file.markDeletedAt(entity.getDeletedAt());
         if (entity.getAccessScope() == ShareScope.LINK) {
             // 링크 권한은 항상 VIEWER다
@@ -52,29 +53,29 @@ class FileMapper {
     FileVersion mapFileVersionToDomain(FileVersionJpaEntity entity) {
         return FileVersion.withId(
                 new FileVersionId(entity.getId()),
-                new FileVersionFileId(entity.getFileId()),
+                new FileId(entity.getFileId()),
                 new FileVersionOwnerId(entity.getOwnerId()),
-                new FileVersionFileSize(entity.getFileSize()),
+                entity.getFileSize(),
                 new FileVersionUploadId(entity.getUploadId()),
-                new FileVersionHashes(entity.getHashes())
+                entity.getHashes()
         );
     }
 
     FileAccess mapFileAccessToDomain(FileAccessJpaEntity entity) {
         return FileAccess.of(
                 new FileAccessUserId(entity.getUserId()),
-                new FileAccessFileId(entity.getFileId()),
+                new FileId(entity.getFileId()),
                 entity.getAccessedAt());
     }
 
     FileShare mapFileShareToDomain(FileShareJpaEntity entity) {
         return FileShare.withId(
                 new FileShareId(entity.getId()),
-                new FileShareFileId(entity.getFileId()),
+                new FileId(entity.getFileId()),
                 new FileShareOwnerId(entity.getOwnerId()),
-                entity.getSharedWithUserId() != null ? new FileShareSharedWithUserId(entity.getSharedWithUserId()) : null,
-                new FileShareRole(entity.getGrantedRole()),
-                entity.getToken(),
+                entity.getGranteeId() != null ? new FileShareGranteeId(entity.getGranteeId()) : null,
+                entity.getGrantedRole(),
+                entity.getToken() != null ? new FileShareToken(entity.getToken()) : null,
                 entity.getGranteeEmail(),
                 entity.getCreatedAt()
         );

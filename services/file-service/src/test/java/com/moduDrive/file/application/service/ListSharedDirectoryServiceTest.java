@@ -7,7 +7,6 @@ import com.moduDrive.file.application.port.out.FileFavoritePort;
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
@@ -15,6 +14,8 @@ import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,31 +57,32 @@ class ListSharedDirectoryServiceTest {
         lenient().when(fileFavoritePort.favoriteFileIdsAmong(any(), any())).thenReturn(Set.of());
         lenient().when(fileAccessGuard.requirePermission(any(), any(), any())).thenReturn(FileAccessGuard.Access.NONE);
         lenient().when(findMemberByIdPort.findMemberByIdOrUnknown(any())).thenReturn(new MemberSummary("홍길동", "owner@modudrive.com"));
-        lenient().when(findFileSharePort.findBySharedWithUserIdAndFileIdIn(any(), any())).thenReturn(List.of());
+        lenient().when(findFileSharePort.findByGranteeIdAndFileIdIn(any(), any())).thenReturn(List.of());
     }
 
     private final UUID dirId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
     private final UUID namespaceId = UUID.randomUUID();
-    private final ListSharedDirectoryCommand command = new ListSharedDirectoryCommand(dirId, callerId);
+    private final ListSharedDirectoryCommand command = new ListSharedDirectoryCommand(
+            new FileId(dirId), new CallerId(callerId));
 
     private File entry(String name, String path, boolean directory, FileStatus status) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
-                new FileName(name), new FilePath(path), new FileOwnerId(UUID.randomUUID()),
-                null, null, status, new FileIsDirectory(directory));
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceId),
+                name, path, new FileOwnerId(UUID.randomUUID()),
+                null, null, status, directory);
     }
 
     /** 드라이브의 파일은 소유자가 모두 같아, 소유자가 공유 폴더 경로로 보는 경우가 된다 */
     private File ownEntry(String name, String path, boolean directory, FileStatus status) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespaceId),
-                new FileName(name), new FilePath(path), new FileOwnerId(callerId),
-                null, null, status, new FileIsDirectory(directory));
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceId),
+                name, path, new FileOwnerId(callerId),
+                null, null, status, directory);
     }
 
     private File dir() {
-        return File.withId(new FileId(dirId), new FileNamespaceId(namespaceId),
-                new FileName("shared"), new FilePath("/"), new FileOwnerId(UUID.randomUUID()),
-                null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+        return File.withId(new FileId(dirId), new NamespaceId(namespaceId),
+                "shared", "/", new FileOwnerId(UUID.randomUUID()),
+                null, null, FileStatus.UPLOADED, true);
     }
 
     @Nested
@@ -106,14 +109,11 @@ class ListSharedDirectoryServiceTest {
         void childrenInheritTheDirectorysShareAttribution() {
             File child = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
             LocalDateTime sharedAt = LocalDateTime.of(2026, 9, 4, 14, 10);
-            FileShare grant = FileShare.withId(new FileShare.FileShareId(UUID.randomUUID()),
-                    new FileShare.FileShareFileId(dirId), new FileShare.FileShareOwnerId(UUID.randomUUID()),
-                    new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
-                    sharedAt);
+            FileShare grant = aShare(UUID.randomUUID(), dirId, UUID.randomUUID(), callerId, Role.VIEWER, sharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
             given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(child));
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, grant));
 
             List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
@@ -130,17 +130,14 @@ class ListSharedDirectoryServiceTest {
             File plainChild = entry("b.txt", "/shared", false, FileStatus.UPLOADED);
             File individuallySharedChild = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
             LocalDateTime directSharedAt = LocalDateTime.of(2026, 9, 8, 9, 0);
-            FileShare directGrant = FileShare.withId(new FileShare.FileShareId(UUID.randomUUID()),
-                    new FileShare.FileShareFileId(individuallySharedChild.getId()),
-                    new FileShare.FileShareOwnerId(UUID.randomUUID()),
-                    new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.EDITOR),
-                    directSharedAt);
+            FileShare directGrant = aShare(UUID.randomUUID(), individuallySharedChild.getId(), UUID.randomUUID(),
+                    callerId, Role.EDITOR, directSharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
             given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(plainChild, individuallySharedChild));
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
-            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(eq(callerId), any()))
+            given(findFileSharePort.findByGranteeIdAndFileIdIn(eq(callerId), any()))
                     .willReturn(List.of(directGrant));
 
             List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
@@ -160,17 +157,14 @@ class ListSharedDirectoryServiceTest {
         void aDirectGrantWinsOutrightEvenWhenWeakerThanTheInheritedRole() {
             File individuallySharedChild = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
             LocalDateTime directSharedAt = LocalDateTime.of(2026, 9, 8, 9, 0);
-            FileShare directGrant = FileShare.withId(new FileShare.FileShareId(UUID.randomUUID()),
-                    new FileShare.FileShareFileId(individuallySharedChild.getId()),
-                    new FileShare.FileShareOwnerId(UUID.randomUUID()),
-                    new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
-                    directSharedAt);
+            FileShare directGrant = aShare(UUID.randomUUID(), individuallySharedChild.getId(), UUID.randomUUID(),
+                    callerId, Role.VIEWER, directSharedAt);
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
             given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(individuallySharedChild));
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.EDITOR, null));
-            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(eq(callerId), any()))
+            given(findFileSharePort.findByGranteeIdAndFileIdIn(eq(callerId), any()))
                     .willReturn(List.of(directGrant));
 
             List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
@@ -192,7 +186,7 @@ class ListSharedDirectoryServiceTest {
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
             given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(child));
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
 
             List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
@@ -210,16 +204,14 @@ class ListSharedDirectoryServiceTest {
         void showsTheOwnerOnlyOnADirectlySharedChild() {
             File plainChild = entry("b.txt", "/shared", false, FileStatus.UPLOADED);
             File directChild = entry("a.txt", "/shared", false, FileStatus.UPLOADED);
-            FileShare directGrant = FileShare.withId(new FileShare.FileShareId(UUID.randomUUID()),
-                    new FileShare.FileShareFileId(directChild.getId()), new FileShare.FileShareOwnerId(UUID.randomUUID()),
-                    new FileShare.FileShareSharedWithUserId(callerId), new FileShare.FileShareRole(Role.VIEWER),
-                    LocalDateTime.of(2026, 9, 8, 9, 0));
+            FileShare directGrant = aShare(UUID.randomUUID(), directChild.getId(), UUID.randomUUID(),
+                    callerId, Role.VIEWER, LocalDateTime.of(2026, 9, 8, 9, 0));
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
             given(findFilePort.findActiveByNamespaceIdAndPath(new NamespaceId(namespaceId), "/shared"))
                     .willReturn(List.of(plainChild, directChild));
-            given(fileAccessGuard.requirePermission(any(File.class), eq(callerId), eq(Permission.READ)))
+            given(fileAccessGuard.requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ)))
                     .willReturn(new FileAccessGuard.Access(Role.VIEWER, null));
-            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(eq(callerId), any()))
+            given(findFileSharePort.findByGranteeIdAndFileIdIn(eq(callerId), any()))
                     .willReturn(List.of(directGrant));
 
             List<FileView> result = listSharedDirectoryService.listSharedDirectory(command);
@@ -256,7 +248,7 @@ class ListSharedDirectoryServiceTest {
         void propagatesAccessDenied() {
             given(findFilePort.findById(command.getDirectoryId())).willReturn(Optional.of(dir()));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requirePermission(any(File.class), eq(callerId), eq(Permission.READ));
+                    .given(fileAccessGuard).requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.READ));
 
             Throwable thrown = catchThrowable(() -> listSharedDirectoryService.listSharedDirectory(command));
 

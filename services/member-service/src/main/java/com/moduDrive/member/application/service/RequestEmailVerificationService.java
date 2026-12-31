@@ -24,7 +24,7 @@ class RequestEmailVerificationService implements RequestEmailVerificationUseCase
 
     @Override
     public void requestEmailVerification(RequestEmailVerificationCommand command) {
-        String email = command.getMemberEmail().emailValue();
+        String email = command.getMemberEmail().value();
         switch (emailVerificationTokenPort.requestCode(email)) {
             case TOO_SOON -> throw new BusinessException(MemberExceptionCase.VERIFICATION_REQUEST_TOO_SOON);
             case TOO_MANY -> throw new BusinessException(MemberExceptionCase.TOO_MANY_VERIFICATION_REQUESTS);

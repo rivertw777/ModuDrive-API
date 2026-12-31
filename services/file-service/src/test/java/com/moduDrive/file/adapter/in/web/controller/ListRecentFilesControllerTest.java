@@ -2,11 +2,12 @@ package com.moduDrive.file.adapter.in.web.controller;
 
 import com.moduDrive.common.core.web.GlobalExceptionHandler;
 import com.moduDrive.file.application.port.in.command.ListRecentFilesCommand;
-import com.moduDrive.file.application.port.in.usecase.ListRecentFilesUseCase;
 import com.moduDrive.file.application.port.in.usecase.FileView;
+import com.moduDrive.file.application.port.in.usecase.ListRecentFilesUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,10 +43,10 @@ class ListRecentFilesControllerTest {
 
         @Test
         void returnsRecentFileListInOrder() throws Exception {
-            File recent = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/1/docs"),
+            File recent = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1/docs",
                     new FileOwnerId(UUID.fromString(USER_ID)), null, null, FileStatus.UPLOADED,
-                    new FileIsDirectory(false));
+                    false);
             given(listRecentFilesUseCase.listRecentFiles(any(ListRecentFilesCommand.class)))
                     .willReturn(List.of(FileView.owned(recent)));
 
@@ -62,7 +63,7 @@ class ListRecentFilesControllerTest {
                     .andExpect(status().isOk());
 
             then(listRecentFilesUseCase).should()
-                    .listRecentFiles(argThat(cmd -> cmd.getLimit() == 20));
+                    .listRecentFiles(argThat(cmd -> cmd.getLimit().value() == 20));
         }
 
         @Test

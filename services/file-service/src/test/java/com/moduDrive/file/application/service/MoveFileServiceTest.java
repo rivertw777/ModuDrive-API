@@ -3,10 +3,15 @@ package com.moduDrive.file.application.service;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.in.command.MoveFileCommand;
 import com.moduDrive.file.application.port.out.FindFilePort;
+import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,24 +44,29 @@ class MoveFileServiceTest {
     @Mock private DirectoryCascader directoryCascader;
     @Mock private FileAccessGuard fileAccessGuard;
     @Mock private FavoriteEnricher favoriteEnricher;
+    @Mock private FindNamespacePort findNamespacePort;
+    @Mock private TargetFolderLocker targetFolderLocker;
     @InjectMocks private MoveFileService moveFileService;
 
     @BeforeEach
-    void passThroughFavoriteEnricher() {
+    void stubCollaborators() {
+        lenient().when(findNamespacePort.findByUserId(new NamespaceUserId(callerId))).thenReturn(Optional.of(
+                Namespace.withId(new NamespaceId(UUID.randomUUID()), new NamespaceUserId(callerId), "/", 1L, 0L)));
         lenient().when(favoriteEnricher.withFavorite(any(), any())).thenAnswer(inv -> inv.getArgument(1));
     }
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
-    private final MoveFileCommand command = new MoveFileCommand(fileId, callerId, "/1/archive");
+    private final MoveFileCommand command = new MoveFileCommand(
+            new FileId(fileId), new CallerId(callerId), new FilePath("/1/archive"));
 
     private File makeFile(FileStatus status) {
-        return makeFile(status, new FileIsDirectory(false));
+        return makeFile(status, false);
     }
 
-    private File makeFile(FileStatus status, FileIsDirectory isDirectory) {
-        return File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
+    private File makeFile(FileStatus status, boolean isDirectory) {
+        return File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1/docs",
                 new FileOwnerId(callerId), null, null, status, isDirectory);
     }
 
@@ -84,7 +94,7 @@ class MoveFileServiceTest {
         @Test
         void cascadesDescendantPaths() {
             given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             File result = moveFileService.moveFile(command);
@@ -95,9 +105,10 @@ class MoveFileServiceTest {
 
         @Test
         void rejectsMovingIntoOwnSubtree() {
-            MoveFileCommand selfMove = new MoveFileCommand(fileId, callerId, "/1/docs/report.pdf/nested");
+            MoveFileCommand selfMove = new MoveFileCommand(
+                    new FileId(fileId), new CallerId(callerId), new FilePath("/1/docs/report.pdf/nested"));
             given(findFilePort.lockById(selfMove.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
 
             Throwable thrown = catchThrowable(() -> moveFileService.moveFile(selfMove));
 
@@ -106,6 +117,24 @@ class MoveFileServiceTest {
                     .isEqualTo(FileExceptionCase.INVALID_MOVE_TARGET);
             then(saveFilePort).shouldHaveNoInteractions();
             then(directoryCascader).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
+    @DisplayName("대상 폴더가 없거나 휴지통에 있을 때")
+    class WhenTargetFolderIsNotActive {
+
+        @Test
+        void throwsDirectoryNotFound() {
+            willThrow(new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND))
+                    .given(targetFolderLocker).lock(any(), eq(command.getPath()));
+
+            Throwable thrown = catchThrowable(() -> moveFileService.moveFile(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.DIRECTORY_NOT_FOUND);
+            then(saveFilePort).shouldHaveNoInteractions();
         }
     }
 
@@ -133,6 +162,8 @@ class MoveFileServiceTest {
         @Test
         void throwsFileAlreadyDeleted() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> moveFileService.moveFile(command));
 
@@ -151,7 +182,7 @@ class MoveFileServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.UPLOADED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(callerId));
+                    .given(fileAccessGuard).requireActiveOwner(any(File.class), eq(new CallerId(callerId)));
 
             Throwable thrown = catchThrowable(() -> moveFileService.moveFile(command));
 

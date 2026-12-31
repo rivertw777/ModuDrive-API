@@ -5,6 +5,7 @@ import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.application.port.out.SaveNamespacePort;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.vo.MemberId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -32,9 +33,9 @@ class CreateNamespaceServiceTest {
     private SaveNamespacePort saveNamespacePort;
     private CreateNamespaceService createNamespaceService;
 
-    private final UUID userId = UUID.randomUUID();
+    private final UUID memberId = UUID.randomUUID();
     private final CreateNamespaceCommand command =
-            new CreateNamespaceCommand(new NamespaceUserId(userId));
+            new CreateNamespaceCommand(new MemberId(memberId));
 
     @BeforeEach
     void setUp() {
@@ -47,14 +48,14 @@ class CreateNamespaceServiceTest {
 
         @Test
         void createsAndReturnsNamespace() {
-            given(findNamespacePort.findByUserId(command.getUserId())).willReturn(Optional.empty());
+            given(findNamespacePort.findByUserId(new NamespaceUserId(command.getMemberId().value()))).willReturn(Optional.empty());
             given(saveNamespacePort.saveNamespace(any(Namespace.class)))
                     .willAnswer(inv -> inv.getArgument(0));
 
             Namespace result = createNamespaceService.createNamespace(command);
 
-            assertThat(result.getUserId()).isEqualTo(userId);
-            assertThat(result.getRootPath()).isEqualTo("/" + userId);
+            assertThat(result.getUserId()).isEqualTo(memberId);
+            assertThat(result.getRootPath()).isEqualTo("/" + memberId);
             assertThat(result.getQuotaBytes()).isEqualTo(TEST_QUOTA_BYTES);
             then(saveNamespacePort).should().saveNamespace(any(Namespace.class));
         }
@@ -67,8 +68,8 @@ class CreateNamespaceServiceTest {
         @Test
         @DisplayName("새로 만들지 않고 기존 네임스페이스를 반환한다 (가입 이벤트 재전달)")
         void returnsTheExistingNamespace() {
-            Namespace existing = Namespace.create(command.getUserId(), new Namespace.NamespaceQuotaBytes(TEST_QUOTA_BYTES));
-            given(findNamespacePort.findByUserId(command.getUserId())).willReturn(Optional.of(existing));
+            Namespace existing = Namespace.create(new NamespaceUserId(command.getMemberId().value()), TEST_QUOTA_BYTES);
+            given(findNamespacePort.findByUserId(new NamespaceUserId(command.getMemberId().value()))).willReturn(Optional.of(existing));
 
             Namespace result = createNamespaceService.createNamespace(command);
 

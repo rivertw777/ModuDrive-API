@@ -31,8 +31,8 @@ class DownloadFileService implements DownloadFileUseCase {
 
     @Override
     public byte[] download(DownloadFileCommand command) {
-        String scope = command.getUserId().toString();
-        var version = getFileVersionPort.getLatestVersion(command.getFileId(), command.getUserId());
+        String scope = command.getCallerId().value().toString();
+        var version = getFileVersionPort.getLatestVersion(command.getFileId(), command.getCallerId());
         BlockAssembler.requireWithinInlinePreviewLimit(version.blockKeys().size(), blockSize);
         downloadQuotaPort.checkWithinQuota(scope, version.versionKey());
         List<byte[]> blocks = retrieveBlocksPort.retrieveBlocks(version.blockKeys());
@@ -44,8 +44,8 @@ class DownloadFileService implements DownloadFileUseCase {
 
     @Override
     public RangeContent viewRange(DownloadFileCommand command, long start, Long end) {
-        var version = getFileVersionPort.getLatestVersion(command.getFileId(), command.getUserId());
+        var version = getFileVersionPort.getLatestVersion(command.getFileId(), command.getCallerId());
         return BlockAssembler.readRange(retrieveBlocksPort, downloadQuotaPort,
-                command.getUserId().toString(), version, blockSize, start, end);
+                command.getCallerId().value().toString(), version, blockSize, start, end);
     }
 }

@@ -5,10 +5,8 @@ import com.moduDrive.common.infrastructure.jpa.config.AuditingConfig;
 import com.moduDrive.member.domain.model.Member;
 import com.moduDrive.member.domain.model.Member.MemberEmail;
 import com.moduDrive.member.domain.model.Member.MemberId;
-import com.moduDrive.member.domain.model.Member.MemberIsValid;
 import com.moduDrive.member.domain.model.Member.MemberName;
 import com.moduDrive.member.domain.model.Member.MemberPassword;
-import com.moduDrive.member.domain.model.Member.MemberRoles;
 import com.moduDrive.member.domain.model.Role;
 import com.moduDrive.member.exception.MemberExceptionCase;
 import com.moduDrive.member.fixture.MemberTestFixture;
@@ -39,8 +37,8 @@ class MemberPersistenceAdapterTest {
     private final MemberName memberName = MemberTestFixture.DEFAULT_NAME;
     private final MemberEmail memberEmail = MemberTestFixture.DEFAULT_EMAIL;
     private final MemberPassword memberPassword = MemberTestFixture.DEFAULT_PASSWORD;
-    private final MemberRoles memberRoles = MemberTestFixture.DEFAULT_ROLES;
-    private final MemberIsValid memberIsValid = MemberTestFixture.DEFAULT_IS_VALID;
+    private final List<Role> memberRoles = MemberTestFixture.DEFAULT_ROLES;
+    private final boolean memberIsValid = MemberTestFixture.DEFAULT_IS_VALID;
 
     @Nested
     @DisplayName("회원을 저장할 때")
@@ -75,17 +73,17 @@ class MemberPersistenceAdapterTest {
         @BeforeEach
         void setUp() {
             springDataMemberRepository.save(
-                    new MemberJpaEntity(memberName.nameValue(), memberEmail.emailValue(),
-                            memberPassword.passwordValue(), memberRoles.roleValues(), memberIsValid.isValidValue()));
+                    new MemberJpaEntity(memberName.value(), memberEmail.value(),
+                            memberPassword.value(), memberRoles, memberIsValid));
         }
 
         @Test
         void returnsMappedMemberWhenFound() {
             Member member = memberPersistenceAdapter.findMemberByEmail(memberEmail);
 
-            assertThat(member.getEmail()).isEqualTo(memberEmail.emailValue());
-            assertThat(member.getName()).isEqualTo(memberName.nameValue());
-            assertThat(member.getRoles()).containsExactlyElementsOf(memberRoles.roleValues());
+            assertThat(member.getEmail()).isEqualTo(memberEmail.value());
+            assertThat(member.getName()).isEqualTo(memberName.value());
+            assertThat(member.getRoles()).containsExactlyElementsOf(memberRoles);
         }
 
         @Test
@@ -107,13 +105,13 @@ class MemberPersistenceAdapterTest {
         @Test
         void returnsMappedMemberWhenFound() {
             MemberJpaEntity saved = springDataMemberRepository.save(
-                    new MemberJpaEntity(memberName.nameValue(), memberEmail.emailValue(),
-                            memberPassword.passwordValue(), memberRoles.roleValues(), memberIsValid.isValidValue()));
+                    new MemberJpaEntity(memberName.value(), memberEmail.value(),
+                            memberPassword.value(), memberRoles, memberIsValid));
 
             Member member = memberPersistenceAdapter.findMemberById(new MemberId(saved.getId()));
 
             assertThat(member.getId()).isEqualTo(saved.getId());
-            assertThat(member.getEmail()).isEqualTo(memberEmail.emailValue());
+            assertThat(member.getEmail()).isEqualTo(memberEmail.value());
         }
 
         @Test
@@ -133,8 +131,8 @@ class MemberPersistenceAdapterTest {
     class WhenFindingByIds {
 
         private MemberId saved(String email, List<Role> roles) {
-            return new MemberId(springDataMemberRepository.saveAndFlush(new MemberJpaEntity(memberName.nameValue(),
-                    email, memberPassword.passwordValue(), roles, true)).getId());
+            return new MemberId(springDataMemberRepository.saveAndFlush(new MemberJpaEntity(memberName.value(),
+                    email, memberPassword.value(), roles, true)).getId());
         }
 
         @Test
@@ -148,7 +146,7 @@ class MemberPersistenceAdapterTest {
                     List.of(first, second, new MemberId(UUID.randomUUID())));
 
             assertThat(members).extracting(Member::getId)
-                    .containsExactlyInAnyOrder(first.idValue(), second.idValue());
+                    .containsExactlyInAnyOrder(first.value(), second.value());
         }
     }
 }

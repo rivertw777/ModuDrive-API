@@ -1,22 +1,26 @@
 package com.moduDrive.file.application.port.in.command;
 
-import com.moduDrive.file.domain.model.File;
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.SearchQuery;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class SearchFilesCommand {
+@EqualsAndHashCode(callSuper = false)
+public class SearchFilesCommand extends SelfValidating<SearchFilesCommand> {
 
-    private final NamespaceUserId userId;
-    private final String query;
+    @NotNull
+    private final CallerId callerId;
 
-    public SearchFilesCommand(UUID userId, String query) {
-        if (query == null || query.isBlank()) {
-            throw new IllegalArgumentException("query must not be blank");
-        }
-        this.userId = new NamespaceUserId(userId);
-        this.query = File.nfc(query);
+    @NotNull
+    private final SearchQuery query;
+
+    public SearchFilesCommand(CallerId callerId, SearchQuery query) {
+        this.callerId = callerId;
+        this.query = query;
+        this.validateSelf();
     }
 }

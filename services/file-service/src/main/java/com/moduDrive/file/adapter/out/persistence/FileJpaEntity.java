@@ -69,6 +69,8 @@ class FileJpaEntity extends BaseTimeEntity {
 
     private LocalDateTime trashedAt;
 
+    private UUID trashRootId;
+
     FileJpaEntity(UUID namespaceId, String name, String path, UUID ownerId, FileStatus status, boolean directory) {
         this.namespaceId = namespaceId;
         this.name = name;
@@ -81,7 +83,7 @@ class FileJpaEntity extends BaseTimeEntity {
     }
 
     void applyChanges(String name, String path, UUID currentVersionId, Long fileSize, FileStatus status,
-                      ShareScope accessScope, Role linkRole, LocalDateTime trashedAt) {
+                      ShareScope accessScope, Role linkRole, LocalDateTime trashedAt, UUID trashRootId) {
         this.name = name;
         this.path = path;
         this.currentVersionId = currentVersionId;
@@ -90,6 +92,7 @@ class FileJpaEntity extends BaseTimeEntity {
         this.accessScope = accessScope;
         this.linkRole = linkRole;
         this.trashedAt = trashedAt;
+        this.trashRootId = trashRootId;
         this.activeSlotName = activeSlotName(name, status);
     }
 

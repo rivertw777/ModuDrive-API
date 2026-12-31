@@ -7,6 +7,7 @@ import com.moduDrive.file.application.port.in.usecase.ListPublicDirectoryUseCase
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -42,9 +43,9 @@ class ListPublicDirectoryControllerTest {
 
         @Test
         void returnsNarrowChildEntriesWithoutAUserId() throws Exception {
-            File child = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("a.txt"), new FilePath("/shared"), new FileOwnerId(UUID.randomUUID()),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File child = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "a.txt", "/shared", new FileOwnerId(UUID.randomUUID()),
+                    null, null, FileStatus.UPLOADED, false);
             given(listPublicDirectoryUseCase.listPublicDirectory(any(ListPublicDirectoryCommand.class)))
                     .willReturn(List.of(child));
 

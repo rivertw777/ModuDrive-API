@@ -97,13 +97,13 @@ class UploadBatchControllerTest {
             ArgumentCaptor<UploadBatchCommand> captor = ArgumentCaptor.forClass(UploadBatchCommand.class);
             then(uploadBatchUseCase).should().uploadBatch(captor.capture());
             UploadBatchCommand command = captor.getValue();
-            assertThat(command.getUserId()).isEqualTo(UUID.fromString(USER_ID));
+            assertThat(command.getCallerId().value()).isEqualTo(UUID.fromString(USER_ID));
             assertThat(command.getTargetPath().value()).isEqualTo("/");
             assertThat(command.getItems()).containsExactly(
                     new UploadBatchCommand.Item("사진", true, null),
                     new UploadBatchCommand.Item("사진/a.jpg", false, 1200L),
                     new UploadBatchCommand.Item("보고서.pdf", false, 3000L));
-            assertThat(command.getResolutions()).isEqualTo(Map.of("보고서.pdf", ConflictResolution.REPLACE));
+            assertThat(command.getResolutions().value()).isEqualTo(Map.of("보고서.pdf", ConflictResolution.REPLACE));
         }
     }
 

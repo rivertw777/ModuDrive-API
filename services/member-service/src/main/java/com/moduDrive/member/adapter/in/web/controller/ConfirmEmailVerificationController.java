@@ -6,6 +6,7 @@ import com.moduDrive.member.adapter.in.web.dto.ConfirmEmailVerificationRequest;
 import com.moduDrive.member.application.port.in.command.ConfirmEmailVerificationCommand;
 import com.moduDrive.member.application.port.in.usecase.ConfirmEmailVerificationUseCase;
 import com.moduDrive.member.domain.model.Member.MemberEmail;
+import com.moduDrive.member.domain.vo.VerificationCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -22,7 +23,8 @@ class ConfirmEmailVerificationController {
 
     @PostMapping("/api/v1/member/verify-email/confirm")
     public ApiResponse<Void> confirmEmailVerification(@Valid @RequestBody ConfirmEmailVerificationRequest request) {
-        val command = new ConfirmEmailVerificationCommand(new MemberEmail(request.email()), request.code());
+        val command = new ConfirmEmailVerificationCommand(
+                new MemberEmail(request.email()), new VerificationCode(request.code()));
         confirmEmailVerificationUseCase.confirmEmailVerification(command);
 
         return ApiResponse.success();

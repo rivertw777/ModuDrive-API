@@ -7,6 +7,8 @@ import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,15 +51,16 @@ class RenameFileServiceTest {
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
-    private final RenameFileCommand command = new RenameFileCommand(fileId, callerId, "renamed.pdf");
+    private final RenameFileCommand command = new RenameFileCommand(
+            new FileId(fileId), new CallerId(callerId), new FileName("renamed.pdf"));
 
     private File makeFile(FileStatus status) {
-        return makeFile(status, new FileIsDirectory(false));
+        return makeFile(status, false);
     }
 
-    private File makeFile(FileStatus status, FileIsDirectory isDirectory) {
-        return File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1/docs"),
+    private File makeFile(FileStatus status, boolean isDirectory) {
+        return File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1/docs",
                 new FileOwnerId(callerId), null, null, status, isDirectory);
     }
 
@@ -85,7 +88,7 @@ class RenameFileServiceTest {
         @Test
         void cascadesDescendantPaths() {
             given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             File result = renameFileService.renameFile(command);
@@ -98,12 +101,12 @@ class RenameFileServiceTest {
         @DisplayName("소유자가 아니어도 RENAME 권한(EDITOR)이 있으면 허용된다")
         void allowsAFolderEditorWithTheRenamePermission() {
             given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
             given(saveFilePort.saveFile(any())).willAnswer(inv -> inv.getArgument(0));
 
             renameFileService.renameFile(command);
 
-            then(fileAccessGuard).should().requirePermission(any(File.class), eq(callerId), eq(Permission.RENAME));
+            then(fileAccessGuard).should().requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.RENAME));
             then(fileAccessGuard).should(org.mockito.BDDMockito.never())
                     .requireOwner(any(File.class), any());
         }
@@ -112,9 +115,9 @@ class RenameFileServiceTest {
         @DisplayName("RENAME 권한이 없으면 거부된다")
         void deniesWithoutTheRenamePermission() {
             given(findFilePort.lockById(command.getFileId()))
-                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, new FileIsDirectory(true))));
+                    .willReturn(Optional.of(makeFile(FileStatus.UPLOADED, true)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requirePermission(any(File.class), eq(callerId), eq(Permission.RENAME));
+                    .given(fileAccessGuard).requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.RENAME));
 
             Throwable thrown = catchThrowable(() -> renameFileService.renameFile(command));
 
@@ -150,6 +153,8 @@ class RenameFileServiceTest {
         @Test
         void throwsFileAlreadyDeleted() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.TRASHED)));
+            willThrow(new BusinessException(FileExceptionCase.FILE_ALREADY_DELETED))
+                    .given(fileAccessGuard).requireActive(any(File.class));
 
             Throwable thrown = catchThrowable(() -> renameFileService.renameFile(command));
 
@@ -168,7 +173,7 @@ class RenameFileServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.lockById(command.getFileId())).willReturn(Optional.of(makeFile(FileStatus.UPLOADED)));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requirePermission(any(File.class), eq(callerId), eq(Permission.RENAME));
+                    .given(fileAccessGuard).requirePermission(any(File.class), eq(new CallerId(callerId)), eq(Permission.RENAME));
 
             Throwable thrown = catchThrowable(() -> renameFileService.renameFile(command));
 

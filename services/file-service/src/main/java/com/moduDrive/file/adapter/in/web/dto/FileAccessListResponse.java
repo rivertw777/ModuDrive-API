@@ -1,11 +1,10 @@
 package com.moduDrive.file.adapter.in.web.dto;
 
 import com.moduDrive.file.application.port.in.usecase.ListFileSharesUseCase.FileSharesView;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.Role;
 import com.moduDrive.file.domain.model.ShareScope;
+import com.moduDrive.file.domain.vo.MemberSummary;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,11 +27,11 @@ public record FileAccessListResponse(
     public record InheritedLinkResponse(UUID fileId, String name, Role role) {}
 
     private static MemberSummary display(FileSharesView view, FileShare share) {
-        UUID memberId = share.getSharedWithUserId();
+        UUID memberId = share.getGranteeId();
         if (memberId == null) {
             return new MemberSummary(null, share.getGranteeEmail());
         }
-        return view.memberSummaries().getOrDefault(memberId, FindMemberByIdPort.UNKNOWN_MEMBER);
+        return view.memberSummaries().getOrDefault(memberId, MemberSummary.UNKNOWN);
     }
 
     public static FileAccessListResponse from(FileSharesView view) {

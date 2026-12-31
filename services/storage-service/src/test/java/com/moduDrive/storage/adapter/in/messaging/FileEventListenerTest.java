@@ -34,7 +34,7 @@ class FileEventListenerTest {
 
         ArgumentCaptor<PurgeBlocksCommand> command = ArgumentCaptor.forClass(PurgeBlocksCommand.class);
         then(purgeBlocksUseCase).should().purgeBlocks(command.capture());
-        assertThat(command.getValue().getOwnerId()).isEqualTo(ownerId);
+        assertThat(command.getValue().getOwnerId().value()).isEqualTo(ownerId);
         assertThat(command.getValue().getHashes()).containsExactly("h1", "h2");
         assertThat(command.getValue().getDecidedAt()).isEqualTo(decidedAt);
     }

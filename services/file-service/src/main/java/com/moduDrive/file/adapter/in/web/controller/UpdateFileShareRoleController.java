@@ -6,6 +6,10 @@ import com.moduDrive.file.adapter.in.web.dto.FileShareResponse;
 import com.moduDrive.file.adapter.in.web.dto.UpdateFileShareRoleRequest;
 import com.moduDrive.file.application.port.in.command.UpdateFileShareRoleCommand;
 import com.moduDrive.file.application.port.in.usecase.UpdateFileShareRoleUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.FileShare.FileShareId;
+import com.moduDrive.file.domain.model.FileShare.FileShareRole;
+import com.moduDrive.file.domain.vo.CallerId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -29,7 +33,9 @@ class UpdateFileShareRoleController {
             @PathVariable UUID fileId,
             @PathVariable UUID shareId,
             @Valid @RequestBody UpdateFileShareRoleRequest request) {
-        var command = new UpdateFileShareRoleCommand(fileId, shareId, callerId, request.role());
+        var command = new UpdateFileShareRoleCommand(
+                new FileId(fileId), new FileShareId(shareId), new CallerId(callerId),
+                new FileShareRole(request.role()));
         var share = updateFileShareRoleUseCase.updateFileShareRole(command);
         return ApiResponse.success(FileShareResponse.from(share));
     }

@@ -7,8 +7,9 @@ import com.moduDrive.file.application.port.in.usecase.CreateDirectoryUseCase;
 import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
-import com.moduDrive.file.domain.model.File.FileNamespaceId;
+import com.moduDrive.file.domain.model.File.FileOwnerId;
 import com.moduDrive.file.domain.model.Namespace;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import lombok.RequiredArgsConstructor;
@@ -20,18 +21,22 @@ class CreateDirectoryService implements CreateDirectoryUseCase {
 
     private final FindNamespacePort findNamespacePort;
     private final SaveFilePort saveFilePort;
+    private final TargetFolderLocker targetFolderLocker;
 
     @Transactional
     @Override
     public File createDirectory(CreateDirectoryCommand command) {
-        Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getUserId()))
+        Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
+        NamespaceId namespaceId = new NamespaceId(namespace.getId());
+        targetFolderLocker.lock(namespaceId, command.getPath());
+
         File directory = File.createDirectory(
-                new FileNamespaceId(namespace.getId()),
+                namespaceId,
                 command.getName(),
                 command.getPath(),
-                command.getOwnerId()
+                new FileOwnerId(command.getCallerId().value())
         );
         return saveFilePort.saveFile(directory);
     }

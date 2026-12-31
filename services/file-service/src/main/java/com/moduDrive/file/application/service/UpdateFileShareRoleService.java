@@ -27,7 +27,7 @@ class UpdateFileShareRoleService implements UpdateFileShareRoleUseCase {
     public FileShare updateFileShareRole(UpdateFileShareRoleCommand command) {
         File file = findFilePort.findById(command.getFileId())
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.FILE_NOT_FOUND));
-        fileAccessGuard.requireOwner(file, command.getCallerId());
+        fileAccessGuard.requireActiveOwner(file, command.getCallerId());
 
         FileShare fileShare = findShareOfFile(command);
         fileShare.changeRole(command.getRole());

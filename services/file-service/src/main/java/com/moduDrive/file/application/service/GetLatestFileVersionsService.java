@@ -31,6 +31,6 @@ class GetLatestFileVersionsService implements GetLatestFileVersionsUseCase {
         // storage-service가 파일을 내려주려고 호출하므로 READ가 아닌 DOWNLOAD를 확인한다
         fileAccessGuard.requirePermission(file, command.getCallerId(), Permission.DOWNLOAD);
 
-        return findFileVersionsPort.findByFileIdOrderByCreatedAtDesc(command.getFileId(), command.getLimit());
+        return findFileVersionsPort.findByFileIdOrderByCreatedAtDesc(command.getFileId(), command.getLimit().value());
     }
 }

@@ -5,6 +5,7 @@ import com.moduDrive.member.application.port.in.command.ConfirmEmailVerification
 import com.moduDrive.member.application.port.out.EmailVerificationTokenPort;
 import com.moduDrive.member.application.port.out.EmailVerificationTokenPort.CodeConfirmation;
 import com.moduDrive.member.domain.model.Member.MemberEmail;
+import com.moduDrive.member.domain.vo.VerificationCode;
 import com.moduDrive.member.exception.MemberExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,7 +36,7 @@ class ConfirmEmailVerificationServiceTest {
     private ConfirmEmailVerificationService confirmEmailVerificationService;
 
     private final ConfirmEmailVerificationCommand command =
-            new ConfirmEmailVerificationCommand(new MemberEmail(EMAIL), CODE);
+            new ConfirmEmailVerificationCommand(new MemberEmail(EMAIL), new VerificationCode(CODE));
 
     @Nested
     @DisplayName("인증 코드가 일치할 때")

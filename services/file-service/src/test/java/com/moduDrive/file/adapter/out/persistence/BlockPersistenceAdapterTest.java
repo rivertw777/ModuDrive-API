@@ -2,6 +2,7 @@ package com.moduDrive.file.adapter.out.persistence;
 
 import com.moduDrive.common.infrastructure.jpa.config.AuditingConfig;
 import com.moduDrive.file.application.port.out.ClaimUnreferencedBlocksPort.UnreferencedBlock;
+import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileVersion;
 import com.moduDrive.file.domain.model.FileVersion.*;
 import jakarta.persistence.EntityManager;
@@ -39,9 +40,9 @@ class BlockPersistenceAdapterTest {
     }
 
     private FileVersion versionOf(List<String> hashes) {
-        return FileVersion.withId(new FileVersionId(UUID.randomUUID()), new FileVersionFileId(UUID.randomUUID()),
-                new FileVersionOwnerId(owner), new FileVersionFileSize(1L),
-                new FileVersionUploadId(UUID.randomUUID()), new FileVersionHashes(hashes));
+        return FileVersion.withId(new FileVersionId(UUID.randomUUID()), new FileId(UUID.randomUUID()),
+                new FileVersionOwnerId(owner), 1L,
+                new FileVersionUploadId(UUID.randomUUID()), hashes);
     }
 
     @Nested

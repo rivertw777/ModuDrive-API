@@ -11,6 +11,7 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
 import com.moduDrive.file.domain.model.FileShare.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
@@ -22,12 +23,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
+import com.moduDrive.file.domain.vo.MemberSummary;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aPendingShare;
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -51,17 +54,15 @@ class ListFileSharesControllerTest {
 
         @Test
         void returnsOwnerAndShares() throws Exception {
-            File file = File.withId(new FileId(FILE_ID), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/1"),
+            File file = File.withId(new FileId(FILE_ID), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/1",
                     new FileOwnerId(UUID.fromString(OWNER_ID)), null, null,
-                    FileStatus.UPLOADED, new FileIsDirectory(false));
-            UUID sharedWithUserId = UUID.randomUUID();
-            FileShare share = FileShare.withId(new FileShareId(UUID.randomUUID()), new FileShareFileId(FILE_ID),
-                    new FileShareOwnerId(UUID.fromString(OWNER_ID)),
-                    new FileShareSharedWithUserId(sharedWithUserId), new FileShareRole(Role.EDITOR));
+                    FileStatus.UPLOADED, false);
+            UUID granteeId = UUID.randomUUID();
+            FileShare share = aShare(UUID.randomUUID(), FILE_ID, UUID.fromString(OWNER_ID), granteeId, Role.EDITOR);
             given(listFileSharesUseCase.listFileShares(any(ListFileSharesCommand.class)))
                     .willReturn(new FileSharesView(file, List.of(share), List.of(), List.of(),
-                            Map.of(sharedWithUserId, new MemberSummary("river", "river@modudrive.com")), false));
+                            Map.of(granteeId, new MemberSummary("river", "river@modudrive.com")), false));
 
             mockMvc.perform(get("/api/v1/files/{fileId}/shares", FILE_ID)
                             .header("X_USER_ID", OWNER_ID))
@@ -82,18 +83,17 @@ class ListFileSharesControllerTest {
         @Test
         @DisplayName("이메일과 함께 상속 항목으로 내려준다")
         void returnsInheritedPendingGuestInviteWithItsEmail() throws Exception {
-            File file = File.withId(new FileId(FILE_ID), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("report.pdf"), new FilePath("/shared-folder"),
+            File file = File.withId(new FileId(FILE_ID), new NamespaceId(UUID.randomUUID()),
+                    "report.pdf", "/shared-folder",
                     new FileOwnerId(UUID.fromString(OWNER_ID)), null, null,
-                    FileStatus.UPLOADED, new FileIsDirectory(false));
+                    FileStatus.UPLOADED, false);
             UUID parentId = UUID.randomUUID();
-            File parentDir = File.withId(new FileId(parentId), new FileNamespaceId(file.getNamespaceId()),
-                    new FileName("shared-folder"), new FilePath("/"),
+            File parentDir = File.withId(new FileId(parentId), new NamespaceId(file.getNamespaceId()),
+                    "shared-folder", "/",
                     new FileOwnerId(UUID.fromString(OWNER_ID)), null, null,
-                    FileStatus.UPLOADED, new FileIsDirectory(true));
-            FileShare pendingGuestInvite = FileShare.withId(new FileShareId(UUID.randomUUID()),
-                    new FileShareFileId(parentId), new FileShareOwnerId(UUID.fromString(OWNER_ID)), null,
-                    new FileShareRole(Role.VIEWER), UUID.randomUUID(), "guest@example.com", null);
+                    FileStatus.UPLOADED, true);
+            FileShare pendingGuestInvite = aPendingShare(UUID.randomUUID(), parentId, UUID.fromString(OWNER_ID),
+                    Role.VIEWER, "guest@example.com");
             given(listFileSharesUseCase.listFileShares(any(ListFileSharesCommand.class)))
                     .willReturn(new FileSharesView(file, List.of(),
                             List.of(new InheritedShare(pendingGuestInvite, parentDir)),

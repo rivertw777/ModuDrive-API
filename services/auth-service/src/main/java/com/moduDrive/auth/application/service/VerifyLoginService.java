@@ -26,7 +26,8 @@ class VerifyLoginService implements VerifyLoginUseCase {
 
     @Override
     public LoginResult.SignedIn verifyLogin(VerifyLoginCommand command) {
-        LoginChallenge challenge = loginChallengePort.confirmChallenge(command.getChallengeId(), command.getCode());
+        LoginChallenge challenge = loginChallengePort.confirmChallenge(
+                command.getChallengeId(), command.getCode().value());
         MemberAuthData memberAuthData = challenge.memberAuthData();
 
         DeviceId deviceId = knownDevicePort.remember(memberAuthData.getMemberId(), challenge.memberEmail(), command.getDeviceId());

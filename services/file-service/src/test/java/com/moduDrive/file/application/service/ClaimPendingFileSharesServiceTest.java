@@ -6,14 +6,15 @@ import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.FindMemberByEmailPort;
 import com.moduDrive.file.application.port.out.SaveFileSharePort;
 import com.moduDrive.file.domain.model.File.FileId;
-import com.moduDrive.file.domain.model.FileShare.FileShareSharedWithUserId;
 import com.moduDrive.file.domain.model.FileShare;
-import com.moduDrive.file.domain.model.FileShare.FileShareFileId;
 import com.moduDrive.file.domain.model.FileShare.FileShareGranteeEmail;
+import com.moduDrive.file.domain.model.FileShare.FileShareGranteeId;
 import com.moduDrive.file.domain.model.FileShare.FileShareId;
 import com.moduDrive.file.domain.model.FileShare.FileShareOwnerId;
 import com.moduDrive.file.domain.model.FileShare.FileShareRole;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.MemberId;
+import com.moduDrive.file.fixture.FileShareTestFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,20 +42,18 @@ class ClaimPendingFileSharesServiceTest {
 
     private static final String EMAIL = "river@modudrive.com";
     private final UUID memberId = UUID.randomUUID();
-    private final ClaimPendingFileSharesCommand command = new ClaimPendingFileSharesCommand(memberId, EMAIL);
+    private final ClaimPendingFileSharesCommand command = new ClaimPendingFileSharesCommand(
+            new MemberId(memberId), new FileShareGranteeEmail(EMAIL));
 
     private FileShare aPendingShare() {
         return FileShare.createPending(
-                new FileShareFileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
+                new FileId(UUID.randomUUID()), new FileShareOwnerId(UUID.randomUUID()),
                 new FileShareGranteeEmail(EMAIL), new FileShareRole(Role.VIEWER));
     }
 
     /** 서비스가 지울 때 행 id가 필요해 저장된 공유처럼 id를 넣는다 */
     private FileShare aPendingShare(UUID id) {
-        return FileShare.withId(
-                new FileShareId(id), new FileShareFileId(UUID.randomUUID()),
-                new FileShareOwnerId(UUID.randomUUID()), null, new FileShareRole(Role.VIEWER),
-                UUID.randomUUID(), EMAIL, null);
+        return FileShareTestFixture.aPendingShare(id, UUID.randomUUID(), UUID.randomUUID(), Role.VIEWER, EMAIL);
     }
 
     @Nested
@@ -66,13 +65,13 @@ class ClaimPendingFileSharesServiceTest {
             FileShare pending = aPendingShare();
             given(findMemberByEmailPort.findMemberIdByEmail(EMAIL)).willReturn(Optional.of(memberId));
             given(findFileSharePort.findPendingByGranteeEmail(EMAIL)).willReturn(List.of(pending));
-            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(
+            given(findFileSharePort.findByGranteeIdAndFileIdIn(
                     memberId, List.of(new FileId(pending.getFileId())))).willReturn(List.of());
 
             claimPendingFileSharesService.claimPendingFileShares(command);
 
             then(saveFileSharePort).should().saveFileShare(pending);
-            assertThat(pending.getSharedWithUserId()).isEqualTo(memberId);
+            assertThat(pending.getGranteeId()).isEqualTo(memberId);
             assertThat(pending.getToken()).isNotNull();
             assertThat(pending.getGranteeEmail()).isNull();
         }
@@ -93,10 +92,10 @@ class ClaimPendingFileSharesServiceTest {
             FileShare claimable = aPendingShare();
             given(findMemberByEmailPort.findMemberIdByEmail(EMAIL)).willReturn(Optional.of(memberId));
             given(findFileSharePort.findPendingByGranteeEmail(EMAIL)).willReturn(List.of(colliding, claimable));
-            FileShare existing = FileShare.create(new FileShareFileId(colliding.getFileId()),
-                    new FileShareOwnerId(colliding.getOwnerId()), new FileShareSharedWithUserId(memberId),
+            FileShare existing = FileShare.create(new FileId(colliding.getFileId()),
+                    new FileShareOwnerId(colliding.getOwnerId()), new FileShareGranteeId(memberId),
                     new FileShareRole(Role.EDITOR));
-            given(findFileSharePort.findBySharedWithUserIdAndFileIdIn(memberId,
+            given(findFileSharePort.findByGranteeIdAndFileIdIn(memberId,
                     List.of(new FileId(colliding.getFileId()), new FileId(claimable.getFileId()))))
                     .willReturn(List.of(existing));
 
@@ -107,7 +106,7 @@ class ClaimPendingFileSharesServiceTest {
             then(deleteFileSharePort).shouldHaveNoMoreInteractions();
             then(saveFileSharePort).should().saveFileShare(claimable);
             then(saveFileSharePort).shouldHaveNoMoreInteractions();
-            assertThat(colliding.getSharedWithUserId()).isNull();
+            assertThat(colliding.getGranteeId()).isNull();
         }
     }
 

@@ -6,6 +6,7 @@ import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,9 +38,9 @@ class FilePurgerTest {
     private final UUID ownerId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
 
-    private File makeFile(FileIsDirectory isDirectory) {
-        return File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("report.pdf"), new FilePath("/1"),
+    private File makeFile(boolean isDirectory) {
+        return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                "report.pdf", "/1",
                 new FileOwnerId(ownerId), null, null, FileStatus.TRASHED, isDirectory);
     }
 
@@ -50,7 +51,7 @@ class FilePurgerTest {
         @Test
         @DisplayName("버전 행을 지우기 전에 블록 참조를 풀고, 그다음 행을 tombstone으로 만든다")
         void releasesBlocksBeforeTombstoning() {
-            File file = makeFile(new FileIsDirectory(false));
+            File file = makeFile(false);
             FileId fileId = new FileId(file.getId());
             given(findFilePort.lockById(fileId)).willReturn(Optional.of(file));
 
@@ -70,12 +71,12 @@ class FilePurgerTest {
 
         @Test
         void cascadesPurgeInsteadOfPurgingItsOwnBlocks() {
-            File directory = makeFile(new FileIsDirectory(true));
+            File directory = makeFile(true);
             given(findFilePort.lockById(new FileId(directory.getId()))).willReturn(Optional.of(directory));
 
             filePurger.purgeRoot(directory, callerId);
 
-            then(directoryCascader).should().purge(any(), eq(directory.fullPath()), any(), eq(callerId));
+            then(directoryCascader).should().purge(new FileId(directory.getId()), callerId);
             then(releaseBlocksPort).shouldHaveNoInteractions();
             then(saveFilePort).should().purgeFile(new FileId(directory.getId()), callerId);
         }
@@ -88,10 +89,10 @@ class FilePurgerTest {
         @Test
         @DisplayName("그사이 복원된 파일은 아무것도 지우지 않는다")
         void skipsARootRestoredSince() {
-            File found = makeFile(new FileIsDirectory(false));
-            File restored = File.withId(new FileId(found.getId()), new FileNamespaceId(found.getNamespaceId()),
-                    new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(ownerId), null, null,
-                    FileStatus.UPLOADED, new FileIsDirectory(false));
+            File found = makeFile(false);
+            File restored = File.withId(new FileId(found.getId()), new NamespaceId(found.getNamespaceId()),
+                    "report.pdf", "/1", new FileOwnerId(ownerId), null, null,
+                    FileStatus.UPLOADED, false);
             given(findFilePort.lockById(new FileId(found.getId()))).willReturn(Optional.of(restored));
 
             filePurger.purgeRoot(found, callerId);

@@ -11,16 +11,20 @@ import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Permission;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -29,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -77,11 +82,11 @@ class FileAccessGuardTest {
                     findFilePort.findActiveAncestorDirectories(new NamespaceId(f.getNamespaceId()), f.getPath())));
             return ancestors;
         });
-        lenient().when(findFileSharePort.findBySharedWithUserIdAndFileIdIn(any(), any())).thenAnswer(inv -> {
+        lenient().when(findFileSharePort.findByGranteeIdAndFileIdIn(any(), any())).thenAnswer(inv -> {
             UUID userId = inv.getArgument(0);
             Collection<FileId> fileIds = inv.getArgument(1);
             return grants.stream()
-                    .filter(share -> (share.getSharedWithUserId() == null || userId.equals(share.getSharedWithUserId()))
+                    .filter(share -> (share.getGranteeId() == null || userId.equals(share.getGranteeId()))
                             && fileIds.contains(new FileId(share.getFileId())))
                     .toList();
         });
@@ -90,15 +95,15 @@ class FileAccessGuardTest {
     private final List<FileShare> grants = new ArrayList<>();
 
     private File file(UUID id, String path) {
-        return File.withId(new FileId(id), new FileNamespaceId(namespaceId),
-                new FileName("report.pdf"), new FilePath(path), new FileOwnerId(ownerId),
-                null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+        return File.withId(new FileId(id), new NamespaceId(namespaceId),
+                "report.pdf", path, new FileOwnerId(ownerId),
+                null, null, FileStatus.UPLOADED, false);
     }
 
     private File directory(UUID id, String path, String name) {
-        return File.withId(new FileId(id), new FileNamespaceId(namespaceId),
-                new FileName(name), new FilePath(path), new FileOwnerId(ownerId),
-                null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+        return File.withId(new FileId(id), new NamespaceId(namespaceId),
+                name, path, new FileOwnerId(ownerId),
+                null, null, FileStatus.UPLOADED, true);
     }
 
     private File linkDirectory(UUID id, String path, String name) {
@@ -108,8 +113,7 @@ class FileAccessGuardTest {
     }
 
     private FileShare grant(UUID targetFileId, UUID grantee, Role role) {
-        return FileShare.withId(new FileShareId(UUID.randomUUID()), new FileShareFileId(targetFileId),
-                new FileShareOwnerId(ownerId), new FileShareSharedWithUserId(grantee), new FileShareRole(role));
+        return aShare(UUID.randomUUID(), targetFileId, ownerId, grantee, role);
     }
 
     @Nested
@@ -120,7 +124,7 @@ class FileAccessGuardTest {
         void alwaysPasses() {
             File f = file(UUID.randomUUID(), "/");
 
-            assertThatCode(() -> fileAccessGuard.requirePermission(f, ownerId, Permission.RENAME))
+            assertThatCode(() -> fileAccessGuard.requirePermission(f, new CallerId(ownerId), Permission.RENAME))
                     .doesNotThrowAnyException();
         }
     }
@@ -137,9 +141,9 @@ class FileAccessGuardTest {
             File linked = file(UUID.randomUUID(), "/");
             linked.enableLinkSharing();
             File unreachable = file(UUID.randomUUID(), "/");
-            File owned = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("mine.pdf"), new FilePath("/"), new FileOwnerId(callerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File owned = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "mine.pdf", "/", new FileOwnerId(callerId),
+                    null, null, FileStatus.UPLOADED, false);
             UUID sharedDirId = UUID.randomUUID();
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/", "shared"))
                     .willReturn(Optional.of(directory(sharedDirId, "/", "shared")));
@@ -147,19 +151,19 @@ class FileAccessGuardTest {
             grants.add(grant(direct.getId(), callerId, Role.VIEWER));
 
             Map<UUID, Role> roles = fileAccessGuard.effectiveRoles(
-                    List.of(direct, inherited, linked, unreachable, owned), callerId);
+                    List.of(direct, inherited, linked, unreachable, owned), new CallerId(callerId));
 
             assertThat(roles).containsOnly(
                     entry(direct.getId(), Role.VIEWER),
                     entry(inherited.getId(), Role.EDITOR),
                     entry(linked.getId(), Role.VIEWER));
-            then(findFileSharePort).should(times(1)).findBySharedWithUserIdAndFileIdIn(any(), any());
+            then(findFileSharePort).should(times(1)).findByGranteeIdAndFileIdIn(any(), any());
         }
 
         @Test
         @DisplayName("전부 소유한 파일이면 조회 없이 비어있다")
         void emptyWithoutQueriesWhenEveryFileIsOwned() {
-            assertThat(fileAccessGuard.effectiveRoles(List.of(file(UUID.randomUUID(), "/a")), ownerId)).isEmpty();
+            assertThat(fileAccessGuard.effectiveRoles(List.of(file(UUID.randomUUID(), "/a")), new CallerId(ownerId))).isEmpty();
             then(findFilePort).shouldHaveNoInteractions();
             then(findFileSharePort).shouldHaveNoInteractions();
         }
@@ -173,7 +177,7 @@ class FileAccessGuardTest {
         void passesForTheOwner() {
             File f = file(UUID.randomUUID(), "/");
 
-            assertThatCode(() -> fileAccessGuard.requireOwner(f, ownerId))
+            assertThatCode(() -> fileAccessGuard.requireOwner(f, new CallerId(ownerId)))
                     .doesNotThrowAnyException();
         }
 
@@ -182,7 +186,7 @@ class FileAccessGuardTest {
         void deniesANonOwnerEvenWithAGrant() {
             File f = file(UUID.randomUUID(), "/");
 
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requireOwner(f, callerId));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requireOwner(f, new CallerId(callerId)));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
@@ -194,11 +198,77 @@ class FileAccessGuardTest {
         void deniedResponseCarriesIsDirectory() {
             File dir = directory(UUID.randomUUID(), "/", "새 폴더");
 
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requireOwner(dir, callerId));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requireOwner(dir, new CallerId(callerId)));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getData())
                     .isEqualTo(java.util.Map.of("isDirectory", true));
+        }
+    }
+
+    @Nested
+    @DisplayName("requireActiveOwner 는")
+    class RequireActiveOwner {
+
+        private File file(FileStatus status) {
+            return File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespaceId),
+                    "report.pdf", "/", new FileOwnerId(ownerId), null, null, status, false);
+        }
+
+        @Test
+        void passesForTheOwnerOfAnActiveFile() {
+            assertThatCode(() -> fileAccessGuard.requireActiveOwner(file(FileStatus.UPLOADED), new CallerId(ownerId)))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = FileStatus.class, names = {"TRASHED", "DELETED"})
+        @DisplayName("휴지통에 있거나 영구 삭제된 항목은 소유자여도 거부한다")
+        void rejectsARemovedFile(FileStatus status) {
+            Throwable thrown = catchThrowable(
+                    () -> fileAccessGuard.requireActiveOwner(file(status), new CallerId(ownerId)));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.FILE_ALREADY_DELETED);
+        }
+
+        @Test
+        @DisplayName("소유자가 아니면 휴지통에 있다는 사실을 알리지 않는다")
+        void hidesTheTrashFromANonOwner() {
+            Throwable thrown = catchThrowable(
+                    () -> fileAccessGuard.requireActiveOwner(file(FileStatus.TRASHED), new CallerId(callerId)));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.FILE_ACCESS_DENIED);
+        }
+    }
+
+    @Nested
+    @DisplayName("requireTrashRoot 는")
+    class RequireTrashRoot {
+
+        private File trashedUnder(UUID rootId) {
+            File file = file(UUID.randomUUID(), "/a");
+            file.softDelete(LocalDateTime.now());
+            if (rootId != null) file.markTrashRootId(rootId);
+            return file;
+        }
+
+        @Test
+        void passesForAnItemTrashedOnItsOwn() {
+            assertThatCode(() -> fileAccessGuard.requireTrashRoot(trashedUnder(null))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("폴더에 딸려 버려진 항목은 거부한다")
+        void rejectsAnItemTrashedWithItsFolder() {
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requireTrashRoot(trashedUnder(UUID.randomUUID())));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.TRASHED_WITH_PARENT);
         }
     }
 
@@ -212,10 +282,10 @@ class FileAccessGuardTest {
             File f = file(fileId, "/");
             grants.add(grant(fileId, callerId, Role.VIEWER));
 
-            assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
+            assertThatCode(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.READ))
                     .doesNotThrowAnyException();
 
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.RENAME));
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
                     .isEqualTo(FileExceptionCase.FILE_ACCESS_DENIED);
@@ -243,7 +313,7 @@ class FileAccessGuardTest {
             ancestorsExist();
             grants.add(grant(sharedDirId, callerId, Role.VIEWER));
 
-            assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
+            assertThatCode(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.READ))
                     .doesNotThrowAnyException();
         }
 
@@ -258,9 +328,9 @@ class FileAccessGuardTest {
             grants.add(grant(sharedDirId, callerId, Role.EDITOR));
             grants.add(grant(fileId, callerId, Role.VIEWER));
 
-            assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
+            assertThatCode(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.READ))
                     .doesNotThrowAnyException();
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.RENAME));
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
                     .isEqualTo(FileExceptionCase.FILE_ACCESS_DENIED);
@@ -275,9 +345,9 @@ class FileAccessGuardTest {
             grants.add(grant(subDirId, callerId, Role.VIEWER));
 
             // READ가 통과해야 role이 null이어서 RENAME이 막힌 경우와 구분된다
-            assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
+            assertThatCode(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.READ))
                     .doesNotThrowAnyException();
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.RENAME));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
@@ -292,9 +362,9 @@ class FileAccessGuardTest {
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
                     .willReturn(Optional.of(directory(subDirId, "/shared", "sub")));
 
-            assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ))
+            assertThatCode(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.READ))
                     .doesNotThrowAnyException();
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.RENAME));
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
                     .isEqualTo(FileExceptionCase.FILE_ACCESS_DENIED);
@@ -310,7 +380,7 @@ class FileAccessGuardTest {
             given(findFilePort.findActiveByNamespaceIdAndPathAndName(new NamespaceId(namespaceId), "/shared", "sub"))
                     .willReturn(Optional.of(directory(subDirId, "/shared", "sub")));
 
-            assertThatCode(() -> fileAccessGuard.requirePermission(linked, callerId, Permission.READ))
+            assertThatCode(() -> fileAccessGuard.requirePermission(linked, new CallerId(callerId), Permission.READ))
                     .doesNotThrowAnyException();
         }
 
@@ -324,7 +394,7 @@ class FileAccessGuardTest {
             // 가까운 폴더의 공유가 링크 공유인 상위 폴더보다 우선한다
             grants.add(grant(subDirId, callerId, Role.EDITOR));
 
-            assertThatCode(() -> fileAccessGuard.requirePermission(f, callerId, Permission.RENAME))
+            assertThatCode(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.RENAME))
                     .doesNotThrowAnyException();
         }
 
@@ -332,11 +402,11 @@ class FileAccessGuardTest {
         @DisplayName("휴지통에 들어간 하위 파일은 조상 grant가 있어도 접근 거부")
         void deniesATrashedDescendantEvenWithAnInheritedGrant() {
             // 조상의 공유가 살아 있어도 삭제된 파일에는 접근할 수 없어야 한다
-            File trashed = File.withId(new FileId(fileId), new FileNamespaceId(namespaceId),
-                    new FileName("report.pdf"), new FilePath("/shared/sub"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File trashed = File.withId(new FileId(fileId), new NamespaceId(namespaceId),
+                    "report.pdf", "/shared/sub", new FileOwnerId(ownerId),
+                    null, null, FileStatus.TRASHED, false);
 
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(trashed, callerId, Permission.DOWNLOAD));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(trashed, new CallerId(callerId), Permission.DOWNLOAD));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
@@ -346,11 +416,11 @@ class FileAccessGuardTest {
         @Test
         @DisplayName("퍼지된(tombstone) 하위 파일도 조상 grant가 있어도 접근 거부")
         void deniesAPurgedDescendantEvenWithAnInheritedGrant() {
-            File purged = File.withId(new FileId(fileId), new FileNamespaceId(namespaceId),
-                    new FileName("report.pdf"), new FilePath("/shared/sub"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.DELETED, new FileIsDirectory(false));
+            File purged = File.withId(new FileId(fileId), new NamespaceId(namespaceId),
+                    "report.pdf", "/shared/sub", new FileOwnerId(ownerId),
+                    null, null, FileStatus.DELETED, false);
 
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(purged, callerId, Permission.DOWNLOAD));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(purged, new CallerId(callerId), Permission.DOWNLOAD));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
@@ -361,7 +431,7 @@ class FileAccessGuardTest {
         void deniesWhenNoGrantAnywhereOnThePath() {
             ancestorsExist();
 
-            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, callerId, Permission.READ));
+            Throwable thrown = catchThrowable(() -> fileAccessGuard.requirePermission(f, new CallerId(callerId), Permission.READ));
 
             assertThat(thrown).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getExceptionCase())
@@ -391,7 +461,7 @@ class FileAccessGuardTest {
             grants.add(grant(directoryId, callerId, Role.VIEWER));
             grants.add(grant(grandparentId, callerId, Role.EDITOR));
 
-            assertThat(fileAccessGuard.access(directory, callerId).role()).isEqualTo(Role.VIEWER);
+            assertThat(fileAccessGuard.access(directory, new CallerId(callerId)).role()).isEqualTo(Role.VIEWER);
         }
 
         @Test
@@ -400,7 +470,7 @@ class FileAccessGuardTest {
             grandparentExists();
             grants.add(grant(grandparentId, callerId, Role.EDITOR));
 
-            assertThat(fileAccessGuard.access(directory, callerId).role()).isEqualTo(Role.EDITOR);
+            assertThat(fileAccessGuard.access(directory, new CallerId(callerId)).role()).isEqualTo(Role.EDITOR);
         }
 
         @Test
@@ -460,7 +530,7 @@ class FileAccessGuardTest {
             FileShare own = grant(fileId, callerId, Role.VIEWER);
             grants.add(own);
 
-            assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).contains(own);
+            assertThat(Optional.ofNullable(fileAccessGuard.access(f, new CallerId(callerId)).grant())).contains(own);
         }
 
         @Test
@@ -470,7 +540,7 @@ class FileAccessGuardTest {
             FileShare ancestorGrant = grant(sharedDirId, callerId, Role.EDITOR);
             grants.add(ancestorGrant);
 
-            assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).contains(ancestorGrant);
+            assertThat(Optional.ofNullable(fileAccessGuard.access(f, new CallerId(callerId)).grant())).contains(ancestorGrant);
         }
 
         @Test
@@ -488,7 +558,7 @@ class FileAccessGuardTest {
             FileShare nearGrant = grant(nearDirId, callerId, Role.VIEWER);
             grants.add(nearGrant);
 
-            assertThat(Optional.ofNullable(fileAccessGuard.access(nested, callerId).grant())).contains(nearGrant);
+            assertThat(Optional.ofNullable(fileAccessGuard.access(nested, new CallerId(callerId)).grant())).contains(nearGrant);
         }
 
         @Test
@@ -496,7 +566,7 @@ class FileAccessGuardTest {
         void emptyWhenNoGrantAnywhere() {
             ancestorExists();
 
-            assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).isEmpty();
+            assertThat(Optional.ofNullable(fileAccessGuard.access(f, new CallerId(callerId)).grant())).isEmpty();
         }
 
         @Test
@@ -508,12 +578,12 @@ class FileAccessGuardTest {
         @Test
         @DisplayName("포트가 아직 claim 안 된 pending 게스트 share를 돌려줘도 그대로 반환한다")
         void returnsAStillPendingGuestShareAsIs() {
-            // 실제 쿼리는 sharedWithUserId로 걸러 대기 중인 초대가 나오지 않는다
-            FileShare pending = FileShare.createPending(new FileShareFileId(fileId),
+            // 실제 쿼리는 granteeId로 걸러 대기 중인 초대가 나오지 않는다
+            FileShare pending = FileShare.createPending(new FileId(fileId),
                     new FileShareOwnerId(ownerId), new FileShareGranteeEmail("guest@example.com"), new FileShareRole(Role.VIEWER));
             grants.add(pending);
 
-            assertThat(Optional.ofNullable(fileAccessGuard.access(f, callerId).grant())).contains(pending);
+            assertThat(Optional.ofNullable(fileAccessGuard.access(f, new CallerId(callerId)).grant())).contains(pending);
         }
     }
 

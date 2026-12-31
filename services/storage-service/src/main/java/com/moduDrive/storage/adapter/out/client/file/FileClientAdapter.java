@@ -6,6 +6,8 @@ import com.moduDrive.storage.application.port.out.FindCommittedBlocksPort;
 import com.moduDrive.storage.application.port.out.GetArchiveEntriesPort;
 import com.moduDrive.storage.application.port.out.GetFileVersionPort;
 import com.moduDrive.storage.domain.model.Blocks;
+import com.moduDrive.storage.domain.vo.CallerId;
+import com.moduDrive.storage.domain.vo.FileId;
 import com.moduDrive.storage.exception.StorageExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,9 +24,9 @@ class FileClientAdapter implements GetFileVersionPort, GetArchiveEntriesPort, Fi
     private final FileClient fileClient;
 
     @Override
-    public VersionLocation getLatestVersion(UUID fileId, UUID userId) {
+    public VersionLocation getLatestVersion(FileId fileId, CallerId callerId) {
         return locate(firstOrThrow(
-                fileClient.getFileRevisions(fileId.toString(), userId.toString(), 1, true).getData()));
+                fileClient.getFileRevisions(fileId.value().toString(), callerId.value().toString(), 1, true).getData()));
     }
 
     @Override

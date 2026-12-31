@@ -34,6 +34,9 @@ public interface FindFilePort {
     /** 커밋이 버전을 추가하는 동안 휴지통으로 가지 않도록 행을 잠근다 */
     Optional<File> lockActiveByNamespaceIdAndPathAndName(NamespaceId namespaceId, String path, String name);
 
+    /** 같은 폴더에 넣는 요청끼리는 기다리지 않고, 휴지통 이동과 이름 변경만 막는다 */
+    Optional<File> shareLockActiveByNamespaceIdAndPathAndName(NamespaceId namespaceId, String path, String name);
+
     List<File> lockActiveByNamespaceIdAndPathAndNames(NamespaceId namespaceId, String path, Collection<String> names);
 
     Optional<File> lockById(FileId fileId);
@@ -44,16 +47,17 @@ public interface FindFilePort {
     /** 조상이 없는 파일도 결과에 항목이 있다 */
     Map<UUID, List<File>> findActiveAncestorDirectories(Collection<File> files);
 
-    /** 활성 행까지 잠그면 커밋과 교착될 수 있어 TRASHED만 잠근다 */
-    List<File> lockTrashedByNamespaceIdAndPathStartingWith(NamespaceId namespaceId, String pathPrefix);
+    /** 루트 자신은 결과에 없다 */
+    List<File> lockTrashedWith(FileId rootId);
 
     List<File> findByNamespaceIdAndPathStartingWith(NamespaceId namespaceId, String pathPrefix);
 
-    List<File> findTrashedNotPurged(NamespaceId namespaceId);
+    /** 폴더에 딸려 버려진 항목은 결과에 없다 */
+    List<File> findTrashRoots(NamespaceId namespaceId);
 
     List<File> findByNamespaceIdAndNameContaining(NamespaceId namespaceId, String query);
 
     List<File> findByNamespaceId(NamespaceId namespaceId);
 
-    List<File> findExpiredTrash(LocalDateTime cutoff);
+    List<File> findExpiredTrashRoots(LocalDateTime cutoff);
 }

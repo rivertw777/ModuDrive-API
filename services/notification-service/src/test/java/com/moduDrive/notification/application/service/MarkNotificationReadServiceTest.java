@@ -4,7 +4,9 @@ import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.notification.application.port.in.command.MarkNotificationReadCommand;
 import com.moduDrive.notification.application.port.out.FindNotificationPort;
 import com.moduDrive.notification.application.port.out.SaveNotificationPort;
+import com.moduDrive.notification.domain.model.Notification.NotificationId;
 import com.moduDrive.notification.domain.model.Notification;
+import com.moduDrive.notification.domain.vo.CallerId;
 import com.moduDrive.notification.exception.NotificationExceptionCase;
 import com.moduDrive.notification.fixture.NotificationTestFixture;
 import org.junit.jupiter.api.DisplayName;
@@ -43,7 +45,8 @@ class MarkNotificationReadServiceTest {
 
     private final UUID notificationId = UUID.randomUUID();
     private final UUID recipientId = UUID.randomUUID();
-    private final MarkNotificationReadCommand command = new MarkNotificationReadCommand(notificationId, recipientId);
+    private final MarkNotificationReadCommand command = new MarkNotificationReadCommand(
+            new NotificationId(notificationId), new CallerId(recipientId));
 
     @Nested
     @DisplayName("수신자 본인이 자신의 알림을 읽음 처리할 때")

@@ -4,6 +4,8 @@ import com.moduDrive.common.core.annotation.WebAdapter;
 import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.file.application.port.in.command.DeleteFileCommand;
 import com.moduDrive.file.application.port.in.usecase.DeleteFileUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,7 +25,7 @@ class DeleteFileController {
     public ApiResponse<Void> deleteFile(
             @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId) {
-        deleteFileUseCase.deleteFile(new DeleteFileCommand(fileId, callerId));
+        deleteFileUseCase.deleteFile(new DeleteFileCommand(new FileId(fileId), new CallerId(callerId)));
         return ApiResponse.success();
     }
 }

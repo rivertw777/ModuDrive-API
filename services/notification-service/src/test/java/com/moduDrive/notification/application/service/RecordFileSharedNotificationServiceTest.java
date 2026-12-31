@@ -4,6 +4,11 @@ import com.moduDrive.notification.application.port.in.command.RecordFileSharedNo
 import com.moduDrive.notification.application.port.out.FindNotificationPort;
 import com.moduDrive.notification.application.port.out.SaveNotificationPort;
 import com.moduDrive.notification.domain.model.Notification;
+import com.moduDrive.notification.domain.model.Notification.NotificationEventId;
+import com.moduDrive.notification.domain.model.Notification.NotificationFileId;
+import com.moduDrive.notification.domain.model.Notification.NotificationFileName;
+import com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
+import com.moduDrive.notification.domain.model.Notification.NotificationRole;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,8 +47,11 @@ class RecordFileSharedNotificationServiceTest {
     private final UUID recipientId = UUID.randomUUID();
     private final UUID fileId = UUID.randomUUID();
     private final RecordFileSharedNotificationCommand command =
-            new RecordFileSharedNotificationCommand(eventId, recipientId, fileId, "report.pdf", "EDITOR",
-                    true, "홍길동", "owner@modudrive.com");
+            new RecordFileSharedNotificationCommand(
+                    new NotificationEventId(eventId), new NotificationRecipientId(recipientId),
+                    new NotificationFileId(fileId), new NotificationFileName("report.pdf"),
+                    new NotificationRole("EDITOR"), true,
+                    "홍길동", "owner@modudrive.com");
 
     @Nested
     @DisplayName("처음 수신한 이벤트일 때")

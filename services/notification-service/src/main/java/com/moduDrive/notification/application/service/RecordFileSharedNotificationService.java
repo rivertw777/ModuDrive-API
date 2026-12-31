@@ -29,7 +29,7 @@ class RecordFileSharedNotificationService implements RecordFileSharedNotificatio
 
         Notification notification = Notification.create(
                 command.getEventId(), command.getRecipientId(), command.getFileId(),
-                command.getFileName(), command.getRole(), command.getDirectory(),
+                command.getFileName(), command.getRole(), command.isDirectory(),
                 command.getSharerName(), command.getSharerEmail());
         try {
             saveNotificationPort.insertNotification(notification);

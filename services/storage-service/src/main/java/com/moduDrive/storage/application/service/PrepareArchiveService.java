@@ -8,6 +8,7 @@ import com.moduDrive.storage.application.port.out.ArchiveTokenPort;
 import com.moduDrive.storage.application.port.out.DownloadQuotaPort;
 import com.moduDrive.storage.application.port.out.GetArchiveEntriesPort;
 import com.moduDrive.storage.application.port.out.GetArchiveEntriesPort.ArchiveEntry;
+import com.moduDrive.storage.domain.vo.FileId;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
@@ -22,7 +23,9 @@ class PrepareArchiveService implements PrepareArchiveUseCase {
 
     @Override
     public String prepare(PrepareArchiveCommand command) {
-        ArchiveRequest request = new ArchiveRequest(command.getUserId(), command.getKey(), command.getFileIds());
+        ArchiveRequest request = new ArchiveRequest(
+                command.getCallerId() == null ? null : command.getCallerId().value(), command.getKey(),
+                command.getFileIds().stream().map(FileId::value).toList());
         List<ArchiveEntry> files = getArchiveEntriesPort.getArchiveEntries(request).stream()
                 .filter(entry -> !entry.isDirectory())
                 .toList();

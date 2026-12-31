@@ -5,6 +5,7 @@ import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.file.adapter.in.web.dto.PublicFileResponse;
 import com.moduDrive.file.application.port.in.command.GetPublicFileCommand;
 import com.moduDrive.file.application.port.in.usecase.GetPublicFileUseCase;
+import com.moduDrive.file.domain.vo.PublicFileId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,7 +23,8 @@ class GetPublicFileController {
     @GetMapping("/api/v1/files/public/{fileId}")
     public ApiResponse<PublicFileResponse> getPublicFile(@PathVariable String fileId,
                                                          @RequestParam(required = false) String key) {
-        var file = getPublicFileUseCase.getPublicFile(new GetPublicFileCommand(fileId, key));
+        var file = getPublicFileUseCase.getPublicFile(new GetPublicFileCommand(
+                new PublicFileId(fileId), key));
         return ApiResponse.success(PublicFileResponse.from(file));
     }
 }

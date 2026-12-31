@@ -1,27 +1,34 @@
 package com.moduDrive.notification.application.port.in.command;
 
-import com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.notification.domain.vo.CallerId;
+import com.moduDrive.notification.domain.vo.PageNumber;
+import com.moduDrive.notification.domain.vo.PageSize;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class ListNotificationsCommand {
+@EqualsAndHashCode(callSuper = false)
+public class ListNotificationsCommand extends SelfValidating<ListNotificationsCommand> {
 
-    public static final int MAX_PAGE_SIZE = 100;
+    @NotNull
+    private final CallerId callerId;
 
-    private final NotificationRecipientId recipientId;
     private final boolean unreadOnly;
-    private final int page;
-    private final int size;
 
-    public ListNotificationsCommand(UUID recipientId, boolean unreadOnly, int page, int size) {
-        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("page must be >= 0 and size between 1 and " + MAX_PAGE_SIZE);
-        }
-        this.recipientId = new NotificationRecipientId(recipientId);
+    @NotNull
+    private final PageNumber page;
+
+    @NotNull
+    private final PageSize size;
+
+    public ListNotificationsCommand(CallerId callerId, boolean unreadOnly, PageNumber page, PageSize size) {
+        this.callerId = callerId;
         this.unreadOnly = unreadOnly;
         this.page = page;
         this.size = size;
+        this.validateSelf();
     }
 }

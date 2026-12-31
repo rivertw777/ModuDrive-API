@@ -1,18 +1,26 @@
 package com.moduDrive.file.application.port.in.command;
 
+import com.moduDrive.common.core.validation.SelfValidating;
 import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class PurgeFileCommand {
+@EqualsAndHashCode(callSuper = false)
+public class PurgeFileCommand extends SelfValidating<PurgeFileCommand> {
 
+    @NotNull
     private final FileId fileId;
-    private final UUID callerId;
 
-    public PurgeFileCommand(UUID fileId, UUID callerId) {
-        this.fileId = new FileId(fileId);
+    @NotNull
+    private final CallerId callerId;
+
+    public PurgeFileCommand(FileId fileId, CallerId callerId) {
+        this.fileId = fileId;
         this.callerId = callerId;
+        this.validateSelf();
     }
 }

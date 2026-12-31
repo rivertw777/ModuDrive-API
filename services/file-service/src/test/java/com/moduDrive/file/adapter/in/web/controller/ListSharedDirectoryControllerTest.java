@@ -3,11 +3,12 @@ package com.moduDrive.file.adapter.in.web.controller;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.common.core.web.GlobalExceptionHandler;
 import com.moduDrive.file.application.port.in.command.ListSharedDirectoryCommand;
-import com.moduDrive.file.application.port.in.usecase.ListSharedDirectoryUseCase;
 import com.moduDrive.file.application.port.in.usecase.FileView;
+import com.moduDrive.file.application.port.in.usecase.ListSharedDirectoryUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -44,9 +45,9 @@ class ListSharedDirectoryControllerTest {
 
         @Test
         void returnsChildEntries() throws Exception {
-            File child = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("a.txt"), new FilePath("/shared"), new FileOwnerId(UUID.randomUUID()),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+            File child = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "a.txt", "/shared", new FileOwnerId(UUID.randomUUID()),
+                    null, null, FileStatus.UPLOADED, false);
             given(listSharedDirectoryUseCase.listSharedDirectory(any(ListSharedDirectoryCommand.class)))
                     .willReturn(List.of(FileView.owned(child)));
 

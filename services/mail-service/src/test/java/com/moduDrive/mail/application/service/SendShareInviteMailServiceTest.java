@@ -2,6 +2,9 @@ package com.moduDrive.mail.application.service;
 
 import com.moduDrive.mail.application.port.in.command.SendShareInviteMailCommand;
 import com.moduDrive.mail.application.port.out.SendMailPort;
+import com.moduDrive.mail.domain.vo.DeliveryId;
+import com.moduDrive.mail.domain.vo.Email;
+import com.moduDrive.mail.domain.vo.FileId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -44,8 +47,10 @@ class SendShareInviteMailServiceTest {
         @Test
         void sendsHtmlMailContainingGranterAndFileName() {
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", UUID.randomUUID(),
-                    "홍길동", "owner@modudrive.com", null, null, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(UUID.randomUUID()), "홍길동",
+                    "owner@modudrive.com", null, null,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -65,8 +70,10 @@ class SendShareInviteMailServiceTest {
         void linksToTheFileItselfWithoutAKey() {
             UUID fileId = UUID.randomUUID();
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", fileId,
-                    "홍길동", "owner@modudrive.com", null, null, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(fileId), "홍길동",
+                    "owner@modudrive.com", null, null,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -80,8 +87,10 @@ class SendShareInviteMailServiceTest {
         @Test
         void picksTheFileIconByCategoryFromFileService() {
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", UUID.randomUUID(),
-                    "홍길동", "owner@modudrive.com", null, null, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(UUID.randomUUID()), "홍길동",
+                    "owner@modudrive.com", null, null,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -93,8 +102,10 @@ class SendShareInviteMailServiceTest {
         @Test
         void fallsBackToTheOtherIconForAnUnrecognizedCategory() {
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "archive.zip", false, "ARCHIVE", UUID.randomUUID(),
-                    "홍길동", "owner@modudrive.com", null, null, "d1");
+                    new Email("grantee@modudrive.com"), "archive.zip", false,
+                    "ARCHIVE", new FileId(UUID.randomUUID()), "홍길동",
+                    "owner@modudrive.com", null, null,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -106,8 +117,10 @@ class SendShareInviteMailServiceTest {
         @Test
         void picksTheFolderIconForADirectoryShareRegardlessOfCategory() {
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "team-photos", true, "OTHER", UUID.randomUUID(),
-                    "홍길동", "owner@modudrive.com", null, null, "d1");
+                    new Email("grantee@modudrive.com"), "team-photos", true,
+                    "OTHER", new FileId(UUID.randomUUID()), "홍길동",
+                    "owner@modudrive.com", null, null,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -119,8 +132,10 @@ class SendShareInviteMailServiceTest {
         @Test
         void escapesAUserSuppliedMessageIntoTheHtmlBody() {
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", UUID.randomUUID(),
-                    "홍길동", "owner@modudrive.com", "<script>alert(1)</script>", null, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(UUID.randomUUID()), "홍길동",
+                    "owner@modudrive.com", "<script>alert(1)</script>",
+                    null, new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -133,8 +148,9 @@ class SendShareInviteMailServiceTest {
         void stillSendsWhenGranterNameAndEmailAreNull() {
             // file-service가 공유한 사람을 찾지 못하면 이름과 이메일을 null로 보낸다
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", UUID.randomUUID(),
-                    null, null, null, null, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(UUID.randomUUID()), null,
+                    null, null, null, new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -146,8 +162,11 @@ class SendShareInviteMailServiceTest {
         @Test
         void stripsAnEmbeddedAddressFromTheGranterNameInTheFromDisplayName() {
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", UUID.randomUUID(),
-                    "ModuDrive Security <security@modudrive.com>", "owner@modudrive.com", null, null, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(UUID.randomUUID()),
+                    "ModuDrive Security <security@modudrive.com>",
+                    "owner@modudrive.com", null, null,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -169,8 +188,10 @@ class SendShareInviteMailServiceTest {
             UUID fileId = UUID.randomUUID();
             UUID inviteToken = UUID.randomUUID();
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", fileId, "홍길동",
-                    "owner@modudrive.com", null, inviteToken, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(fileId), "홍길동",
+                    "owner@modudrive.com", null, inviteToken,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 
@@ -185,8 +206,10 @@ class SendShareInviteMailServiceTest {
             UUID fileId = UUID.randomUUID();
             UUID inviteToken = UUID.randomUUID();
             SendShareInviteMailCommand command = new SendShareInviteMailCommand(
-                    "grantee@modudrive.com", "report.pdf", false, "DOCUMENT", fileId, "홍길동",
-                    "owner@modudrive.com", null, inviteToken, "d1");
+                    new Email("grantee@modudrive.com"), "report.pdf", false,
+                    "DOCUMENT", new FileId(fileId), "홍길동",
+                    "owner@modudrive.com", null, inviteToken,
+                    new DeliveryId("d1"));
 
             sendShareInviteMailService.sendShareInviteMail(command);
 

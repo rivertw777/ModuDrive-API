@@ -17,7 +17,8 @@ class ValidateSessionService implements ValidateSessionUseCase {
 
     @Override
     public MemberAuthData validateSession(ValidateSessionCommand validateSessionCommand) {
-        return findSessionPort.findSession(validateSessionCommand.getSessionId(), validateSessionCommand.isTouch())
+        return findSessionPort.findSession(
+                        validateSessionCommand.getSessionId(), validateSessionCommand.isTouch())
                 .orElseThrow(() -> new BusinessException(AuthExceptionCase.SESSION_NOT_FOUND));
     }
 

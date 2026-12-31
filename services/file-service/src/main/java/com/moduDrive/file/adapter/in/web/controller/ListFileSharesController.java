@@ -5,6 +5,8 @@ import com.moduDrive.common.core.web.ApiResponse;
 import com.moduDrive.file.adapter.in.web.dto.FileAccessListResponse;
 import com.moduDrive.file.application.port.in.command.ListFileSharesCommand;
 import com.moduDrive.file.application.port.in.usecase.ListFileSharesUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.vo.CallerId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,7 +26,8 @@ class ListFileSharesController {
     public ApiResponse<FileAccessListResponse> listFileShares(
             @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId) {
-        var view = listFileSharesUseCase.listFileShares(new ListFileSharesCommand(fileId, callerId));
+        var view = listFileSharesUseCase.listFileShares(new ListFileSharesCommand(
+                new FileId(fileId), new CallerId(callerId)));
         return ApiResponse.success(FileAccessListResponse.from(view));
     }
 }

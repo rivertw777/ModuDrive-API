@@ -12,12 +12,16 @@ import com.moduDrive.common.infrastructure.messaging.RetryLaterException;
 import com.moduDrive.common.infrastructure.messaging.idempotency.ProcessedEvents;
 import com.moduDrive.common.infrastructure.sqs.SqsAttributes;
 import com.moduDrive.mail.application.port.in.command.SendShareInviteMailCommand;
-import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand.Purpose;
 import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand;
+import com.moduDrive.mail.application.port.in.command.SendVerificationMailCommand.Purpose;
 import com.moduDrive.mail.application.port.in.usecase.SendShareInviteMailUseCase;
 import com.moduDrive.mail.application.port.in.usecase.SendVerificationMailUseCase;
-import com.moduDrive.mail.application.port.out.MailOutcomeUnknownException;
-import com.moduDrive.mail.application.port.out.MailRejectedException;
+import com.moduDrive.mail.domain.vo.DeliveryId;
+import com.moduDrive.mail.domain.vo.Email;
+import com.moduDrive.mail.domain.vo.FileId;
+import com.moduDrive.mail.domain.vo.VerificationCode;
+import com.moduDrive.mail.exception.MailOutcomeUnknownException;
+import com.moduDrive.mail.exception.MailRejectedException;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.Header;
@@ -48,7 +52,9 @@ class MailEventListener {
                                        @Header(SqsAttributes.DEDUPLICATION_ID) String deduplicationId) {
         sendOnce(MemberQueues.SIGN_UP_VERIFICATION_MAIL_REQUESTED, deduplicationId, deliveryId ->
                 sendVerificationMailUseCase.sendVerificationMail(
-                        new SendVerificationMailCommand(event.email(), event.verificationCode(), Purpose.SIGN_UP, deliveryId)));
+                        new SendVerificationMailCommand(
+                                new Email(event.email()), new VerificationCode(event.verificationCode()),
+                                Purpose.SIGN_UP, new DeliveryId(deliveryId))));
     }
 
     @SqsListener(AuthQueues.LOGIN_VERIFICATION_MAIL_REQUESTED)
@@ -56,7 +62,9 @@ class MailEventListener {
                                       @Header(SqsAttributes.DEDUPLICATION_ID) String deduplicationId) {
         sendOnce(AuthQueues.LOGIN_VERIFICATION_MAIL_REQUESTED, deduplicationId, deliveryId ->
                 sendVerificationMailUseCase.sendVerificationMail(
-                        new SendVerificationMailCommand(event.email(), event.verificationCode(), Purpose.LOGIN, deliveryId)));
+                        new SendVerificationMailCommand(
+                                new Email(event.email()), new VerificationCode(event.verificationCode()),
+                                Purpose.LOGIN, new DeliveryId(deliveryId))));
     }
 
     @SqsListener(FileQueues.SHARE_INVITE_MAIL_REQUESTED)
@@ -64,9 +72,12 @@ class MailEventListener {
                                 @Header(SqsAttributes.DEDUPLICATION_ID) String deduplicationId) {
         sendOnce(FileQueues.SHARE_INVITE_MAIL_REQUESTED, deduplicationId, deliveryId ->
                 sendShareInviteMailUseCase.sendShareInviteMail(
-                        new SendShareInviteMailCommand(event.granteeEmail(), event.fileName(), event.directory(),
-                                event.category(), event.fileId(), event.granterName(), event.granterEmail(),
-                                event.message(), event.inviteToken(), deliveryId)));
+                        new SendShareInviteMailCommand(
+                                new Email(event.granteeEmail()), event.fileName(),
+                                event.directory(), event.category(),
+                                new FileId(event.fileId()), event.granterName(),
+                                event.granterEmail(), event.message(),
+                                event.inviteToken(), new DeliveryId(deliveryId))));
     }
 
     /** 시간 초과된 전송이 다시 전달돼도 건너뛰도록 처리 완료로 남긴다 */

@@ -1,14 +1,21 @@
 package com.moduDrive.file.application.port.in.command;
 
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.file.domain.vo.MemberId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
+
 @Getter
-public class CreateNamespaceCommand {
+@EqualsAndHashCode(callSuper = false)
+public class CreateNamespaceCommand extends SelfValidating<CreateNamespaceCommand> {
 
-    private final NamespaceUserId userId;
+    @NotNull
+    private final MemberId memberId;
 
-    public CreateNamespaceCommand(NamespaceUserId userId) {
-        this.userId = userId;
+    public CreateNamespaceCommand(MemberId memberId) {
+        this.memberId = memberId;
+        this.validateSelf();
     }
 }

@@ -9,13 +9,11 @@ import com.moduDrive.member.application.port.out.EmailVerificationTokenPort;
 import com.moduDrive.member.application.port.out.EncodePasswordPort;
 import com.moduDrive.member.application.port.out.PublishMemberEventPort;
 import com.moduDrive.member.application.port.out.SignUpMemberPort;
-import com.moduDrive.member.exception.MemberExceptionCase;
 import com.moduDrive.member.domain.model.Member;
 import com.moduDrive.member.domain.model.Member.MemberEmail;
-import com.moduDrive.member.domain.model.Member.MemberIsValid;
 import com.moduDrive.member.domain.model.Member.MemberPassword;
-import com.moduDrive.member.domain.model.Member.MemberRoles;
 import com.moduDrive.member.domain.model.Role;
+import com.moduDrive.member.exception.MemberExceptionCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,8 +40,8 @@ class SignUpMemberService implements SignUpMemberUseCase {
                 signUpMemberCommand.getMemberName(),
                 signUpMemberCommand.getMemberEmail(),
                 encodedPassword,
-                new MemberRoles(List.of(Role.MEMBER)),
-                new MemberIsValid(true)
+                List.of(Role.MEMBER),
+                true
         );
         Member savedMember = signUpMemberPort.createMember(member);
         // 아웃박스 행이 회원 행과 함께 커밋되거나 롤백된다
@@ -57,7 +55,7 @@ class SignUpMemberService implements SignUpMemberUseCase {
     }
 
     private void validateEmailVerified(MemberEmail memberEmail) {
-        if (!emailVerificationTokenPort.consumeVerified(memberEmail.emailValue())) {
+        if (!emailVerificationTokenPort.consumeVerified(memberEmail.value())) {
             throw new BusinessException(MemberExceptionCase.EMAIL_NOT_VERIFIED);
         }
     }

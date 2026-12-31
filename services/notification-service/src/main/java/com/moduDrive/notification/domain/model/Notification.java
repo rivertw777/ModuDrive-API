@@ -1,5 +1,6 @@
 package com.moduDrive.notification.domain.model;
 
+import com.moduDrive.common.core.exception.InvalidValueException;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -33,26 +34,30 @@ public class Notification {
                                       NotificationFileId fileId,
                                       NotificationFileName fileName,
                                       NotificationRole role,
-                                      NotificationDirectory directory,
-                                      NotificationSharerName sharerName,
-                                      NotificationSharerEmail sharerEmail) {
+                                      boolean directory,
+                                      String sharerName,
+                                      String sharerEmail) {
         return new Notification(null, eventId.value(), recipientId.value(), fileId.value(),
-                fileName.value(), role.value(), directory.value(), sharerName.value(), sharerEmail.value(), null, null);
+                fileName.value(), role.value(), directory,
+                sharerName,
+                sharerEmail, null, null);
     }
 
     public static Notification withId(NotificationId id,
                                       NotificationEventId eventId,
                                       NotificationRecipientId recipientId,
                                       NotificationFileId fileId,
-                                      NotificationFileName fileName,
-                                      NotificationRole role,
-                                      NotificationDirectory directory,
-                                      NotificationSharerName sharerName,
-                                      NotificationSharerEmail sharerEmail,
+                                      String fileName,
+                                      String role,
+                                      boolean directory,
+                                      String sharerName,
+                                      String sharerEmail,
                                       LocalDateTime readAt,
                                       LocalDateTime createdAt) {
         return new Notification(id.value(), eventId.value(), recipientId.value(), fileId.value(),
-                fileName.value(), role.value(), directory.value(), sharerName.value(), sharerEmail.value(),
+                fileName, role, directory,
+                sharerName,
+                sharerEmail,
                 readAt, createdAt);
     }
 
@@ -67,13 +72,52 @@ public class Notification {
         return readAt != null;
     }
 
-    public record NotificationId(UUID value) {}
-    public record NotificationEventId(UUID value) {}
-    public record NotificationRecipientId(UUID value) {}
-    public record NotificationFileId(UUID value) {}
-    public record NotificationFileName(String value) {}
-    public record NotificationRole(String value) {}
-    public record NotificationDirectory(boolean value) {}
-    public record NotificationSharerName(String value) {}
-    public record NotificationSharerEmail(String value) {}
+    public record NotificationId(UUID value) {
+
+        public NotificationId {
+            if (value == null) {
+                throw new InvalidValueException("알림 id는 필수입니다");
+            }
+        }
+    }
+    public record NotificationEventId(UUID value) {
+
+        public NotificationEventId {
+            if (value == null) {
+                throw new InvalidValueException("이벤트 id는 필수입니다");
+            }
+        }
+    }
+    public record NotificationRecipientId(UUID value) {
+
+        public NotificationRecipientId {
+            if (value == null) {
+                throw new InvalidValueException("받는 회원 id는 필수입니다");
+            }
+        }
+    }
+    public record NotificationFileId(UUID value) {
+
+        public NotificationFileId {
+            if (value == null) {
+                throw new InvalidValueException("파일 id는 필수입니다");
+            }
+        }
+    }
+    public record NotificationFileName(String value) {
+
+        public NotificationFileName {
+            if (value == null || value.isBlank()) {
+                throw new InvalidValueException("파일 이름은 필수입니다");
+            }
+        }
+    }
+    public record NotificationRole(String value) {
+
+        public NotificationRole {
+            if (value == null || value.isBlank()) {
+                throw new InvalidValueException("권한은 필수입니다");
+            }
+        }
+    }
 }

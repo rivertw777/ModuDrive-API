@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 class GetSessionController {
 
     @GetMapping("/api/v1/auth/session")
-    public ApiResponse<SessionResponse> getSession(@RequestHeader("X_USER_ID") String memberId) {
-        return ApiResponse.success(new SessionResponse(memberId));
+    public ApiResponse<SessionResponse> getSession(@RequestHeader("X_USER_ID") String callerId) {
+        return ApiResponse.success(new SessionResponse(callerId));
     }
 
 }

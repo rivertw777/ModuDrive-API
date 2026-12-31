@@ -7,6 +7,8 @@ import com.moduDrive.storage.application.port.out.ArchiveTokenPort;
 import com.moduDrive.storage.application.port.out.DownloadQuotaPort;
 import com.moduDrive.storage.application.port.out.GetArchiveEntriesPort;
 import com.moduDrive.storage.application.port.out.GetArchiveEntriesPort.ArchiveEntry;
+import com.moduDrive.storage.domain.vo.CallerId;
+import com.moduDrive.storage.domain.vo.FileId;
 import com.moduDrive.storage.exception.StorageExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -54,7 +56,8 @@ class PrepareArchiveServiceTest {
                     .willReturn(List.of(new ArchiveEntry("docs/", null, null, null, 0), file("docs/a.txt", 5)));
             given(archiveTokenPort.issue(request)).willReturn("tok");
 
-            String token = prepareArchiveService.prepare(new PrepareArchiveCommand(userId, null, picked));
+            String token = prepareArchiveService.prepare(new PrepareArchiveCommand(
+                    new CallerId(userId), null, picked.stream().map(FileId::new).toList()));
 
             assertThat(token).isEqualTo("tok");
             then(downloadQuotaPort).should().checkWithinQuota(userId.toString(), "s3/docs/a.txt");
@@ -65,7 +68,8 @@ class PrepareArchiveServiceTest {
             ArchiveRequest request = new ArchiveRequest(null, "k", picked);
             given(getArchiveEntriesPort.getArchiveEntries(request)).willReturn(List.of(file("a.txt", 5)));
 
-            prepareArchiveService.prepare(new PrepareArchiveCommand(null, "k", picked));
+            prepareArchiveService.prepare(new PrepareArchiveCommand(
+                    null, "k", picked.stream().map(FileId::new).toList()));
 
             then(downloadQuotaPort).should().checkWithinQuota("public:" + fileId, "s3/a.txt");
         }
@@ -81,7 +85,8 @@ class PrepareArchiveServiceTest {
             willThrow(new BusinessException(StorageExceptionCase.DOWNLOAD_QUOTA_EXCEEDED))
                     .given(downloadQuotaPort).checkWithinQuota(any(), any());
 
-            Throwable thrown = catchThrowable(() -> prepareArchiveService.prepare(new PrepareArchiveCommand(userId, null, picked)));
+            Throwable thrown = catchThrowable(() -> prepareArchiveService.prepare(new PrepareArchiveCommand(
+                    new CallerId(userId), null, picked.stream().map(FileId::new).toList())));
 
             assertThat(((BusinessException) thrown).getExceptionCase()).isEqualTo(StorageExceptionCase.DOWNLOAD_QUOTA_EXCEEDED);
             then(archiveTokenPort).shouldHaveNoInteractions();

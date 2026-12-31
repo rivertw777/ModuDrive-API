@@ -9,6 +9,7 @@ import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.*;
+import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -16,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -26,7 +26,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -42,36 +41,30 @@ class EmptyTrashServiceTest {
     private static final long TEST_QUOTA_BYTES = 21474836480L;
 
     private final UUID userId = UUID.randomUUID();
-    private final EmptyTrashCommand command = new EmptyTrashCommand(userId);
+    private final EmptyTrashCommand command = new EmptyTrashCommand(new CallerId(userId));
     private final Namespace namespace = Namespace.withId(
-            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), new NamespaceRootPath("/1"), new NamespaceQuotaBytes(TEST_QUOTA_BYTES));
+            new NamespaceId(UUID.randomUUID()), new NamespaceUserId(userId), "/1", TEST_QUOTA_BYTES, 0L);
 
     @Nested
     @DisplayName("휴지통에 파일과 디렉토리가 섞여 있을 때")
     class WhenTrashHasFilesAndDirectories {
 
         @Test
-        void purgesOnlyTheRoots() {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("report.pdf"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-            File directory = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("폴더"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(true));
-            File nestedFile = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("b.txt"), new FilePath("/1/폴더"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-
+        void purgesEveryRoot() {
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "report.pdf", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
+            File directory = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "폴더", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, true);
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any()))
-                    .willReturn(List.of(file, directory, nestedFile));
+            given(findFilePort.findTrashRoots(any()))
+                    .willReturn(List.of(file, directory));
 
             emptyTrashService.emptyTrash(command);
 
             then(filePurger).should().purgeRoot(file, userId);
             then(filePurger).should().purgeRoot(directory, userId);
-            // 하위 항목은 FilePurger 안에서 함께 지워진다
-            then(filePurger).should(Mockito.never()).purgeRoot(eq(nestedFile), any());
         }
     }
 
@@ -81,15 +74,15 @@ class EmptyTrashServiceTest {
 
         @Test
         void stillPurgesTheRemainingRoots() {
-            File failing = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("broken.pdf"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
-            File ok = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(namespace.getId()),
-                    new FileName("fine.pdf"), new FilePath("/1"),
-                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, new FileIsDirectory(false));
+            File failing = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "broken.pdf", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
+            File ok = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(namespace.getId()),
+                    "fine.pdf", "/1",
+                    new FileOwnerId(userId), null, null, FileStatus.TRASHED, false);
 
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any()))
+            given(findFilePort.findTrashRoots(any()))
                     .willReturn(List.of(failing, ok));
             willThrow(new RuntimeException("storage-service unreachable")).given(filePurger).purgeRoot(failing, userId);
 
@@ -106,7 +99,7 @@ class EmptyTrashServiceTest {
         @Test
         void doesNothing() {
             given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
-            given(findFilePort.findTrashedNotPurged(any())).willReturn(List.of());
+            given(findFilePort.findTrashRoots(any())).willReturn(List.of());
 
             emptyTrashService.emptyTrash(command);
 

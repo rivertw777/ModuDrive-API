@@ -6,6 +6,9 @@ import com.moduDrive.file.adapter.in.web.dto.FileResponse;
 import com.moduDrive.file.adapter.in.web.dto.MoveFileRequest;
 import com.moduDrive.file.application.port.in.command.MoveFileCommand;
 import com.moduDrive.file.application.port.in.usecase.MoveFileUseCase;
+import com.moduDrive.file.domain.model.File.FileId;
+import com.moduDrive.file.domain.model.File.FilePath;
+import com.moduDrive.file.domain.vo.CallerId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -28,7 +31,7 @@ class MoveFileController {
             @RequestHeader("X_USER_ID") UUID callerId,
             @PathVariable UUID fileId,
             @Valid @RequestBody MoveFileRequest request) {
-        var command = new MoveFileCommand(fileId, callerId, request.path());
+        var command = new MoveFileCommand(new FileId(fileId), new CallerId(callerId), new FilePath(request.path()));
         var file = moveFileUseCase.moveFile(command);
         return ApiResponse.success(FileResponse.from(file));
     }

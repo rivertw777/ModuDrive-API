@@ -1,16 +1,21 @@
 package com.moduDrive.file.application.port.in.command;
 
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.file.domain.vo.CallerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class ListAllFilesCommand {
+@EqualsAndHashCode(callSuper = false)
+public class ListAllFilesCommand extends SelfValidating<ListAllFilesCommand> {
 
-    private final NamespaceUserId userId;
+    @NotNull
+    private final CallerId callerId;
 
-    public ListAllFilesCommand(UUID userId) {
-        this.userId = new NamespaceUserId(userId);
+    public ListAllFilesCommand(CallerId callerId) {
+        this.callerId = callerId;
+        this.validateSelf();
     }
 }

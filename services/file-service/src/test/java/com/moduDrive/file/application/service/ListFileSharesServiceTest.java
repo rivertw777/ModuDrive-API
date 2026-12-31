@@ -6,7 +6,6 @@ import com.moduDrive.file.application.port.in.usecase.ListFileSharesUseCase.File
 import com.moduDrive.file.application.port.out.FindFilePort;
 import com.moduDrive.file.application.port.out.FindFileSharePort;
 import com.moduDrive.file.application.port.out.FindMemberByIdPort;
-import com.moduDrive.file.application.port.out.FindMemberByIdPort.MemberSummary;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileShare;
@@ -14,6 +13,8 @@ import com.moduDrive.file.domain.model.FileShare.*;
 import com.moduDrive.file.domain.model.FileStatus;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
+import com.moduDrive.file.domain.vo.CallerId;
+import com.moduDrive.file.domain.vo.MemberSummary;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -29,6 +30,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.moduDrive.file.fixture.FileShareTestFixture.aPendingShare;
+import static com.moduDrive.file.fixture.FileShareTestFixture.aShare;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
@@ -49,15 +52,14 @@ class ListFileSharesServiceTest {
 
     private final UUID fileId = UUID.randomUUID();
     private final UUID ownerId = UUID.randomUUID();
-    private final ListFileSharesCommand command = new ListFileSharesCommand(fileId, ownerId);
+    private final ListFileSharesCommand command = new ListFileSharesCommand(new FileId(fileId), new CallerId(ownerId));
 
-    private final File file = File.withId(new FileId(fileId), new FileNamespaceId(UUID.randomUUID()),
-            new FileName("report.pdf"), new FilePath("/1"), new FileOwnerId(ownerId),
-            null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+    private final File file = File.withId(new FileId(fileId), new NamespaceId(UUID.randomUUID()),
+            "report.pdf", "/1", new FileOwnerId(ownerId),
+            null, null, FileStatus.UPLOADED, false);
 
     private FileShare memberShare(UUID targetFileId, UUID grantee, Role role) {
-        return FileShare.withId(new FileShareId(UUID.randomUUID()), new FileShareFileId(targetFileId),
-                new FileShareOwnerId(ownerId), new FileShareSharedWithUserId(grantee), new FileShareRole(role));
+        return aShare(UUID.randomUUID(), targetFileId, ownerId, grantee, role);
     }
 
     @Nested
@@ -66,14 +68,14 @@ class ListFileSharesServiceTest {
 
         @Test
         void returnsFileWithItsSharesAndMemberSummaries() {
-            UUID sharedWithUserId = UUID.randomUUID();
-            FileShare share = memberShare(fileId, sharedWithUserId, Role.EDITOR);
+            UUID granteeId = UUID.randomUUID();
+            FileShare share = memberShare(fileId, granteeId, Role.EDITOR);
             MemberSummary summary = new MemberSummary("river", "river@modudrive.com");
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of(share));
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of());
-            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(sharedWithUserId)))
-                    .willReturn(Map.of(sharedWithUserId, summary));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(granteeId)))
+                    .willReturn(Map.of(granteeId, summary));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
@@ -81,7 +83,7 @@ class ListFileSharesServiceTest {
             assertThat(result.shares()).containsExactly(share);
             assertThat(result.inheritedShares()).isEmpty();
             assertThat(result.inheritedLinkSources()).isEmpty();
-            assertThat(result.memberSummaries()).containsEntry(sharedWithUserId, summary);
+            assertThat(result.memberSummaries()).containsEntry(granteeId, summary);
             assertThat(result.hasSharedDescendant()).isFalse();
         }
 
@@ -99,18 +101,18 @@ class ListFileSharesServiceTest {
 
         @Test
         void degradesToUnknownWhenMemberLookupFails() {
-            UUID sharedWithUserId = UUID.randomUUID();
-            FileShare share = memberShare(fileId, sharedWithUserId, Role.VIEWER);
+            UUID granteeId = UUID.randomUUID();
+            FileShare share = memberShare(fileId, granteeId, Role.VIEWER);
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of(share));
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of());
-            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(sharedWithUserId)))
-                    .willReturn(Map.of(sharedWithUserId, FindMemberByIdPort.UNKNOWN_MEMBER));
+            given(findMemberByIdPort.findMembersByIdsOrUnknown(Set.of(granteeId)))
+                    .willReturn(Map.of(granteeId, MemberSummary.UNKNOWN));
 
             FileSharesView result = listFileSharesService.listFileShares(command);
 
             assertThat(result.shares()).containsExactly(share);
-            assertThat(result.memberSummaries().get(sharedWithUserId))
+            assertThat(result.memberSummaries().get(granteeId))
                     .isEqualTo(new MemberSummary(null, null));
         }
     }
@@ -120,9 +122,9 @@ class ListFileSharesServiceTest {
     class WhenAncestorDirectoryIsShared {
 
         private final UUID parentId = UUID.randomUUID();
-        private final File parentDir = File.withId(new FileId(parentId), new FileNamespaceId(file.getNamespaceId()),
-                new FileName("shared-folder"), new FilePath("/"), new FileOwnerId(ownerId),
-                null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+        private final File parentDir = File.withId(new FileId(parentId), new NamespaceId(file.getNamespaceId()),
+                "shared-folder", "/", new FileOwnerId(ownerId),
+                null, null, FileStatus.UPLOADED, true);
 
         @Test
         void includesInheritedMemberGrantTaggedWithSourceDirectory() {
@@ -167,9 +169,9 @@ class ListFileSharesServiceTest {
         @DisplayName("조상 둘이 같은 멤버에게 각자 공유했으면 둘 다 반환 (하나로 합치지 않음: 완전히 revoke하려면 둘 다 지워야 함)")
         void doesNotCollapseTwoIndependentAncestorGrantsOnTheSameMember() {
             UUID nearId = UUID.randomUUID();
-            File nearDir = File.withId(new FileId(nearId), new FileNamespaceId(file.getNamespaceId()),
-                    new FileName("sub"), new FilePath("/shared-folder"), new FileOwnerId(ownerId),
-                    null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
+            File nearDir = File.withId(new FileId(nearId), new NamespaceId(file.getNamespaceId()),
+                    "sub", "/shared-folder", new FileOwnerId(ownerId),
+                    null, null, FileStatus.UPLOADED, true);
             UUID grantee = UUID.randomUUID();
             FileShare rootGrant = memberShare(parentId, grantee, Role.VIEWER);
             FileShare nearGrant = memberShare(nearId, grantee, Role.EDITOR);
@@ -193,9 +195,8 @@ class ListFileSharesServiceTest {
         @Test
         @DisplayName("조상 폴더에 미가입 게스트 초대가 있으면 상속 목록에 포함한다")
         void includesAPendingGuestAncestorInvite() {
-            FileShare pendingGuestInvite = FileShare.withId(new FileShareId(UUID.randomUUID()),
-                    new FileShareFileId(parentId), new FileShareOwnerId(ownerId), null,
-                    new FileShareRole(Role.VIEWER), UUID.randomUUID(), "guest@example.com", null);
+            FileShare pendingGuestInvite = aPendingShare(UUID.randomUUID(), parentId, ownerId,
+                    Role.VIEWER, "guest@example.com");
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             given(findFileSharePort.findByFileId(command.getFileId())).willReturn(List.of());
             given(fileAccessGuard.ancestorDirectories(any(File.class))).willReturn(List.of(parentDir));
@@ -231,10 +232,11 @@ class ListFileSharesServiceTest {
 
         private final UUID directoryId = UUID.randomUUID();
         private final UUID namespaceId = UUID.randomUUID();
-        private final File directory = File.withId(new FileId(directoryId), new FileNamespaceId(namespaceId),
-                new FileName("folder"), new FilePath("/"), new FileOwnerId(ownerId),
-                null, null, FileStatus.UPLOADED, new FileIsDirectory(true));
-        private final ListFileSharesCommand directoryCommand = new ListFileSharesCommand(directoryId, ownerId);
+        private final File directory = File.withId(new FileId(directoryId), new NamespaceId(namespaceId),
+                "folder", "/", new FileOwnerId(ownerId),
+                null, null, FileStatus.UPLOADED, true);
+        private final ListFileSharesCommand directoryCommand = new ListFileSharesCommand(
+                new FileId(directoryId), new CallerId(ownerId));
 
         @Test
         @DisplayName("하위 항목 중 하나라도 공유 중이면 hasSharedDescendant=true")
@@ -273,7 +275,7 @@ class ListFileSharesServiceTest {
         void throwsFileAccessDenied() {
             given(findFilePort.findById(command.getFileId())).willReturn(Optional.of(file));
             willThrow(new BusinessException(FileExceptionCase.FILE_ACCESS_DENIED))
-                    .given(fileAccessGuard).requireOwner(any(File.class), eq(ownerId));
+                    .given(fileAccessGuard).requireOwner(any(File.class), eq(new CallerId(ownerId)));
 
             Throwable thrown = catchThrowable(() -> listFileSharesService.listFileShares(command));
 

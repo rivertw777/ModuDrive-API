@@ -5,6 +5,8 @@ import com.moduDrive.file.application.port.in.command.ListPublicDirectoryCommand
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.vo.PublicFileId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,13 +33,13 @@ class ListPublicDirectoryServiceTest {
 
     @Test
     void delegatesToTheResolverWithFileIdAndKey() {
-        File child = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                new FileName("a.txt"), new FilePath("/shared"), new FileOwnerId(UUID.randomUUID()),
-                null, null, FileStatus.UPLOADED, new FileIsDirectory(false));
+        File child = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                "a.txt", "/shared", new FileOwnerId(UUID.randomUUID()),
+                null, null, FileStatus.UPLOADED, false);
         given(publicFileResolver.resolveChildren(fileId, key)).willReturn(List.of(child));
 
         List<File> result = listPublicDirectoryService.listPublicDirectory(
-                new ListPublicDirectoryCommand(fileId, key));
+                new ListPublicDirectoryCommand(new PublicFileId(fileId), key));
 
         assertThat(result).containsExactly(child);
     }
@@ -48,7 +50,7 @@ class ListPublicDirectoryServiceTest {
                 .given(publicFileResolver).resolveChildren(fileId, key);
 
         Throwable thrown = catchThrowable(() -> listPublicDirectoryService.listPublicDirectory(
-                new ListPublicDirectoryCommand(fileId, key)));
+                new ListPublicDirectoryCommand(new PublicFileId(fileId), key)));
 
         assertThat(thrown).isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getExceptionCase())

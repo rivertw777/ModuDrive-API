@@ -44,16 +44,18 @@ class PublicDownloadFileService implements PublicDownloadFileUseCase {
 
     @Override
     public RangeContent viewPublicRange(PublicDownloadFileCommand command, long start, Long end) {
+        // 형식이 틀린 파일 id를 file-service가 404로 답하도록 quotaScope보다 먼저 조회한다
+        GetFileVersionPort.VersionLocation version = locate(command);
         return BlockAssembler.readRange(retrieveBlocksPort, downloadQuotaPort,
-                quotaScope(command), locate(command), blockSize, start, end);
+                quotaScope(command), version, blockSize, start, end);
     }
 
     private GetFileVersionPort.VersionLocation locate(PublicDownloadFileCommand command) {
-        return getFileVersionPort.getPublicVersion(command.getFileId(), command.getKey());
+        return getFileVersionPort.getPublicVersion(command.getFileId().value(), command.getKey());
     }
 
     /** {@code key}로 세면 임의의 key마다 새 한도가 생기므로 파일로 센다 */
     private static String quotaScope(PublicDownloadFileCommand command) {
-        return "public:" + UUID.fromString(command.getFileId());
+        return "public:" + UUID.fromString(command.getFileId().value());
     }
 }

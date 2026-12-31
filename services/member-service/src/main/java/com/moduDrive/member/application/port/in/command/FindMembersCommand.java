@@ -12,7 +12,7 @@ import java.util.List;
 @EqualsAndHashCode(callSuper = false)
 public class FindMembersCommand extends SelfValidating<FindMembersCommand> {
 
-    @NotEmpty
+    @NotEmpty(message = "회원 id는 하나 이상이어야 합니다")
     private final List<MemberId> memberIds;
 
     public FindMembersCommand(List<MemberId> memberIds) {

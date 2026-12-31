@@ -8,8 +8,9 @@ import com.moduDrive.file.application.port.in.command.ClaimPendingFileSharesComm
 import com.moduDrive.file.application.port.in.command.CreateNamespaceCommand;
 import com.moduDrive.file.application.port.in.usecase.ClaimPendingFileSharesUseCase;
 import com.moduDrive.file.application.port.in.usecase.CreateNamespaceUseCase;
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.common.infrastructure.sqs.SqsAttributes;
+import com.moduDrive.file.domain.model.FileShare.FileShareGranteeEmail;
+import com.moduDrive.file.domain.vo.MemberId;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.Header;
@@ -31,9 +32,10 @@ class MemberEventListener {
         if (!processedEvents.claim(MemberQueues.SIGNED_UP, deduplicationId)) {
             return;
         }
-        createNamespaceUseCase.createNamespace(new CreateNamespaceCommand(new NamespaceUserId(event.memberId())));
+        createNamespaceUseCase.createNamespace(new CreateNamespaceCommand(new MemberId(event.memberId())));
         claimPendingFileSharesUseCase.claimPendingFileShares(
-                new ClaimPendingFileSharesCommand(event.memberId(), event.email()));
+                new ClaimPendingFileSharesCommand(
+                        new MemberId(event.memberId()), new FileShareGranteeEmail(event.email())));
         processedEvents.markProcessed(MemberQueues.SIGNED_UP, deduplicationId);
     }
 }

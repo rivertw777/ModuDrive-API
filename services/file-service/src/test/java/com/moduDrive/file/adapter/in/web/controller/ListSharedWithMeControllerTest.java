@@ -3,11 +3,12 @@ package com.moduDrive.file.adapter.in.web.controller;
 import com.moduDrive.common.core.web.GlobalExceptionHandler;
 import com.moduDrive.file.application.port.in.command.ListSharedWithMeCommand;
 import com.moduDrive.file.application.port.in.usecase.CursorPage;
-import com.moduDrive.file.application.port.in.usecase.ListSharedWithMeUseCase;
 import com.moduDrive.file.application.port.in.usecase.FileView;
+import com.moduDrive.file.application.port.in.usecase.ListSharedWithMeUseCase;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace.NamespaceId;
 import com.moduDrive.file.domain.model.Role;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,10 +44,10 @@ class ListSharedWithMeControllerTest {
 
         @Test
         void returnsSharedFileList() throws Exception {
-            File file = File.withId(new FileId(UUID.randomUUID()), new FileNamespaceId(UUID.randomUUID()),
-                    new FileName("shared.pdf"), new FilePath("/2/docs"),
+            File file = File.withId(new FileId(UUID.randomUUID()), new NamespaceId(UUID.randomUUID()),
+                    "shared.pdf", "/2/docs",
                     new FileOwnerId(UUID.randomUUID()), null, null, FileStatus.UPLOADED,
-                    new FileIsDirectory(false));
+                    false);
             given(listSharedWithMeUseCase.listSharedWithMe(any(ListSharedWithMeCommand.class)))
                     .willReturn(new CursorPage<>(List.of(new FileView(
                             file, Role.EDITOR, "홍길동", "owner@modudrive.com",

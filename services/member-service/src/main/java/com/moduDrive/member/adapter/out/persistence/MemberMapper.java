@@ -9,11 +9,11 @@ class MemberMapper {
     Member mapToDomainEntity(MemberJpaEntity memberJpaEntity) {
         return Member.withId(
                 new MemberId(memberJpaEntity.getId()),
-                new MemberName(memberJpaEntity.getName()),
-                new MemberEmail(memberJpaEntity.getEmail()),
-                new MemberPassword(memberJpaEntity.getPassword()),
-                new MemberRoles(memberJpaEntity.getRoles()),
-                new MemberIsValid(memberJpaEntity.isValid())
+                memberJpaEntity.getName(),
+                memberJpaEntity.getEmail(),
+                memberJpaEntity.getPassword(),
+                memberJpaEntity.getRoles(),
+                memberJpaEntity.isValid()
         );
     }
 }

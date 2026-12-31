@@ -13,7 +13,7 @@ public class ValidateSessionCommand extends SelfValidating<ValidateSessionComman
     @NotNull
     private final SessionId sessionId;
 
-    // 폴링 요청은 false로 보내 유휴 세션이 연장되지 않게 한다
+    /** 폴링 요청은 false로 보내 유휴 세션이 연장되지 않게 한다 */
     private final boolean touch;
 
     public ValidateSessionCommand(SessionId sessionId, boolean touch) {

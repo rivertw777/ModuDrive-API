@@ -1,16 +1,21 @@
 package com.moduDrive.file.application.port.in.command;
 
-import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.common.core.validation.SelfValidating;
+import com.moduDrive.file.domain.vo.CallerId;
+import jakarta.validation.constraints.NotNull;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.UUID;
 
 @Getter
-public class EmptyTrashCommand {
+@EqualsAndHashCode(callSuper = false)
+public class EmptyTrashCommand extends SelfValidating<EmptyTrashCommand> {
 
-    private final NamespaceUserId userId;
+    @NotNull
+    private final CallerId callerId;
 
-    public EmptyTrashCommand(UUID userId) {
-        this.userId = new NamespaceUserId(userId);
+    public EmptyTrashCommand(CallerId callerId) {
+        this.callerId = callerId;
+        this.validateSelf();
     }
 }

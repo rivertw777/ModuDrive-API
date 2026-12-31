@@ -11,8 +11,8 @@ import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.FileId;
 import com.moduDrive.file.domain.model.FileAccess;
-import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
+import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,21 +36,23 @@ class ListRecentFilesService implements ListRecentFilesUseCase {
     @Transactional(readOnly = true)
     @Override
     public List<FileView> listRecentFiles(ListRecentFilesCommand command) {
-        UUID userId = command.getUserId().value();
-        UUID ownNamespaceId = findNamespacePort.findByUserId(new NamespaceUserId(userId))
+        UUID callerId = command.getCallerId().value();
+        UUID ownNamespaceId = findNamespacePort.findByUserId(new NamespaceUserId(callerId))
                 .map(Namespace::getId)
                 .orElse(null);
 
-        List<FileAccess> accesses = findFileAccessPort.findByUserIdOrderByAccessedAtDesc(userId, command.getLimit());
+        List<FileAccess> accesses = findFileAccessPort.findByUserIdOrderByAccessedAtDesc(
+                callerId, command.getLimit().value());
         Map<UUID, File> files = findFilePort
                 .findFilesByIds(accesses.stream().map(access -> new FileId(access.getFileId())).toList())
                 .stream()
                 .filter(file -> !file.isRemoved() && !file.isDirectory())
                 .collect(Collectors.toMap(File::getId, file -> file));
-        Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIdsAmong(userId, files.keySet());
+        Set<UUID> favoriteIds = fileFavoritePort.favoriteFileIdsAmong(callerId, files.keySet());
         // 열어 본 뒤에 공유가 해제됐을 수 있다
         Map<UUID, Role> roles = fileAccessGuard.effectiveRoles(
-                files.values().stream().filter(file -> !file.getNamespaceId().equals(ownNamespaceId)).toList(), userId);
+                files.values().stream().filter(file -> !file.getNamespaceId().equals(ownNamespaceId)).toList(),
+                command.getCallerId());
 
         return accesses.stream()
                 .filter(access -> files.containsKey(access.getFileId()))
@@ -59,7 +61,7 @@ class ListRecentFilesService implements ListRecentFilesUseCase {
                 .map(access -> {
                     File file = files.get(access.getFileId());
                     FileView view;
-                    if (file.getOwnerId().equals(userId)) {
+                    if (file.getOwnerId().equals(callerId)) {
                         view = FileView.owned(file);
                     } else {
                         file.markFavorite(favoriteIds.contains(file.getId()));

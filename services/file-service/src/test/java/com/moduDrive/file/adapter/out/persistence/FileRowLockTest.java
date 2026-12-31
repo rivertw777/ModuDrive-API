@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -131,17 +132,19 @@ class FileRowLockTest {
     }
 
     @Test
-    @DisplayName("영구 삭제의 하위 잠금은 휴지통에 있는 행만 잠그고 돌려준다")
-    void thePurgeLocksOnlyTheTrashedRowsOfTheSubtree() {
+    @DisplayName("영구 삭제의 하위 잠금은 그 폴더와 함께 버린 행만 잠그고 돌려준다")
+    void thePurgeLocksOnlyTheRowsTrashedWithTheFolder() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        FileId rootId = new FileId(UUID.randomUUID());
         tx.executeWithoutResult(status -> {
-            fileRepository.save(new FileJpaEntity(namespaceId, "old.bin", "/D", UUID.randomUUID(), FileStatus.TRASHED, false));
+            fileRepository.save(new FileJpaEntity(namespaceId, "old.bin", "/D", UUID.randomUUID(), FileStatus.UPLOADED, false));
+            fileRepository.flush();
+            adapter.trashSubtree(new NamespaceId(namespaceId), "/D", LocalDateTime.now(), rootId);
             fileRepository.save(new FileJpaEntity(namespaceId, "live.bin", "/D", UUID.randomUUID(), FileStatus.UPLOADED, false));
-            fileRepository.save(new FileJpaEntity(namespaceId, "x.bin", "/D2", UUID.randomUUID(), FileStatus.TRASHED, false));
+            fileRepository.save(new FileJpaEntity(namespaceId, "own.bin", "/D", UUID.randomUUID(), FileStatus.TRASHED, false));
         });
 
-        List<File> locked = tx.execute(status ->
-                adapter.lockTrashedByNamespaceIdAndPathStartingWith(new NamespaceId(namespaceId), "/D"));
+        List<File> locked = tx.execute(status -> adapter.lockTrashedWith(rootId));
 
         assertThat(locked).extracting(File::getName).containsExactly("old.bin");
     }

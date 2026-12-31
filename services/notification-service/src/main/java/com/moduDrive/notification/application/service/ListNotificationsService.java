@@ -5,6 +5,7 @@ import com.moduDrive.notification.application.port.in.command.ListNotificationsC
 import com.moduDrive.notification.application.port.in.usecase.ListNotificationsUseCase;
 import com.moduDrive.notification.application.port.in.usecase.NotificationPage;
 import com.moduDrive.notification.application.port.out.FindNotificationPort;
+import com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +19,7 @@ class ListNotificationsService implements ListNotificationsUseCase {
     @Override
     public NotificationPage listNotifications(ListNotificationsCommand command) {
         return findNotificationPort.findByRecipientId(
-                command.getRecipientId(), command.isUnreadOnly(),
-                command.getPage(), command.getSize());
+                new NotificationRecipientId(command.getCallerId().value()), command.isUnreadOnly(),
+                command.getPage().value(), command.getSize().value());
     }
 }

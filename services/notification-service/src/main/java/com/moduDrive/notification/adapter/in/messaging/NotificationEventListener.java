@@ -7,6 +7,11 @@ import com.moduDrive.common.infrastructure.messaging.idempotency.ProcessedEvents
 import com.moduDrive.common.infrastructure.sqs.SqsAttributes;
 import com.moduDrive.notification.application.port.in.command.RecordFileSharedNotificationCommand;
 import com.moduDrive.notification.application.port.in.usecase.RecordFileSharedNotificationUseCase;
+import com.moduDrive.notification.domain.model.Notification.NotificationEventId;
+import com.moduDrive.notification.domain.model.Notification.NotificationFileId;
+import com.moduDrive.notification.domain.model.Notification.NotificationFileName;
+import com.moduDrive.notification.domain.model.Notification.NotificationRecipientId;
+import com.moduDrive.notification.domain.model.Notification.NotificationRole;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.Header;
@@ -29,8 +34,11 @@ class NotificationEventListener {
         }
         recordFileSharedNotificationUseCase.recordFileSharedNotification(
                 new RecordFileSharedNotificationCommand(
-                        event.eventId(), event.recipientId(), event.fileId(), event.fileName(), event.role(),
-                        event.directory(), event.sharerName(), event.sharerEmail()));
+                        new NotificationEventId(event.eventId()), new NotificationRecipientId(event.recipientId()),
+                        new NotificationFileId(event.fileId()), new NotificationFileName(event.fileName()),
+                        new NotificationRole(event.role()), event.directory(),
+                        event.sharerName(),
+                        event.sharerEmail()));
         processedEvents.markProcessed(FileQueues.FILE_SHARED, deduplicationId);
     }
 }
