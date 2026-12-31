@@ -3,11 +3,14 @@ package com.moduDrive.file.application.service;
 import com.moduDrive.common.core.exception.BusinessException;
 import com.moduDrive.file.application.port.in.command.MoveFileCommand;
 import com.moduDrive.file.application.port.out.FindFilePort;
+import com.moduDrive.file.application.port.out.FindNamespacePort;
 import com.moduDrive.file.application.port.out.SaveFilePort;
 import com.moduDrive.file.domain.model.File;
 import com.moduDrive.file.domain.model.File.*;
 import com.moduDrive.file.domain.model.FileStatus;
+import com.moduDrive.file.domain.model.Namespace;
 import com.moduDrive.file.domain.model.Namespace.NamespaceId;
+import com.moduDrive.file.domain.model.Namespace.NamespaceUserId;
 import com.moduDrive.file.domain.vo.CallerId;
 import com.moduDrive.file.exception.FileExceptionCase;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,10 +44,14 @@ class MoveFileServiceTest {
     @Mock private DirectoryCascader directoryCascader;
     @Mock private FileAccessGuard fileAccessGuard;
     @Mock private FavoriteEnricher favoriteEnricher;
+    @Mock private FindNamespacePort findNamespacePort;
+    @Mock private TargetFolderLocker targetFolderLocker;
     @InjectMocks private MoveFileService moveFileService;
 
     @BeforeEach
-    void passThroughFavoriteEnricher() {
+    void stubCollaborators() {
+        lenient().when(findNamespacePort.findByUserId(new NamespaceUserId(callerId))).thenReturn(Optional.of(
+                Namespace.withId(new NamespaceId(UUID.randomUUID()), new NamespaceUserId(callerId), "/", 1L, 0L)));
         lenient().when(favoriteEnricher.withFavorite(any(), any())).thenAnswer(inv -> inv.getArgument(1));
     }
 
@@ -110,6 +117,24 @@ class MoveFileServiceTest {
                     .isEqualTo(FileExceptionCase.INVALID_MOVE_TARGET);
             then(saveFilePort).shouldHaveNoInteractions();
             then(directoryCascader).shouldHaveNoInteractions();
+        }
+    }
+
+    @Nested
+    @DisplayName("대상 폴더가 없거나 휴지통에 있을 때")
+    class WhenTargetFolderIsNotActive {
+
+        @Test
+        void throwsDirectoryNotFound() {
+            willThrow(new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND))
+                    .given(targetFolderLocker).lock(any(), eq(command.getPath()));
+
+            Throwable thrown = catchThrowable(() -> moveFileService.moveFile(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.DIRECTORY_NOT_FOUND);
+            then(saveFilePort).shouldHaveNoInteractions();
         }
     }
 

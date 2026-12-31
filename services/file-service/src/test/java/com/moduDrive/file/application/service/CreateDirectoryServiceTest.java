@@ -25,14 +25,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 
 @ExtendWith(MockitoExtension.class)
 class CreateDirectoryServiceTest {
 
     @Mock private FindNamespacePort findNamespacePort;
     @Mock private SaveFilePort saveFilePort;
+    @Mock private TargetFolderLocker targetFolderLocker;
     @InjectMocks private CreateDirectoryService createDirectoryService;
 
     private static final long TEST_QUOTA_BYTES = 21474836480L;
@@ -58,6 +61,25 @@ class CreateDirectoryServiceTest {
             assertThat(result.getName()).isEqualTo("docs");
             assertThat(result.getStatus()).isEqualTo(com.moduDrive.file.domain.model.FileStatus.UPLOADED);
             then(saveFilePort).should().saveFile(any(File.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("대상 폴더가 없거나 휴지통에 있을 때")
+    class WhenTargetFolderIsNotActive {
+
+        @Test
+        void throwsDirectoryNotFound() {
+            given(findNamespacePort.findByUserId(any())).willReturn(Optional.of(namespace));
+            willThrow(new BusinessException(FileExceptionCase.DIRECTORY_NOT_FOUND))
+                    .given(targetFolderLocker).lock(any(), eq(command.getPath()));
+
+            Throwable thrown = catchThrowable(() -> createDirectoryService.createDirectory(command));
+
+            assertThat(thrown).isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getExceptionCase())
+                    .isEqualTo(FileExceptionCase.DIRECTORY_NOT_FOUND);
+            then(saveFilePort).shouldHaveNoInteractions();
         }
     }
 

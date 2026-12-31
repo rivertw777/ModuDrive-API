@@ -40,6 +40,13 @@ interface SpringDataFileRepository extends JpaRepository<FileJpaEntity, UUID>, J
             @Param("namespaceId") UUID namespaceId, @Param("path") String path, @Param("name") String name,
             @Param("statuses") Collection<FileStatus> statuses);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select f from FileJpaEntity f where f.namespaceId = :namespaceId and f.path = :path "
+            + "and f.name = :name and f.status not in :statuses")
+    Optional<FileJpaEntity> shareLockByNamespaceIdAndPathAndNameAndStatusNotIn(
+            @Param("namespaceId") UUID namespaceId, @Param("path") String path, @Param("name") String name,
+            @Param("statuses") Collection<FileStatus> statuses);
+
     // 활성 슬롯이 이미 차 있으면 아무것도 반환하지 않는다
     @Query(value = "with inserted as (insert into file (id, namespace_id, owner_id, name, path, is_directory, status, "
             + "active_slot_name, access_scope, created_at, created_by, updated_at, updated_by, is_deleted) "

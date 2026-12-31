@@ -21,6 +21,7 @@ class CreateDirectoryService implements CreateDirectoryUseCase {
 
     private final FindNamespacePort findNamespacePort;
     private final SaveFilePort saveFilePort;
+    private final TargetFolderLocker targetFolderLocker;
 
     @Transactional
     @Override
@@ -28,8 +29,11 @@ class CreateDirectoryService implements CreateDirectoryUseCase {
         Namespace namespace = findNamespacePort.findByUserId(new NamespaceUserId(command.getCallerId().value()))
                 .orElseThrow(() -> new BusinessException(FileExceptionCase.NAMESPACE_NOT_FOUND));
 
+        NamespaceId namespaceId = new NamespaceId(namespace.getId());
+        targetFolderLocker.lock(namespaceId, command.getPath());
+
         File directory = File.createDirectory(
-                new NamespaceId(namespace.getId()),
+                namespaceId,
                 command.getName(),
                 command.getPath(),
                 new FileOwnerId(command.getCallerId().value())
